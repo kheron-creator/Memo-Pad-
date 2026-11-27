@@ -16,6 +16,7 @@ import { dayClock, clockLook } from './dayclock.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
+import { popOutSweep } from './sweep.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -3765,3 +3766,5 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t),
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
+// ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------
+$('sweepPop').addEventListener('click', () => { popOutSweep(); });

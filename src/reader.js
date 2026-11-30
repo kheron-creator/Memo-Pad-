@@ -47,7 +47,7 @@ function linesHtml() {
   let h = '';
   for (let i = 0; i < items.length; i++) {
     const x = items[i];
-    if (x.head) h += `<h3>${esc(x.text)}</h3>`;
+    if (x.head) h += `<h3 data-h="${i}">${esc(x.text)}</h3>`;
     else if (x.intro) { let p = ''; while (i < items.length && items[i].intro && items[i].para === x.para) { p += `<span data-i="${i}">${esc(items[i].text)}</span> `; i++; } i--; h += `<p class="para">${p.trim()}</p>`; }
     else h += `<p data-i="${i}">${esc(x.text)}</p>`;
   }
@@ -58,11 +58,11 @@ function countText() {
   $('cnt').textContent = n ? `${n}${n >= MAX ? ' (max)' : ''}` : '';
 }
 function openReader() {
-  items = parse($('text').value); spoken = items.map((x, i) => x.head ? -1 : i).filter(i => i >= 0);
+  $('vCap').dataset.i = ''; items = parse($('text').value); spoken = items.map((x, i) => x.head ? -1 : i).filter(i => i >= 0);
   if (!spoken.length) { $('now').textContent = 'Add some affirmations first.'; return; }
   docKey = String(items.length) + ':' + items.slice(0, 3).map(x => x.text).join('|').slice(0, 80);
   cur = Math.min(saved.pos?.[docKey] || 0, spoken.length - 1);
-  $('lines').innerHTML = linesHtml();
+  $('lines').innerHTML = linesHtml(); $('rChap').hidden = !items.some(x => x.head);
   $('editBox').hidden = true; $('readBox').hidden = false; countText(); show(false); save(); placeSettings(true);
 }
 const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -89,10 +89,11 @@ function openFiles(files, keep = true) {
   if (keep) { files.forEach((f, i) => audioPut('reader-file-' + i, f)); localStorage.setItem(LS + '-files', JSON.stringify(files.map(f => f.name))); }
   stop(); items = files.map(f => ({ text: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), file: f })); spoken = items.map((_, i) => i);
   docKey = 'files:' + files.map(f => f.name).join('|').slice(0, 80); cur = 0;
-  $('lines').innerHTML = items.map((x, i) => `<p data-i="${i}">♪ ${esc(x.text)}</p>`).join('');
+  $('rChap').hidden = true; $('lines').innerHTML = items.map((x, i) => `<p data-i="${i}">♪ ${esc(x.text)}</p>`).join('');
   $('editBox').hidden = true; $('readBox').hidden = false; $('cnt').textContent = `${files.length} audio`; show(false); placeSettings(true);
   $('now').textContent = `${files.length} recording${files.length > 1 ? 's' : ''} ready. Pick a beat and press play.`;
 }
+$('lines').addEventListener('click', e => { const h = e.target.closest('h3[data-h]'); if (h) goChapter(+h.dataset.h); });
 $('lines').onclick = e => { const p = e.target.closest('[data-i]'); if (!p) return; cur = spoken.indexOf(+p.dataset.i); play(true); };
 
 /* ---------- playback ---------- */
@@ -239,6 +240,23 @@ function placeSettings(ready) {
   if (ready) { [$('stVoice'), $('stBeat')].forEach(x => body.appendChild(x)); body.appendChild($('dset')); $('dset').hidden = false; window.scrollTo(0, 0); }
   else { main.before($('stVoice')); main.after($('stBeat')); $('dock').appendChild($('dset')); $('dset').hidden = true; setSheet(false); }
 }
+// chapters: tap the chapter name or the list button to jump
+function chapters() { return items.map((x, i) => x.head ? i : -1).filter(i => i >= 0); }
+function goChapter(h) {
+  const k = spoken.findIndex(i => i > h); if (k < 0) return; setChapters(false);
+  cur = k; playing ? (repLeft = repFor(cur), speakCurrent()) : show();
+}
+function setChapters(on) {
+  if (on) {
+    const hs = chapters(), now = spoken[cur] ?? 0; let mine = -1; hs.forEach(h => { if (h <= now) mine = h; });
+    $('chList').innerHTML = hs.map((h, n) => { const end = hs[n + 1] ?? items.length, c = items.slice(h + 1, end).filter(x => !x.head).length;
+      return `<button type="button" data-h="${h}" class="${h === mine ? 'on' : ''}"><i>${n + 1}</i><span>${esc(items[h].text)}</span><small>${c}</small></button>`; }).join('');
+  }
+  $('chSheet').hidden = !on; document.body.classList.toggle('sheeton', on);
+}
+$('rChap').onclick = () => setChapters(true); $('rCh').onclick = () => chapters().length && setChapters(true);
+$('chClose').onclick = () => setChapters(false);
+$('chSheet').addEventListener('click', e => { const b = e.target.closest('button[data-h]'); if (b) goChapter(+b.dataset.h); else if (e.target.id === 'chSheet') setChapters(false); });
 function setSheet(on) { $('sheet').hidden = !on; document.body.classList.toggle('sheeton', on); }
 $('more').onclick = () => document.body.classList.contains('ready') ? setSheet($('sheet').hidden) : ($('dset').hidden = !$('dset').hidden);
 $('rSet').onclick = () => setSheet(true); $('shClose').onclick = () => setSheet(false);

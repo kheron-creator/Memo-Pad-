@@ -92,8 +92,20 @@ function chunks(ss) {
   return out;
 }
 // lines: from splitLines. Returns [{head:true,text}] or [{text, intro:true, para, end}] or [{text}]
-export function structure(lines) {
-  const L = lines.map(t => ({ t, head: /^#+\s*/.test(t) }));
+// a heading line in a plain text or PDF: "Chapter 2", "WEALTH", "Health and Fitness:", "Morning Affirmations"
+const PRON = /^(i|i'm|i’m|my|me|we|our|you|your|he|she|they|it|this|today|every|all|god|lord|father|jesus|thank)\b/i;
+export function looksHeading(t, next) {
+  if (!t || t.length > 60 || /[.!?,;…"”]$/.test(t) || !next) return false;
+  if (/^(chapter|part|section|day|week|module|step|lesson|book)\s+[\w\d]+\b/i.test(t)) return true;
+  if (/:$/.test(t) && t.split(/\s+/).length <= 7) return true;
+  if (/[A-Z]{2}/.test(t) && !/[a-z]/.test(t) && t.split(/\s+/).length <= 7) return true;
+  const w = t.split(/\s+/);
+  return w.length >= 1 && w.length <= 6 && !PRON.test(t) && w.every(x => /^[A-Z0-9&(]/.test(x) || /^(and|of|the|for|in|to|a|an|with|on|at|my|your|&)$/.test(x)) && /^[A-Z]/.test(t) && !/^I\s/.test(t);
+}
+export function structure(lines, auto = true) {
+  lines = lines.filter(t => !/^#+\s*$/.test(t));
+  const L = lines.map((t, i) => ({ t: /^#/.test(t) ? t : looksHeading(t, lines[i + 1]) ? '# ' + t.replace(/:$/, '') : t }));
+  L.forEach(x => (x.head = /^#+\s*/.test(x.t)));
   const runAt = i => { let n = 0; for (let k = i; k < L.length && !L[k].head && isShort(L[k].t); k++) n++; return n; };
   const prose = new Set();
   // the opening, up to the first run of three or more short lines, is the intro if it holds real prose
@@ -113,5 +125,20 @@ export function structure(lines) {
     else if (prose.has(i)) { const ss = chunks(splitSentences(text)); para++; ss.forEach((t, j) => out.push({ text: t, intro: true, para, end: j === ss.length - 1 })); }
     else out.push({ text });
   });
-  return out;
+  return auto ? autoChapters(out) : out;
+}
+// no headings of its own: add chapters so a long list can be jumped through (Introduction, then every 25 affirmations)
+const PER = 25;
+function autoChapters(out) {
+  if (out.some(x => x.head)) return out;
+  const aff = out.filter(x => !x.head && !x.intro).length, intro = out.some(x => x.intro);
+  if (aff <= PER && !intro) return out;
+  const res = []; let n = 0;
+  if (intro) res.push({ head: true, text: 'Introduction', auto: true });
+  out.forEach(x => {
+    if (!x.intro && (n % PER === 0) && (aff > PER || intro)) res.push({ head: true, text: aff > PER ? `Affirmations ${n + 1} to ${Math.min(aff, n + PER)}` : 'Affirmations', auto: true });
+    if (!x.intro) n++;
+    res.push(x);
+  });
+  return res;
 }

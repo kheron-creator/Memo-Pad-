@@ -187,7 +187,7 @@ $('file').onchange = async e => {
   const all = [...e.target.files], docs = all.filter(isDoc), media = all.filter(f => !isDoc(f)); e.target.value = '';
   if (media.length) queueFiles(media);
   if (docs.length) {
-    try { const { readDoc } = await import('./doctext.js'); sessionStorage.setItem('mp.doc', JSON.stringify({ name: docs[0].name, text: await readDoc(docs[0]) })); location.href = '/create.html'; }
+    try { const { readDoc } = await import('./doctext.js'); sessionStorage.setItem('mp.doc', JSON.stringify({ name: docs[0].name, text: await readDoc(docs[0]) })); location.href = '/reader.html?doc'; }
     catch (err) { toast('Could not read ' + docs[0].name + ': ' + (err.message || err) + '.', true); }
   }
 };

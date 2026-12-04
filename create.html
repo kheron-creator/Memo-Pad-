@@ -107,6 +107,7 @@
         <button id="aiMake" class="ghost grad-text">✦ Make my beat</button>
       </div>
       <p class="hint" id="aiInfo">Sign in to MemoPad to make an AI beat. It takes about a minute and loops under your voice.</p>
+      <div class="row" id="aiSaveRow" hidden><button id="aiSave" class="go small">Send this beat to my MemoPad</button><a id="aiOpen" class="ghost btn" hidden>Open it in MemoPad ↗</a></div>
     </div>
     <div class="row" id="mFileRow" hidden><input id="musicFile" type="file" accept="audio/*"><span class="hint">Any track you have the rights to, e.g. one you made on Suno. It loops to fit.</span></div>
     <div class="row">
@@ -125,8 +126,9 @@
     <div id="out" hidden>
       <audio id="player" controls playsinline></audio>
       <div class="row"><a id="toMix" href="/mix.html?local=1" class="go small">Play over a lofi beat</a></div>
+      <div class="row"><label class="pub"><input id="acap" type="checkbox" checked> Save voice only (a cappella), so I can pick any beat under it on the main page</label></div>
       <div class="row"><label class="pub"><input id="pub" type="checkbox"> Public (anyone with the link can listen)</label></div>
-      <div class="row"><button id="save" class="go small">Save to my MemoPad</button><a id="dl" class="ghost btn" download>Download MP3</a><a href="/" class="ghost btn">Open MemoPad</a></div>
+      <div class="row"><button id="save" class="go small">Send to my MemoPad</button><a id="openSaved" class="go small btn" hidden>Open it in MemoPad ↗</a><a id="dl" class="ghost btn" download>Download MP3</a><a href="/" class="ghost btn">Open MemoPad</a></div>
     </div>
   </section>
   <footer><b>MemoPad</b> by Progress Today · Did you get the message?</footer>

@@ -8,6 +8,7 @@ import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './scri
 import { displayStarts } from './sync.js';
 import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
+import { initBeatLayer } from './beatlayer.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -2078,3 +2079,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
   drag($('rzL'), 'l'); drag($('rzR'), 'r'); load();
   $('rzL').ondblclick = $('rzR').ondblclick = () => { app.style.removeProperty('--lw'); app.style.removeProperty('--rw'); localStorage.removeItem('mp.widths'); drawOverview(); };
 })();
+
+/* ---------- beat under the voice (see beatlayer.js) ---------- */
+initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc,
+  signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });

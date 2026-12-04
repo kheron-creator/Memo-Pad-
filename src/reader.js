@@ -10,10 +10,12 @@ import { LOFI_DRAW } from './lofi.js';
 import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 import { audioGet, audioPut, supabase } from './cloud.js';
 import { dayOf, pushDays, otherDays } from './listentime.js';
+import { saveTrack, signedIn } from './mybeats.js';
 const $ = id => document.getElementById(id);
 const MAX = 1000, AHEAD = 3, LS = 'memopad-reader';
 const aud = $('aud'), bAud = $('bAud');
 let voice = VOICES[0].id, items = [], spoken = [], cur = 0, playing = false, repLeft = 0, gapTimer = 0, docKey = '';
+let docName = '';
 let yt = null, ytReady = false, beatOn = false, curV = null, beatSrc = '';
 
 /* ---------- saved state ---------- */
@@ -47,7 +49,7 @@ function linesHtml() {
   let h = '';
   for (let i = 0; i < items.length; i++) {
     const x = items[i];
-    if (x.head) h += `<h3>${esc(x.text)}</h3>`;
+    if (x.head) h += `<h3 data-h="${i}">${esc(x.text)}</h3>`;
     else if (x.intro) { let p = ''; while (i < items.length && items[i].intro && items[i].para === x.para) { p += `<span data-i="${i}">${esc(items[i].text)}</span> `; i++; } i--; h += `<p class="para">${p.trim()}</p>`; }
     else h += `<p data-i="${i}">${esc(x.text)}</p>`;
   }
@@ -58,11 +60,11 @@ function countText() {
   $('cnt').textContent = n ? `${n}${n >= MAX ? ' (max)' : ''}` : '';
 }
 function openReader() {
-  items = parse($('text').value); spoken = items.map((x, i) => x.head ? -1 : i).filter(i => i >= 0);
+  $('vCap').dataset.i = ''; items = parse($('text').value); spoken = items.map((x, i) => x.head ? -1 : i).filter(i => i >= 0);
   if (!spoken.length) { $('now').textContent = 'Add some affirmations first.'; return; }
   docKey = String(items.length) + ':' + items.slice(0, 3).map(x => x.text).join('|').slice(0, 80);
   cur = Math.min(saved.pos?.[docKey] || 0, spoken.length - 1);
-  $('lines').innerHTML = linesHtml();
+  $('lines').innerHTML = linesHtml(); $('rChap').hidden = !items.some(x => x.head);
   $('editBox').hidden = true; $('readBox').hidden = false; countText(); show(false); save(); placeSettings(true);
 }
 const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -81,7 +83,7 @@ $('file').onchange = async e => {
   const audio = files.filter(x => x.type.startsWith('audio/') || /\.(mp3|m4a|wav|aac|ogg)$/i.test(x.name));
   if (audio.length) { audio.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })); openFiles(audio); e.target.value = ''; return; }
   $('upInfo').textContent = 'Reading ' + f.name + '…';
-  try { $('text').value = await readDoc(f); $('upInfo').textContent = ''; countText(); openReader(); }
+  try { $('text').value = await readDoc(f); docName = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '); $('upInfo').textContent = ''; countText(); openReader(); }
   catch (err) { const m = 'Could not read that file: ' + (err.message || err) + '.'; $('upInfo').textContent = m; $('now').textContent = m; }
   e.target.value = '';
 };
@@ -89,10 +91,11 @@ function openFiles(files, keep = true) {
   if (keep) { files.forEach((f, i) => audioPut('reader-file-' + i, f)); localStorage.setItem(LS + '-files', JSON.stringify(files.map(f => f.name))); }
   stop(); items = files.map(f => ({ text: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '), file: f })); spoken = items.map((_, i) => i);
   docKey = 'files:' + files.map(f => f.name).join('|').slice(0, 80); cur = 0;
-  $('lines').innerHTML = items.map((x, i) => `<p data-i="${i}">♪ ${esc(x.text)}</p>`).join('');
+  $('rChap').hidden = true; $('lines').innerHTML = items.map((x, i) => `<p data-i="${i}">♪ ${esc(x.text)}</p>`).join('');
   $('editBox').hidden = true; $('readBox').hidden = false; $('cnt').textContent = `${files.length} audio`; show(false); placeSettings(true);
   $('now').textContent = `${files.length} recording${files.length > 1 ? 's' : ''} ready. Pick a beat and press play.`;
 }
+$('lines').addEventListener('click', e => { const h = e.target.closest('h3[data-h]'); if (h) goChapter(+h.dataset.h); });
 $('lines').onclick = e => { const p = e.target.closest('[data-i]'); if (!p) return; cur = spoken.indexOf(+p.dataset.i); play(true); };
 
 /* ---------- playback ---------- */
@@ -239,6 +242,23 @@ function placeSettings(ready) {
   if (ready) { [$('stVoice'), $('stBeat')].forEach(x => body.appendChild(x)); body.appendChild($('dset')); $('dset').hidden = false; window.scrollTo(0, 0); }
   else { main.before($('stVoice')); main.after($('stBeat')); $('dock').appendChild($('dset')); $('dset').hidden = true; setSheet(false); }
 }
+// chapters: tap the chapter name or the list button to jump
+function chapters() { return items.map((x, i) => x.head ? i : -1).filter(i => i >= 0); }
+function goChapter(h) {
+  const k = spoken.findIndex(i => i > h); if (k < 0) return; setChapters(false);
+  cur = k; playing ? (repLeft = repFor(cur), speakCurrent()) : show();
+}
+function setChapters(on) {
+  if (on) {
+    const hs = chapters(), now = spoken[cur] ?? 0; let mine = -1; hs.forEach(h => { if (h <= now) mine = h; });
+    $('chList').innerHTML = hs.map((h, n) => { const end = hs[n + 1] ?? items.length, c = items.slice(h + 1, end).filter(x => !x.head).length;
+      return `<button type="button" data-h="${h}" class="${h === mine ? 'on' : ''}"><i>${n + 1}</i><span>${esc(items[h].text)}</span><small>${c}</small></button>`; }).join('');
+  }
+  $('chSheet').hidden = !on; document.body.classList.toggle('sheeton', on);
+}
+$('rChap').onclick = () => setChapters(true); $('rCh').onclick = () => chapters().length && setChapters(true);
+$('chClose').onclick = () => setChapters(false);
+$('chSheet').addEventListener('click', e => { const b = e.target.closest('button[data-h]'); if (b) goChapter(+b.dataset.h); else if (e.target.id === 'chSheet') setChapters(false); });
 function setSheet(on) { $('sheet').hidden = !on; document.body.classList.toggle('sheeton', on); }
 $('more').onclick = () => document.body.classList.contains('ready') ? setSheet($('sheet').hidden) : ($('dset').hidden = !$('dset').hidden);
 $('rSet').onclick = () => setSheet(true); $('shClose').onclick = () => setSheet(false);
@@ -408,8 +428,115 @@ const savedFiles = (() => { try { return JSON.parse(localStorage.getItem(LS + '-
 if (savedFiles.length) Promise.all(savedFiles.map((n, i) => audioGet('reader-file-' + i).then(b => b && new File([b], n, { type: b.type })))).then(fs => { fs = fs.filter(Boolean); if (fs.length) openFiles(fs, false); else if (saved.text) { $('text').value = saved.text; openReader(); } });
 else if (saved.text) { $('text').value = saved.text; openReader(); } else countText();
 // a document uploaded on the main MemoPad page opens here, ready to be read aloud
-try { const d = JSON.parse(sessionStorage.getItem('mp.doc') || 'null'); if (d && d.text) { sessionStorage.removeItem('mp.doc'); $('text').value = d.text; openReader(); $('now').textContent = `${d.name} is ready. Press ▶ to hear it read aloud.`; $('upInfo').textContent = ''; } } catch {}
+try { const d = JSON.parse(sessionStorage.getItem('mp.doc') || 'null'); if (d && d.text) { sessionStorage.removeItem('mp.doc'); $('text').value = d.text; docName = d.name || ''; openReader(); $('now').textContent = `${d.name} is ready. Press ▶ to hear it read aloud.`; $('upInfo').textContent = ''; } } catch {}
 if (new URLSearchParams(location.search).has('go') && spoken.length) $('now').textContent = 'Ready. Press ▶ to hear your affirmations, and ♪ for a beat.';
 if (saved.yt) $('yt').value = saved.yt;
 if (saved.beat) { beatSrc = saved.beat; const t = beatSrc === 'yt' ? null : $('mpBeats').querySelector(`[data-beat="${beatSrc}"]`); if (t) t.classList.add('on'); }
 setView(['words', 'wave', 'bars', 'circle', 'time', 'lofi'].includes(view) ? view : 'words');
+
+/* ---------- send the whole read-aloud to the main page as one MP3 ---------- */
+// Renders every line with the chosen voice, speed, repeats and pauses, straight into an MP3 encoder
+// (a piece at a time, so a long document never sits in memory whole), then saves it to the library
+// as an "A cappella" track with read-along words and chapters. Over an hour, it splits into parts.
+const OUT_SR = 24000, KBPS = 64, PART_S = 60 * 60, PBPS = 20;
+let sending = false, sendStop = false;
+const sendMsg = h => ($('sendMsg').innerHTML = h);
+function defaultName() {
+  const h = items.find(x => x.head)?.text, f = items[spoken[0]]?.text;
+  return (docName || h || f || 'My read-aloud').replace(/\s+/g, ' ').trim().slice(0, 70);
+}
+$('sendFull').onclick = async () => {
+  if (sending) return;
+  if (!spoken.length) return sendMsg('Open a document or add some lines first.');
+  if (!(await signedIn())) return sendMsg('Sign in on the <a href="/">MemoPad main page</a> first, then come back here and send.');
+  $('sendName').value = defaultName(); $('sendRow').hidden = false; $('sendName').focus();
+  sendMsg(isEl() ? 'Name it and press the green button. ElevenLabs voices use credits for any line you have not played yet.' : 'Name it and press the green button. Keep this page open while it makes the MP3.');
+};
+$('sendCancel').onclick = () => { if (sending) { sendStop = true; sendMsg('Stopping…'); return; } $('sendRow').hidden = true; };
+$('sendGo').onclick = () => { if (!sending) sendAll($('sendName').value.trim() || defaultName()); };
+
+function mp3Stream() {
+  const wk = new Worker('/mp3-worker.js'); let pend = 0, wake = null, done, fail, dead = null;
+  const fin = new Promise((res, rej) => { done = res; fail = rej; }); fin.catch(() => {});
+  wk.onmessage = e => { if (e.data.type === 'ack') { pend--; if (wake) { const w = wake; wake = null; w(); } } else if (e.data.type === 'done') { wk.terminate(); done(new Blob(e.data.out, { type: 'audio/mpeg' })); } };
+  wk.onerror = e => { dead = new Error(e.message || 'the MP3 maker stopped'); wk.terminate(); fail(dead); pend = 0; if (wake) wake(); };
+  wk.postMessage({ start: { sr: OUT_SR, kbps: KBPS } });
+  return {
+    async push(f) { if (dead) throw dead; pend++; wk.postMessage({ chunk: f }, [f.buffer]); while (pend > 3 && !dead) await new Promise(r => (wake = r)); if (dead) throw dead; },
+    end() { wk.postMessage({ end: true }); return fin; },
+    kill() { wk.terminate(); },
+  };
+}
+// one line of voice, mixed to mono at OUT_SR and sped up or slowed down, with a soft start and end
+function renderLine(buf, rate) {
+  const step = buf.sampleRate * rate / OUT_SR, n = Math.max(0, Math.floor((buf.length - 1) / step)), out = new Float32Array(n);
+  const ch = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c)), C = ch.length, w = Math.max(1, Math.floor(step)), f = Math.min(Math.floor(OUT_SR * 0.02), n >> 2);
+  for (let i = 0; i < n; i++) {
+    const x = i * step, j = x | 0; let v = 0;
+    if (w > 1) { for (const d of ch) { let s = 0; for (let k = 0; k < w; k++) s += d[j + k] || 0; v += s / w; } }
+    else { const t = x - j; for (const d of ch) v += d[j] + ((d[j + 1] ?? d[j]) - d[j]) * t; }
+    v /= C; if (i < f) v *= i / f; else if (i > n - f) v *= (n - i) / f; out[i] = v;
+  }
+  return out;
+}
+function newPart() { return { enc: mp3Stream(), t: 0, n: 0, words: [], chapters: [], pk: [], acc: 0, cnt: 0, head: null }; }
+async function pushSamples(p, f) {
+  const W = OUT_SR / PBPS;
+  for (let i = 0; i < f.length; i++) { p.acc += f[i] * f[i]; if (++p.cnt >= W) { p.pk.push(Math.sqrt(p.acc / p.cnt)); p.acc = 0; p.cnt = 0; } }
+  p.t += f.length / OUT_SR; if (f.length) await p.enc.push(f);
+}
+const silence = s => new Float32Array(Math.max(0, Math.round(s * OUT_SR)));
+function headBefore(i) { for (let k = i; k >= 0; k--) if (items[k]?.head) return items[k].text; return null; }
+
+async function sendAll(title) {
+  mixer(); if (!ac) return sendMsg('This browser cannot make the MP3. Try Chrome or Safari.');
+  sending = true; sendStop = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
+  let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  const hasHeads = items.some(x => x.head), parts = []; let p = newPart(), fails = 0, said = 0;
+  try {
+    for (let k = 0; k < spoken.length; k++) {
+      if (sendStop) throw new Error('stopped');
+      const i = spoken[k], it = items[i];
+      sendMsg(`Making your MP3… line ${k + 1} of ${spoken.length}${parts.length ? ` (part ${parts.length + 1})` : ''}`);
+      let buf;
+      try { buf = await bufFor(i, x => sendMsg(`Downloading the free voice… ${Math.round(x * 100)}%`)); fails = 0; }
+      catch (err) { if (++fails >= 3) throw err; continue; }
+      const rate = isEl() || it.file ? 1 : +$('rate').value, voiceS = renderLine(buf, rate), reps = repFor(k);
+      if (p.t >= PART_S) { parts.push(await finishPart(p)); p = newPart(); }
+      const h = hasHeads ? headBefore(i) : null;
+      if (!p.chapters.length) p.chapters.push({ t: 0, title: h || (parts.length ? `Part ${parts.length + 1}` : 'Start') });
+      else if (hasHeads && h && h !== p.head) p.chapters.push({ t: p.t, title: h.slice(0, 80) });
+      else if (!hasHeads && p.n && p.n % 10 === 0) p.chapters.push({ t: p.t, title: it.text.slice(0, 60) });
+      p.head = h; p.n++;
+      for (let r = 0; r < reps; r++) {
+        const a = p.t; await pushSamples(p, voiceS.slice()); const b = p.t;
+        const ws = it.text.split(/\s+/).filter(Boolean), d = (b - a) / (ws.length || 1);
+        ws.forEach((x, n) => p.words.push({ text: x, start: a + n * d, end: a + (n + 1) * d, ...(n === ws.length - 1 ? { p: 1 } : {}) }));
+        const last = k === spoken.length - 1 && r === reps - 1; if (!last) await pushSamples(p, silence(gapAfter(k)));
+      }
+      said++;
+    }
+    if (!said) throw new Error('none of the lines could be read');
+    parts.push(await finishPart(p)); p = null;
+    const many = parts.length > 1, saved = [];
+    for (let n = 0; n < parts.length; n++) {
+      sendMsg(`Saving to your MemoPad…${many ? ` part ${n + 1} of ${parts.length}` : ''}`);
+      const x = parts[n];
+      saved.push(await saveTrack(x.mp3, { title: (many ? `${title} (part ${n + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: x.dur, peaks: x.peaks, words: x.words, chapters: x.chapters }));
+    }
+    sendMsg(`Sent ✓ ${many ? `${parts.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, then tap ♪ Add a beat to play a beat under it.`);
+    $('sendRow').hidden = true;
+  } catch (err) {
+    p?.enc.kill();
+    sendMsg(err.message === 'stopped' ? 'Stopped. Nothing was sent.' : 'Could not send it: ' + (err.message || err) + '. Nothing was sent, so you can try again.');
+  } finally {
+    sending = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
+    try { await lock?.release(); } catch {}
+  }
+}
+async function finishPart(p) {
+  sendMsg('Finishing the MP3…'); const mp3 = await p.enc.end();
+  if (p.cnt) p.pk.push(Math.sqrt(p.acc / p.cnt));
+  let mx = 0; for (const v of p.pk) mx = Math.max(mx, v);
+  return { mp3, dur: p.t, words: p.words, chapters: p.chapters, peaks: p.pk.map(v => Math.pow(v / (mx || 1), 0.7)) };
+}

@@ -11,8 +11,11 @@ export async function docxText(file) {
       const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), data = buf.subarray(start, start + size);
       const raw = method === 0 ? data : new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const xml = new TextDecoder().decode(raw);
-      return xml.replace(/<w:tab\/>/g, ' ').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
-        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+      // Word headings (Heading 1-3, Title) become chapter lines (# ...)
+      return xml.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, p => (/<w:pStyle w:val="(?:Heading[1-3]|Title|berschrift[1-3]|Titre[1-3]?)"/i.test(p) ? '\u0001' : '') + p)
+        .replace(/<w:tab\/>/g, ' ').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+        .replace(/\u0001\s*/g, '# ');
     }
     p += 46 + nl + xl + cl;
   }

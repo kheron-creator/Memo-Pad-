@@ -287,6 +287,8 @@ $('make').onclick = async () => {
     const vg = ctx.createGain(); vg.gain.value = 1; vg.connect(ctx.destination);
     place.forEach(([b, at]) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(vg); s.start(at); });
     const mix = await ctx.startRendering(); prog(0.8);
+    let voice = mix; // the a cappella: same voice placement with no music, so any beat can go under it on the main page
+    if (mMode !== 'none') { const vc = new OfflineAudioContext(2, Math.ceil(dur * SR), SR); place.forEach(([b, at]) => { const s = vc.createBufferSource(); s.buffer = b; s.connect(vc.destination); s.start(at); }); voice = await vc.startRendering(); }
     let pk = 0; for (let c = 0; c < 2; c++) { const d = mix.getChannelData(c); for (let i = 0; i < d.length; i++) pk = Math.max(pk, Math.abs(d[i])); }
     if (pk > 0.95) for (let c = 0; c < 2; c++) { const d = mix.getChannelData(c), g = 0.95 / pk; for (let i = 0; i < d.length; i++) d[i] *= g; }
     msg('Saving as MP3…'); const mp3 = await encodeMp3(mix);
@@ -294,7 +296,7 @@ $('make').onclick = async () => {
     const name = ($('title').value.trim() || 'My affirmations').replace(/[\\/:*?"<>|]+/g, '');
     $('player').src = outUrl; $('dl').href = outUrl; $('dl').download = name + '.mp3';
     audioPut('_create_last', mp3);
-    last = { mp3, dur, name, said, peaks: peaksOf(mix, dur), saved: false };
+    last = { mp3, dur, name, said, peaks: peaksOf(mix, dur), voice, mixBuf: mix, saved: false };
     $('save').disabled = false; $('save').textContent = 'Send to my MemoPad'; $('openSaved').hidden = true;
     $('out').hidden = false; prog(1); msg(`Done: ${fmt(dur)}, ${(mp3.size / 1048576).toFixed(1)} MB. Tap Send to my MemoPad to put it in your library, or download it.`);
   } catch (err) { msg('Something went wrong: ' + (err.message || err)); }
@@ -365,15 +367,17 @@ $('save').onclick = async () => {
   if (!user) return msg('Sign in to MemoPad first: open MemoPad in another tab, sign in, then tap Save again.');
   busy = true; $('save').disabled = true; $('save').textContent = 'Saving…';
   try {
-    const id = crypto.randomUUID(), audio_path = `${user.id}/${id}.mp3`;
-    const t = { title: last.name, category: 'Affirmations', description: last.said.map(x => x[0]).filter((x, i, a) => a.indexOf(x) === i).join('\n'), duration: last.dur, peaks: last.peaks,
+    const id = crypto.randomUUID(), audio_path = `${user.id}/${id}.mp3`, acap = $('acap').checked;
+    let body = last.mp3, peaks = last.peaks;
+    if (acap && last.voice) { msg('Saving the voice-only version…'); body = last.voice === last.mixBuf ? last.mp3 : await encodeMp3(last.voice); peaks = peaksOf(last.voice, last.dur); }
+    const t = { title: last.name, category: acap ? 'A cappella' : 'Affirmations', description: last.said.map(x => x[0]).filter((x, i, a) => a.indexOf(x) === i).join('\n'), duration: last.dur, peaks,
       words: wordsOf(last.said), chapters: last.said.length ? chaptersOf(last.said) : [{ t: 0, title: 'Start' }], is_shared: false, is_public: $('pub').checked };
-    const up = await supabase.storage.from(BUCKET).upload(audio_path, last.mp3, { contentType: 'audio/mpeg', upsert: false });
+    const up = await supabase.storage.from(BUCKET).upload(audio_path, body, { contentType: 'audio/mpeg', upsert: false });
     if (up.error) throw new Error('upload failed: ' + up.error.message);
     const ins = await supabase.from(TABLE).insert({ id, user_id: user.id, audio_path, ...trackToRow(t, true) }).select('id').single();
     if (ins.error) { await supabase.storage.from(BUCKET).remove([audio_path]); throw new Error('could not save: ' + ins.error.message); }
     last.saved = true; $('save').textContent = 'Sent ✓'; $('openSaved').href = '/?m=' + id; $('openSaved').hidden = false;
-    msg(t.is_public ? 'It is in your MemoPad library now, as a public track.' : 'It is in your MemoPad library now. Only you can see it until you share it.');
+    msg((acap ? 'The voice-only version is in your MemoPad library. Tap ♪ Add a beat on the main page to play any beat under it. ' : 'It is in your MemoPad library now. ') + (t.is_public ? 'It is public.' : 'Only you can see it until you share it.'));
   } catch (err) { $('save').disabled = false; $('save').textContent = 'Send to my MemoPad'; $('openSaved').hidden = true; msg('Could not save: ' + (err.message || err)); }
   busy = false;
 };

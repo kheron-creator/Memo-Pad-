@@ -16,10 +16,10 @@
 <main class="cp">
   <header class="top">
     <a href="/" class="brand"><img src="/favicon-64.png" alt=""><span><b>MemoPad</b><i>Did you get the message?</i></span></a>
-    <nav class="tabs"><a href="/create.html" class="on">Create</a><a href="/reader.html">Reader</a><a href="/mix.html">Play</a></nav>
+    <nav class="tabs"><a href="/">Home</a><a href="/create.html" class="on">Create</a><a href="/reader.html">Reader</a><a href="/mix.html">Play</a></nav>
   </header>
   <h1>Create your affirmations</h1>
-  <p class="sub">Choose a voice, write your words, add a beat. <span class="pilot">Pilot</span></p>
+  <p class="sub">Pick a voice, write your words, send it to MemoPad. Add a beat there, any time.</p>
 
   <section class="step">
     <h2><b>1</b> Voice</h2>
@@ -53,7 +53,7 @@
       <p class="hint" id="count"></p>
       <div class="row"><label class="ghost btn"><input id="docFile" type="file" hidden>Upload your affirmations (Word, PDF or text)</label><span class="hint" id="docInfo" role="status"></span></div>
     </div>
-    <details class="wfm" id="wfm" open>
+    <details class="wfm" id="wfm">
       <summary>✦ Write for me <small>you choose, MemoPad writes</small></summary>
       <label class="fl">What do you want?<input id="goal" type="text" placeholder="e.g. speak up with confidence at work" autocomplete="off" maxlength="300"></label>
       <label class="fl">Why does it matter to you? <i>optional</i><input id="why" type="text" placeholder="e.g. so I can grow my business and provide for my family" autocomplete="off" maxlength="300"></label>
@@ -85,14 +85,14 @@
   </section>
 
   <section class="step">
-    <h2><b>3</b> Music</h2>
+    <h2><b>3</b> Music <small class="opt">optional</small></h2>
     <div class="moods" id="mMode">
+      <button data-m="none" class="on m-none"><b>Voice only</b><small>add a beat later</small></button>
       <button data-m="ai" class="m-ai"><b>AI beat</b><small>describe it</small></button>
-      <button data-m="calm" class="on m-calm"><b>Calm</b><small>soft pads</small></button>
+      <button data-m="calm" class="m-calm"><b>Calm</b><small>soft pads</small></button>
       <button data-m="warm" class="m-warm"><b>Warm</b><small>gentle keys</small></button>
       <button data-m="bright" class="m-bright"><b>Bright</b><small>uplifting</small></button>
       <button data-m="file" class="m-file"><b>My beat</b><small>upload a file</small></button>
-      <button data-m="none" class="m-none"><b>None</b><small>voice only</small></button>
     </div>
     <div id="aiRow" hidden>
       <div class="chips small" id="aiPresets">
@@ -114,7 +114,7 @@
       <label class="vol">Music <input id="mVol" type="range" min="0" max="100" value="35"></label>
       <button id="mPrev" class="ghost">▶ Preview</button>
     </div>
-    <p class="hint">Want a YouTube lofi beat instead? Make your track, then tap <b>Play over a lofi beat</b>.</p>
+    <p class="hint">Easiest: keep <b>Voice only</b>, send it to MemoPad, then tap <b>♪ Add a beat</b> there to try any beat under it.</p>
   </section>
 
   <section class="step">
@@ -125,7 +125,6 @@
     <p class="hint" id="msg"></p>
     <div id="out" hidden>
       <audio id="player" controls playsinline></audio>
-      <div class="row"><a id="toMix" href="/mix.html?local=1" class="go small">Play over a lofi beat</a></div>
       <div class="row"><label class="pub"><input id="acap" type="checkbox" checked> Save voice only (a cappella), so I can pick any beat under it on the main page</label></div>
       <div class="row"><label class="pub"><input id="pub" type="checkbox"> Public (anyone with the link can listen)</label></div>
       <div class="row"><button id="save" class="go small">Send to my MemoPad</button><a id="openSaved" class="go small btn" hidden>Open it in MemoPad ↗</a><a id="dl" class="ghost btn" download>Download MP3</a><a href="/" class="ghost btn">Open MemoPad</a></div>

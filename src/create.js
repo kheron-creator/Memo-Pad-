@@ -6,10 +6,11 @@ import { audioPut, supabase, BUCKET, TABLE, trackToRow } from './cloud.js';
 import { VOICES, orb } from './voices.js';
 import { speakBlob, elevenReason } from './tts.js';
 import { addMic } from './dictate.js';
+import { saveBeat, beatTitle } from './mybeats.js';
 import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 const $ = id => document.getElementById(id);
 const SR = 44100;
-let vMode = 'ai', mMode = 'calm', recBlob = null, voiceFileBlob = null, musicFileBuf = null, aiBuf = null, busy = false, outUrl = null, last = null;
+let vMode = 'ai', mMode = 'calm', recBlob = null, voiceFileBlob = null, musicFileBuf = null, aiBuf = null, aiBlob = null, busy = false, outUrl = null, last = null;
 let actx = null; const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
 
 /* ---------- 1. Words ---------- */
@@ -294,8 +295,8 @@ $('make').onclick = async () => {
     $('player').src = outUrl; $('dl').href = outUrl; $('dl').download = name + '.mp3';
     audioPut('_create_last', mp3);
     last = { mp3, dur, name, said, peaks: peaksOf(mix, dur), saved: false };
-    $('save').disabled = false; $('save').textContent = 'Save to my MemoPad';
-    $('out').hidden = false; prog(1); msg(`Done: ${fmt(dur)}, ${(mp3.size / 1048576).toFixed(1)} MB. Save it to your MemoPad below, or download it.`);
+    $('save').disabled = false; $('save').textContent = 'Send to my MemoPad'; $('openSaved').hidden = true;
+    $('out').hidden = false; prog(1); msg(`Done: ${fmt(dur)}, ${(mp3.size / 1048576).toFixed(1)} MB. Tap Send to my MemoPad to put it in your library, or download it.`);
   } catch (err) { msg('Something went wrong: ' + (err.message || err)); }
   busy = false; $('make').disabled = false; setTimeout(() => ($('bar').hidden = true), 1200);
 };
@@ -331,8 +332,9 @@ $('aiMake').onclick = async () => {
   try {
     const r = await fetch('/api/music', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: JSON.stringify({ prompt }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error({ sign_in: 'please sign in to MemoPad again', not_configured: 'ElevenLabs is not switched on yet' }[e.error] || `ElevenLabs said no (${e.status || r.status}${elevenReason(e) ? ', ' + elevenReason(e) : ''})`); }
-    aiBuf = await decode(await r.blob());
-    $('aiInfo').textContent = `Your beat is ready (${fmt(aiBuf.duration)}, it loops to fit). Tap Preview to hear it.`;
+    aiBlob = await r.blob(); aiBuf = await decode(aiBlob);
+    $('aiSaveRow').hidden = false; $('aiSave').disabled = false; $('aiSave').textContent = 'Send this beat to my MemoPad'; $('aiOpen').hidden = true;
+    $('aiInfo').textContent = `Your beat is ready (${fmt(aiBuf.duration)}, it loops to fit). Tap Preview to hear it, or send it to your MemoPad to keep it.`;
   } catch (err) { $('aiInfo').textContent = 'Could not make the beat: ' + (err.message || err); }
   busy = false; $('aiMake').disabled = false;
 };
@@ -370,9 +372,22 @@ $('save').onclick = async () => {
     if (up.error) throw new Error('upload failed: ' + up.error.message);
     const ins = await supabase.from(TABLE).insert({ id, user_id: user.id, audio_path, ...trackToRow(t, true) }).select('id').single();
     if (ins.error) { await supabase.storage.from(BUCKET).remove([audio_path]); throw new Error('could not save: ' + ins.error.message); }
-    last.saved = true; $('save').textContent = 'Saved ✓';
-    msg(t.is_public ? 'Saved to your MemoPad as a public track. Open MemoPad to copy its link.' : 'Saved to your MemoPad. Only you can see it. You can make it public later from Share.');
-  } catch (err) { $('save').disabled = false; $('save').textContent = 'Save to my MemoPad'; msg('Could not save: ' + (err.message || err)); }
+    last.saved = true; $('save').textContent = 'Sent ✓'; $('openSaved').href = '/?m=' + id; $('openSaved').hidden = false;
+    msg(t.is_public ? 'It is in your MemoPad library now, as a public track.' : 'It is in your MemoPad library now. Only you can see it until you share it.');
+  } catch (err) { $('save').disabled = false; $('save').textContent = 'Send to my MemoPad'; $('openSaved').hidden = true; msg('Could not save: ' + (err.message || err)); }
+  busy = false;
+};
+
+// send the AI beat you just made to your MemoPad library (category "Beats"), so it is kept on every device
+$('aiSave').onclick = async () => {
+  if (!aiBlob || busy) return;
+  busy = true; $('aiSave').disabled = true; $('aiSave').textContent = 'Sending…';
+  try {
+    const name = beatTitle($('aiPrompt').value) + ' (beat)';
+    const { id } = await saveBeat(aiBlob, name, aiBuf.duration, peaksOf(aiBuf, aiBuf.duration));
+    $('aiSave').textContent = 'Sent ✓'; $('aiOpen').href = '/?m=' + id; $('aiOpen').hidden = false;
+    $('aiInfo').textContent = `"${name}" is in your MemoPad library now, under Beats.`;
+  } catch (err) { $('aiSave').disabled = false; $('aiSave').textContent = 'Send this beat to my MemoPad'; $('aiInfo').textContent = 'Could not send it: ' + (err.message || err); }
   busy = false;
 };
 

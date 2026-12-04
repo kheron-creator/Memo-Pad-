@@ -16,14 +16,17 @@ export async function beatUrl(path) {
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 12 * 3600);
   if (error) throw new Error(error.message); urls.set(path, { url: data.signedUrl, until: Date.now() + 11 * 3600e3 }); return data.signedUrl;
 }
-export async function saveBeat(mp3, title, dur, peaks) {
+// save any finished MP3 to your MemoPad library, so it plays on the main page on every device
+export async function saveTrack(mp3, t) {
   const u = await me(); if (!u) throw new Error('sign in to MemoPad first');
   const id = crypto.randomUUID(), audio_path = `${u.id}/${id}.mp3`;
   const up = await supabase.storage.from(BUCKET).upload(audio_path, mp3, { contentType: 'audio/mpeg', upsert: false });
   if (up.error) throw new Error('upload failed: ' + up.error.message);
-  const t = { title, category: BEATS, description: 'A beat made in MemoPad Create', duration: dur, peaks, words: [], chapters: [{ t: 0, title: 'Start' }], is_shared: false, is_public: false };
-  const ins = await supabase.from(TABLE).insert({ id, user_id: u.id, audio_path, ...trackToRow(t, true) }).select('id').single();
+  const row = { words: [], chapters: [{ t: 0, title: 'Start' }], is_shared: false, is_public: false, ...t };
+  const ins = await supabase.from(TABLE).insert({ id, user_id: u.id, audio_path, ...trackToRow(row, true) }).select('id').single();
   if (ins.error) { await supabase.storage.from(BUCKET).remove([audio_path]); throw new Error('could not save: ' + ins.error.message); }
   return { id, audio_path };
 }
+export const signedIn = async () => !!(await me());
+export const saveBeat = (mp3, title, dur, peaks) => saveTrack(mp3, { title, category: BEATS, description: 'A beat made in MemoPad Create', duration: dur, peaks });
 export const beatTitle = p => (p || 'My beat').replace(/,.*$/, '').replace(/\s+/g, ' ').trim().slice(0, 40) || 'My beat';

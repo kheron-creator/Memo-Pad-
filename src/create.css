@@ -299,3 +299,13 @@ body.sheeton{overflow:hidden}
 .chlist button.on{color:#fff}.chlist button.on i{color:#25DD5F}
 .lines h3[data-h]{cursor:pointer}
 @media (max-width:420px){.rp .yrow .yb{width:34px}.rp .ytime{margin-left:2px}}
+
+/* Reader: send the whole read-aloud to the main page */
+.sendbox{margin:14px 0 4px}
+.sendbtn{width:100%;padding:13px 16px;border-radius:999px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;font:700 15px inherit;font-family:inherit;cursor:pointer}
+.sendbtn:disabled{opacity:.6;cursor:default}
+.sendrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sendrow input{flex:1 1 180px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit}
+.sendrow button{padding:10px 14px;border-radius:999px;border:0;background:#25DD5F;color:#0b0b0d;font-weight:800;font-family:inherit;cursor:pointer}
+.sendrow .lnk{background:none;color:var(--mute);font-weight:600}
+#sendMsg a{color:#25DD5F;font-weight:700}

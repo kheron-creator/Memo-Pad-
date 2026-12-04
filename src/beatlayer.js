@@ -70,7 +70,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
     $('beatLead').textContent = overBeat ? 'Pick a voice track to play over this beat. They start and stop together.' : 'Pick a beat to play quietly under this track. It loops, and starts and stops with the voice.';
     const none = `<button type="button" class="bpick${!curBeat ? ' on' : ''}" data-beat=""><b>${overBeat ? 'No voice' : 'No beat'}</b><small>${overBeat ? 'Beat only' : 'Voice only'}</small></button>`;
     const beatList = `<h5>MemoPad beats</h5>${BUILT.map(row).join('')}` + (B.length ? `<h5>Your beats</h5>${B.map(row).join('')}` : '');
-    const voiceList = V.length ? `<h5>Your voice tracks</h5>${V.map(row).join('')}` : '<p class="lead">No voice tracks yet. Make one in Create or the Reader.</p>';
+    const voiceList = V.length ? `<h5>Your voice tracks</h5>${V.map(row).join('')}` : '<p class="lead">No voice tracks yet. Make one in the Reader.</p>';
     $('beatList').innerHTML = none + (overBeat ? voiceList + `<details><summary>Or layer another beat</summary>${beatList}</details>` : beatList + (V.length ? `<details><summary>Use another track as the beat</summary>${V.map(row).join('')}</details>` : ''));
     $('beatVolTxt').previousElementSibling.previousElementSibling.textContent = overBeat ? 'Voice volume' : 'Beat volume';
     $('beatVol').value = Math.round(st.vol * 100); $('beatVolTxt').textContent = Math.round(st.vol * 100) + '%';

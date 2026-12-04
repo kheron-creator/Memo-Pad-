@@ -540,3 +540,28 @@ async function finishPart(p) {
   let mx = 0; for (const v of p.pk) mx = Math.max(mx, v);
   return { mp3, dur: p.t, words: p.words, chapters: p.chapters, peaks: p.pk.map(v => Math.pow(v / (mx || 1), 0.7)) };
 }
+
+/* ---------- Write for me (from Create): MemoPad writes affirmations from your goal ---------- */
+const pickOn = id => document.querySelector(`#${id} .on`)?.dataset || {};
+['tone', 'howMany'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+let writing = false;
+$('write').onclick = async () => {
+  if (writing) return; const info = t => ($('writeInfo').textContent = t), goal = $('goal').value.trim();
+  if (!goal) return info('Write what you want first, e.g. "feel calm and confident at work".');
+  const { data } = supabase ? await supabase.auth.getSession() : { data: null }, tok = data?.session?.access_token;
+  if (!tok) return (($('writeInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
+  writing = true; $('write').disabled = true;
+  const n = +pickOn('howMany').n || 25, tone = pickOn('tone').t || 'calm and steady', out = [];
+  try {
+    for (let left = n; left > 0; left -= 50) {
+      info(`Writing your affirmations… ${out.length} of ${n}`);
+      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, areas: [], person: 'i', tone, include: '', count: Math.min(50, left), chapter: '', avoid: out.slice(-30) }) });
+      if (!r.ok) throw new Error(r.status === 401 ? 'please sign in again on the home page' : r.status === 429 ? 'the writer is busy, try again in a minute' : 'the writer is not available right now');
+      out.push(...((await r.json()).lines || []));
+    }
+    const keep = $('text').value.trim();
+    $('text').value = (keep ? keep + '\n' : '') + out.join('\n'); countText();
+    info(`Done: ${out.length} lines. Edit any you like, then tap "Ready to read ✓".`); $('wfm').open = false;
+  } catch (e) { info('Could not write them: ' + e.message + '.'); }
+  writing = false; $('write').disabled = false;
+};

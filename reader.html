@@ -16,7 +16,7 @@
 <main class="cp">
   <header class="top">
     <a href="/" class="brand"><img src="/favicon-64.png" alt=""><span><b>MemoPad</b><i>Did you get the message?</i></span></a>
-    <nav class="tabs"><a href="/">Home</a><a href="/create.html">Create</a><a href="/reader.html" class="on">Reader</a><a href="/mix.html">Play</a></nav>
+    <nav class="tabs"><a href="/">Home</a><a href="/reader.html" class="on">Reader</a><a href="/mix.html">Play</a></nav>
   </header>
   <h1>Reader</h1>
   <p class="sub">Paste or upload up to 1,000 affirmations. Pick a voice, add a beat, press play. <span class="pilot">Pilot</span></p>
@@ -30,6 +30,16 @@
   <section class="step" id="stText">
     <h2><b>2</b> Affirmations <span class="cnt" id="cnt"></span></h2>
     <div id="editBox">
+      <details class="wfm" id="wfm">
+        <summary>✦ Write for me <small>tell MemoPad what you want</small></summary>
+        <label class="fl">What do you want?<input id="goal" type="text" placeholder="e.g. speak up with confidence at work" autocomplete="off" maxlength="300"></label>
+        <p class="fq">How should it feel?</p>
+        <div class="chips small" id="tone"><button data-t="calm and steady" class="on">Calm</button><button data-t="bold and powerful">Bold</button><button data-t="soft and gentle">Gentle</button><button data-t="faith-filled">Faith</button></div>
+        <p class="fq">How many lines?</p>
+        <div class="chips small" id="howMany"><button data-n="10">10</button><button data-n="25" class="on">25</button><button data-n="50">50</button><button data-n="100">100</button></div>
+        <div class="row"><button id="write" class="go small" type="button">✦ Write for me</button></div>
+        <p class="hint" id="writeInfo">Sign in on the MemoPad home page first. You can edit any line afterwards.</p>
+      </details>
       <textarea id="text" rows="8" placeholder="Paste your affirmations here, one per line. Lines starting with # become section titles. Already made your affirmations as audio (e.g. in ElevenLabs)? Upload the MP3s instead."></textarea>
       <div class="row">
         <label class="ghost btn"><input id="file" type="file" multiple hidden>Upload Word, PDF, text or audio</label>

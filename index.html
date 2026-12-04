@@ -51,8 +51,7 @@
       </div>
     </div>
     <div class="tagban">Did you get the message? <span>✓</span></div>
-    <a class="mkrow" id="createLink" href="/create.html">✦ Create a new track <small>words, voice, beat</small></a>
-    <a class="mkrow" id="readerLink" href="/reader.html">📖 Read a document aloud <small>then send it here as an MP3</small></a>
+    <nav class="mknav" aria-label="Make something new"><a id="createLink" href="/create.html"><b>✦ Create</b><small>write it</small></a><a id="readerLink" href="/reader.html"><b>📖 Reader</b><small>read a doc</small></a><a id="playLink" href="/mix.html"><b>♪ Play</b><small>over YouTube</small></a></nav>
     <div class="drop" id="drop" hidden></div>
     <input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.mov,.mp4,.docx,.pdf,.rtf,.txt,.md,application/pdf,text/plain" multiple hidden>
     <button class="sdash" id="statRow" type="button" aria-label="Open your listening dashboard">
@@ -255,11 +254,11 @@
   <div class="acts"><button id="trgClose" type="button">CLOSE</button></div>
 </div></div>
 <div class="cv" id="beatDlg"><div class="box">
-  <h3 style="margin:0 0 4px">Beat under the voice</h3>
-  <p class="lead">Pick a beat to play quietly under this track. It loops, and starts and stops with the voice.</p>
+  <h3 style="margin:0 0 4px" id="beatTitle">Beat under the voice</h3>
+  <p class="lead" id="beatLead">Pick a beat to play quietly under this track. It loops, and starts and stops with the voice.</p>
   <div class="bvol"><span>Beat volume</span><input type="range" id="beatVol" min="0" max="100" value="35" aria-label="Beat volume"><b id="beatVolTxt">35%</b></div>
   <div id="beatList" class="blist"></div>
-  <div class="row" style="margin-top:12px;display:flex;gap:10px;justify-content:space-between"><a href="/create.html" class="bmk">✦ Make a new beat in Create</a><button id="beatClose" type="button" class="bdone">Done</button></div>
+  <div class="row" style="margin-top:12px;display:flex;gap:10px;justify-content:space-between"><a href="/create.html" class="bmk">✦ Make something new</a><button id="beatClose" type="button" class="bdone">Done</button></div>
 </div></div>
 <div class="cv" id="favDlg"><div class="box">
   <h3>Your favourites</h3>

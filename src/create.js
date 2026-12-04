@@ -10,7 +10,7 @@ import { saveBeat, beatTitle } from './mybeats.js';
 import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 const $ = id => document.getElementById(id);
 const SR = 44100;
-let vMode = 'ai', mMode = 'calm', recBlob = null, voiceFileBlob = null, musicFileBuf = null, aiBuf = null, aiBlob = null, busy = false, outUrl = null, last = null;
+let vMode = 'ai', mMode = 'none', recBlob = null, voiceFileBlob = null, musicFileBuf = null, aiBuf = null, aiBlob = null, busy = false, outUrl = null, last = null;
 let actx = null; const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
 
 /* ---------- 1. Words ---------- */

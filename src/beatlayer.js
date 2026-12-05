@@ -20,9 +20,30 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
     try {
       const AC = window.AudioContext || window.webkitAudioContext; ctx = new AC();
       gain = ctx.createGain(); gain.gain.value = st.vol; ctx.createMediaElementSource(el).connect(gain); gain.connect(ctx.destination);
+      ctx.addEventListener?.('statechange', () => revive());
     } catch { ctx = null; gain = null; }
   }
-  const setVol = v => { st.vol = v; store(st); if (gain) gain.gain.value = v; else el.volume = v; };
+  const setVol = v => { st.vol = v; store(st); if (gain) { if (ctx) gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = v; } else el.volume = v; };
+  // soft start and stop: the beat fades in when the voice starts and fades out when it pauses or ends
+  const fade = (to, sec) => { if (!gain || !ctx) return; const g = gain.gain, t = ctx.currentTime; try { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + sec); } catch { g.value = to; } };
+  let stopT = 0;
+  function stop(sec = 0.6) { clearTimeout(stopT); if (el.paused) return; fade(0, sec); stopT = setTimeout(() => { if (audio.paused || audio.ended) el.pause(); }, sec * 1000 + 50); }
+
+  // iPhones only let a sound start straight from a tap. The voice starts from your tap, but the beat used to
+  // start a moment later (from the voice's "play" event), so the iPhone blocked it. Now every tap also wakes
+  // the beat: it starts silently inside the tap and then waits, so it is allowed to play when the voice does.
+  let primed = '';
+  function unlock() {
+    if (!curBeat) return;
+    graph(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (!el.src || primed === el.src || !el.paused) return;
+    const src = el.src; el.muted = true;
+    el.play().then(() => { primed = src; el.muted = false; if (audio.paused) el.pause(); else start(); }).catch(() => { el.muted = false; });
+  }
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
+  // the phone may pause sound when the screen locks or a call comes in; pick up again when it can
+  const revive = () => { if (ctx && ctx.state !== 'running' && !audio.paused && curBeat) ctx.resume().catch(() => {}); if (curBeat && !audio.paused && el.paused) start(); };
+  document.addEventListener('visibilitychange', revive);
 
   // MemoPad's own beats (the ones in Play) are plain files in /beats/, so they act like tracks with a url
   const BUILT = MP_BEATS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub }));
@@ -49,11 +70,15 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
     await loadBeat(want && want !== t ? want : null);
     if (curBeat && !audio.paused) start();
   }
-  function start() { if (!curBeat || !el.src) return; graph(); ctx?.resume?.(); if (gain) gain.gain.value = st.vol; el.play().catch(() => {}); }
+  function start() {
+    if (!curBeat || !el.src) return; clearTimeout(stopT); graph(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    el.muted = false; const wasPaused = el.paused; if (gain && wasPaused) gain.gain.value = 0;
+    el.play().then(() => fade(st.vol, wasPaused ? 1 : 0.2)).catch(() => {});
+  }
 
   audio.addEventListener('play', () => { if (curBeat) start(); });
-  audio.addEventListener('pause', () => el.pause());
-  audio.addEventListener('ended', () => el.pause());
+  audio.addEventListener('pause', () => stop(0.6));
+  audio.addEventListener('ended', () => stop(1.5));
   audio.addEventListener('loadstart', () => { setTimeout(syncToVoice, 0); });
 
   function choose(id) {

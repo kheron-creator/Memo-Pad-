@@ -492,12 +492,14 @@ async function sendAll(title) {
   mixer(); if (!ac) return sendMsg('This browser cannot make the MP3. Try Chrome or Safari.');
   sending = true; sendStop = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
-  const hasHeads = items.some(x => x.head), parts = []; let p = newPart(), fails = 0, said = 0;
+  const t0 = Date.now(), hasHeads = items.some(x => x.head), parts = []; let p = newPart(), fails = 0, said = 0;
   try {
     for (let k = 0; k < spoken.length; k++) {
       if (sendStop) throw new Error('stopped');
       const i = spoken[k], it = items[i];
-      sendMsg(`Making your MP3… line ${k + 1} of ${spoken.length}${parts.length ? ` (part ${parts.length + 1})` : ''}`);
+      for (let x = 1; x <= 4; x++) { const j = spoken[k + x]; if (j != null) bufFor(j).catch(() => {}); } // fetch the next lines while this one is made
+      const el = (Date.now() - t0) / 1000, left = k > 3 ? Math.round(el / k * (spoken.length - k) / 60) : null;
+      sendMsg(`Making your MP3… line ${k + 1} of ${spoken.length} (${Math.round(k / spoken.length * 100)}%)${left != null ? ` · about ${left < 1 ? 'a minute' : left + ' min'} left` : ''}. Keep this page open.`);
       let buf;
       try { buf = await bufFor(i, x => sendMsg(`Downloading the free voice… ${Math.round(x * 100)}%`)); fails = 0; }
       catch (err) { if (++fails >= 3) throw err; continue; }
@@ -525,7 +527,7 @@ async function sendAll(title) {
       saved.push(await saveTrack(x.mp3, { title: (many ? `${title} (part ${n + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: x.dur, peaks: x.peaks, words: x.words, chapters: x.chapters }));
     }
     sendMsg(`Sent ✓ ${many ? `${parts.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, then tap ♪ Add a beat to play a beat under it.`);
-    $('sendRow').hidden = true;
+    $('sendRow').hidden = true; $('another').hidden = false;
   } catch (err) {
     p?.enc.kill();
     sendMsg(err.message === 'stopped' ? 'Stopped. Nothing was sent.' : 'Could not send it: ' + (err.message || err) + '. Nothing was sent, so you can try again.');
@@ -564,4 +566,19 @@ $('write').onclick = async () => {
     info(`Done: ${out.length} lines. Edit any you like, then tap "Ready to read ✓".`); $('wfm').open = false;
   } catch (e) { info('Could not write them: ' + e.message + '.'); }
   writing = false; $('write').disabled = false;
+};
+
+/* ---------- paste, then one tap: save as MP3, then make another ---------- */
+$('saveMp3').onclick = async () => {
+  if (sending) return;
+  if (!$('text').value.trim()) { $('upInfo').textContent = 'Paste or write your affirmations first.'; return; }
+  if (!(await signedIn())) { $('upInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back and tap Save as MP3.'; return; }
+  openReader(); if (!spoken.length) return;
+  $('another').hidden = true; $('sendBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  sendAll(defaultName());
+};
+$('another').onclick = () => {
+  stop(); $('text').value = ''; docName = ''; countText(); $('another').hidden = true; $('sendRow').hidden = true;
+  sendMsg('Turns the whole read-aloud, with your voice, speed, repeats and pauses, into one MP3 on your MemoPad main page.');
+  $('readBox').hidden = true; $('editBox').hidden = false; placeSettings(false); $('text').focus(); scrollTo({ top: $('editBox').getBoundingClientRect().top + scrollY - 80, behavior: 'smooth' });
 };

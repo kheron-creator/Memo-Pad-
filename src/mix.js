@@ -95,3 +95,10 @@ async function loadLocal() {
   msg('Your new track is ready. Pick a beat, then press Play both.'); return true;
 }
 (q.get('local') ? loadLocal() : Promise.resolve()).then(loadMemos);
+
+// paste words: the Reader reads them aloud (with a beat), or saves them as an MP3 on the main page
+function sendPaste(save) {
+  const text = $('pasteText').value.trim(); if (!text) { $('pasteInfo').textContent = 'Paste your affirmations first.'; return; }
+  sessionStorage.setItem('mp.doc', JSON.stringify({ name: 'Your pasted words', text, save })); location.href = '/reader.html?doc';
+}
+$('pasteRead').onclick = () => sendPaste(false); $('pasteSave').onclick = () => sendPaste(true);

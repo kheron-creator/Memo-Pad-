@@ -489,6 +489,7 @@ const silence = s => new Float32Array(Math.max(0, Math.round(s * OUT_SR)));
 function headBefore(i) { for (let k = i; k >= 0; k--) if (items[k]?.head) return items[k].text; return null; }
 
 async function sendAll(title) {
+  if (isEl() && !items.some(x => x.file)) return sendEl(title);
   mixer(); if (!ac) return sendMsg('This browser cannot make the MP3. Try Chrome or Safari.');
   sending = true; sendStop = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
@@ -582,3 +583,74 @@ $('another').onclick = () => {
   sendMsg('Turns the whole read-aloud, with your voice, speed, repeats and pauses, into one MP3 on your MemoPad main page.');
   $('readBox').hidden = true; $('editBox').hidden = false; placeSettings(false); $('text').focus(); scrollTo({ top: $('editBox').getBoundingClientRect().top + scrollY - 80, behavior: 'smooth' });
 };
+
+/* ---------- the simple way for natural (ElevenLabs) voices ----------
+   No sound engine and no encoder on the phone: the voice service already sends MP3, so we ask it
+   for the words in a few big pieces (pauses written in as <break> tags), join the MP3 pieces end to
+   end, and upload. That is the part that kept failing on iPhone, so it is gone for these voices. */
+const EL_MAX = 2300, EL_KBPS = 128, PART_BYTES = 44 * 1024 * 1024; // ~45 min per track, under the 50 MB limit
+function elChunks() {
+  const out = []; let cur = null, head = null;
+  const close = () => { if (cur && cur.lines.length) out.push(cur); cur = null; };
+  spoken.forEach((i, k) => {
+    const h = headBefore(i); if (h !== head) { head = h; close(); }
+    const it = items[i], reps = repFor(k), gap = Math.min(3, Math.max(0.3, gapAfter(k)));
+    const said = Array.from({ length: reps }, () => it.text).join(` <break time="${gap.toFixed(1)}s" /> `);
+    const piece = said + (k < spoken.length - 1 ? ` <break time="${gap.toFixed(1)}s" />` : '');
+    if (!cur || (cur.text + ' ' + piece).length > EL_MAX) { close(); cur = { text: '', lines: [], head }; }
+    cur.text += (cur.text ? ' ' : '') + piece; cur.lines.push({ text: it.text, reps });
+  });
+  close(); return out;
+}
+async function elPiece(text, voiceId, prev, next) {
+  for (let a = 0; a < 3; a++) {
+    try {
+      const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: voiceId, speed: elSpeed(), prev, next }) });
+      if (r.ok) return await r.blob();
+      const e = await r.json().catch(() => ({})); if (r.status < 500 && r.status !== 429) throw new Error(e.error === 'text' ? 'a section is too long' : 'the voice service said no (' + (e.error || r.status) + ')');
+    } catch (err) { if (a === 2 || /said no|too long/.test(err.message)) throw err; }
+    await new Promise(r => setTimeout(r, 1500 * (a + 1)));
+  }
+}
+async function sendEl(title) {
+  sending = true; sendStop = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
+  let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  const voiceId = voice.slice(3), chunks = elChunks(), t0 = Date.now(), saved = [];
+  let part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
+  const flush = async (n, last) => {
+    if (!part.blobs.length) return;
+    const many = !last || saved.length > 0;
+    sendMsg(`Saving to your MemoPad…${many ? ` part ${saved.length + 1}` : ''}`);
+    const mp3 = new Blob(part.blobs, { type: 'audio/mpeg' });
+    saved.push(await saveTrack(mp3, { title: (many ? `${title} (part ${saved.length + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: part.t, words: part.words, chapters: part.chapters.length ? part.chapters : [{ t: 0, title: 'Start' }] }));
+    part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
+  };
+  try {
+    // fetch two pieces at a time so long documents go faster
+    const jobs = new Map(), get = n => { if (n < chunks.length && !jobs.has(n)) jobs.set(n, elPiece(chunks[n].text, voiceId, chunks[n - 1]?.lines.at(-1)?.text || '', chunks[n + 1]?.lines[0]?.text || '')); return jobs.get(n); };
+    for (let n = 0; n < chunks.length; n++) {
+      if (sendStop) throw new Error('stopped');
+      get(n); get(n + 1); get(n + 2);
+      const left = n > 1 ? Math.max(1, Math.round((Date.now() - t0) / n * (chunks.length - n) / 60000)) : null;
+      sendMsg(`Making your MP3… ${Math.round(n / chunks.length * 100)}%${left ? ` · about ${left} min left` : ''}. Keep this page open.`);
+      const blob = await get(n); jobs.delete(n);
+      if (part.bytes + blob.size > PART_BYTES) await flush(n, false);
+      const c = chunks[n], dur = blob.size * 8 / (EL_KBPS * 1000), a = part.t;
+      if (c.head && (!part.chapters.length || part.chapters.at(-1).title !== c.head)) part.chapters.push({ t: a, title: c.head.slice(0, 80) });
+      else if (!part.chapters.length) part.chapters.push({ t: 0, title: saved.length ? `Part ${saved.length + 1}` : 'Start' });
+      // spread the words over this piece, by length (good enough for read-along)
+      const toks = c.lines.flatMap(l => Array.from({ length: l.reps }, () => l.text.split(/\s+/).filter(Boolean).map((w, i, arr) => ({ w, end: i === arr.length - 1 })))).flat();
+      const tot = toks.reduce((s, x) => s + x.w.length + 1, 0) * 1.15; let acc = 0;
+      toks.forEach(x => { const st = a + acc / tot * dur; acc += x.w.length + 1; part.words.push({ text: x.w, start: st, end: a + acc / tot * dur, ...(x.end ? { p: 1 } : {}) }); });
+      part.blobs.push(blob); part.bytes += blob.size; part.t += dur;
+    }
+    await flush(chunks.length, true);
+    sendMsg(`Sent ✓ ${saved.length > 1 ? `${saved.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, then tap ♪ Add a beat to play a beat under it.`);
+    $('sendRow').hidden = true; $('another').hidden = false;
+  } catch (err) {
+    sendMsg(err.message === 'stopped' ? 'Stopped. Nothing was sent.' : 'Could not send it: ' + (err.message || err) + '. Nothing was sent, so you can try again.');
+  } finally {
+    sending = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
+    try { await lock?.release(); } catch {}
+  }
+}

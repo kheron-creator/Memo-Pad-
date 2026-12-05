@@ -24,11 +24,17 @@
   <section class="step">
     <h2><b>1</b> Affirmations</h2>
     <div class="chips" id="aMode">
-      <button data-a="memo" class="on">From my MemoPad</button>
-      <button data-a="file">A file on this device</button>
+      <button data-a="memo" class="on">My MemoPad</button>
+      <button data-a="file">A file</button>
+      <button data-a="paste">Paste words</button>
     </div>
     <div class="row" data-ap="memo"><select id="memo" style="flex:1"><option value="">Loading your memos…</option></select></div>
-    <div class="row" data-ap="file" hidden><input id="aFile" type="file" accept="audio/*"><span class="hint">e.g. an MP3 from ElevenLabs or from Create.</span></div>
+    <div class="row" data-ap="file" hidden><input id="aFile" type="file" accept="audio/*"><span class="hint">e.g. an MP3 from ElevenLabs or from the Reader.</span></div>
+    <div data-ap="paste" hidden>
+      <textarea id="pasteText" rows="6" placeholder="Paste your affirmations here, one per line." style="width:100%;box-sizing:border-box"></textarea>
+      <div class="row"><button id="pasteRead" class="go small" type="button">▶ Read it over a beat</button><button id="pasteSave" class="ghost" type="button">💾 Save as MP3</button></div>
+      <p class="hint" id="pasteInfo">The Reader reads it aloud in your chosen voice. Save as MP3 puts it on your MemoPad main page.</p>
+    </div>
   </section>
 
   <section class="step">

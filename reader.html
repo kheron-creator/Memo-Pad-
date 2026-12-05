@@ -70,10 +70,9 @@
         </div>
       </div>
       <div class="sendbox" id="sendBox">
-        <button type="button" class="sendbtn" id="sendFull">⇪ Send the whole track to my MemoPad</button>
+        <div class="sendpair"><button type="button" class="sendbtn" id="sendFull">💾 Save as MP3</button><button type="button" class="sendbtn ghostbtn" id="another">＋ New one</button></div>
         <div class="sendrow" id="sendRow" hidden><input id="sendName" maxlength="120" aria-label="Track name"><button type="button" id="sendGo">Make MP3 and send</button><button type="button" class="lnk" id="sendCancel">Cancel</button></div>
-        <button type="button" class="sendbtn" id="another" hidden>＋ Paste another one</button>
-        <p class="hint" id="sendMsg" role="status">Turns the whole read-aloud, with your voice, speed, repeats and pauses, into one MP3 on your MemoPad main page. Add a beat under it there.</p>
+        <p class="hint" id="sendMsg" role="status">Save puts the whole track on your MemoPad main page. New one clears this so you can paste the next.</p>
       </div>
       <h3 class="allh">All affirmations</h3>
       <div class="lines" id="lines"></div>

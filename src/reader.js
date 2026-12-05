@@ -449,8 +449,7 @@ $('sendFull').onclick = async () => {
   if (sending) return;
   if (!spoken.length) return sendMsg('Open a document or add some lines first.');
   if (!(await signedIn())) return sendMsg('Sign in on the <a href="/">MemoPad main page</a> first, then come back here and send.');
-  $('sendName').value = defaultName(); $('sendRow').hidden = false; $('sendName').focus();
-  sendMsg(isEl() ? 'Name it and press the green button. ElevenLabs voices use credits for any line you have not played yet.' : 'Name it and press the green button. Keep this page open while it makes the MP3.');
+  sendAll(defaultName());
 };
 $('sendCancel').onclick = () => { if (sending) { sendStop = true; sendMsg('Stopping…'); return; } $('sendRow').hidden = true; };
 $('sendGo').onclick = () => { if (!sending) sendAll($('sendName').value.trim() || defaultName()); };
@@ -491,7 +490,7 @@ function headBefore(i) { for (let k = i; k >= 0; k--) if (items[k]?.head) return
 async function sendAll(title) {
   if (isEl() && !items.some(x => x.file)) return sendEl(title);
   mixer(); if (!ac) return sendMsg('This browser cannot make the MP3. Try Chrome or Safari.');
-  sending = true; sendStop = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
+  sending = true; sendStop = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   const t0 = Date.now(), hasHeads = items.some(x => x.head), parts = []; let p = newPart(), fails = 0, said = 0;
   try {
@@ -527,13 +526,13 @@ async function sendAll(title) {
       const x = parts[n];
       saved.push(await saveTrack(x.mp3, { title: (many ? `${title} (part ${n + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: x.dur, peaks: x.peaks, words: x.words, chapters: x.chapters }));
     }
-    sendMsg(`Sent ✓ ${many ? `${parts.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, then tap ♪ Add a beat to play a beat under it.`);
-    $('sendRow').hidden = true; $('another').hidden = false;
+    sendMsg(`Sent ✓ ${many ? `${parts.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, or tap ＋ New one to make the next.`);
+    $('sendRow').hidden = true; 
   } catch (err) {
     p?.enc.kill();
     sendMsg(err.message === 'stopped' ? 'Stopped. Nothing was sent.' : 'Could not send it: ' + (err.message || err) + '. Nothing was sent, so you can try again.');
   } finally {
-    sending = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
+    sending = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
     try { await lock?.release(); } catch {}
   }
 }
@@ -575,12 +574,12 @@ $('saveMp3').onclick = async () => {
   if (!$('text').value.trim()) { $('upInfo').textContent = 'Paste or write your affirmations first.'; return; }
   if (!(await signedIn())) { $('upInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back and tap Save as MP3.'; return; }
   openReader(); if (!spoken.length) return;
-  $('another').hidden = true; $('sendBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('sendBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
   sendAll(defaultName());
 };
 $('another').onclick = () => {
-  stop(); $('text').value = ''; docName = ''; countText(); $('another').hidden = true; $('sendRow').hidden = true;
-  sendMsg('Turns the whole read-aloud, with your voice, speed, repeats and pauses, into one MP3 on your MemoPad main page.');
+  stop(); $('text').value = ''; docName = ''; countText(); $('sendRow').hidden = true;
+  sendMsg('Save puts the whole track on your MemoPad main page. New one clears this so you can paste the next.');
   $('readBox').hidden = true; $('editBox').hidden = false; placeSettings(false); $('text').focus(); scrollTo({ top: $('editBox').getBoundingClientRect().top + scrollY - 80, behavior: 'smooth' });
 };
 
@@ -613,7 +612,7 @@ async function elPiece(text, voiceId, prev, next) {
   }
 }
 async function sendEl(title) {
-  sending = true; sendStop = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
+  sending = true; sendStop = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   const voiceId = voice.slice(3), chunks = elChunks(), t0 = Date.now(), saved = [];
   let part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
@@ -645,12 +644,12 @@ async function sendEl(title) {
       part.blobs.push(blob); part.bytes += blob.size; part.t += dur;
     }
     await flush(chunks.length, true);
-    sendMsg(`Sent ✓ ${saved.length > 1 ? `${saved.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, then tap ♪ Add a beat to play a beat under it.`);
-    $('sendRow').hidden = true; $('another').hidden = false;
+    sendMsg(`Sent ✓ ${saved.length > 1 ? `${saved.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, or tap ＋ New one to make the next.`);
+    $('sendRow').hidden = true; 
   } catch (err) {
     sendMsg(err.message === 'stopped' ? 'Stopped. Nothing was sent.' : 'Could not send it: ' + (err.message || err) + '. Nothing was sent, so you can try again.');
   } finally {
-    sending = false; $('sendFull').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
+    sending = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
     try { await lock?.release(); } catch {}
   }
 }

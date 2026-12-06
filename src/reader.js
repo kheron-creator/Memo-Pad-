@@ -606,16 +606,35 @@ async function elPiece(text, voiceId, prev, next) {
     try {
       const r = await fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice: voiceId, speed: elSpeed(), prev, next }) });
       if (r.ok) return await r.blob();
-      const e = await r.json().catch(() => ({})); if (r.status < 500 && r.status !== 429) throw new Error(e.error === 'text' ? 'a section is too long' : 'the voice service said no (' + (e.error || r.status) + ')');
-    } catch (err) { if (a === 2 || /said no|too long/.test(err.message)) throw err; }
+      const e = await r.json().catch(() => ({}));
+      if (r.status === 402 || e.error === 'quota') throw new Error(OUT_OF_CREDITS);
+      if (r.status < 500 && r.status !== 429) throw new Error(e.error === 'text' ? 'a section is too long' : 'the voice service said no (' + (e.error || r.status) + ')');
+      if (a === 2) throw new Error('the natural voice service is not answering right now (' + (e.status || r.status) + ')');
+    } catch (err) { if (a === 2 || /said no|too long|credits/.test(err.message)) throw err; }
     await new Promise(r => setTimeout(r, 1500 * (a + 1)));
   }
+  throw new Error('the natural voice service is not answering right now');
+}
+const OUT_OF_CREDITS = 'the natural voice (ElevenLabs) has run out of credits for this month. Pick a free voice in Voice settings, or top up ElevenLabs';
+// how many natural-voice credits are left (null if we cannot tell)
+async function elCreditsLeft() {
+  try { const r = await fetch('/api/tts', { cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return j; } catch { return null; }
 }
 async function sendEl(title) {
   sending = true; sendStop = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   const voiceId = voice.slice(3), chunks = elChunks(), t0 = Date.now(), saved = [];
   let part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
+  // check the credits first, so a long document does not use them up halfway and save nothing
+  sendMsg('Checking the natural voice credits…');
+  const need = chunks.reduce((s, c) => s + c.text.replace(/<break[^>]*>/g, '').length, 0), cr = await elCreditsLeft();
+  if (cr && cr.left < need) {
+    const when = cr.resets ? new Date(cr.resets * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : null;
+    sendMsg(`Not enough natural voice credits for this one: it needs about ${need.toLocaleString()} and ${cr.left.toLocaleString()} are left${when ? ` (they top up on ${when})` : ''}. Nothing was used. Pick a free voice in Voice settings, make a shorter one, or top up ElevenLabs.`);
+    sending = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = false; $('sendCancel').textContent = 'Cancel';
+    try { await lock?.release(); } catch {}
+    return;
+  }
   const flush = async (n, last) => {
     if (!part.blobs.length) return;
     const many = !last || saved.length > 0;
@@ -633,6 +652,7 @@ async function sendEl(title) {
       const left = n > 1 ? Math.max(1, Math.round((Date.now() - t0) / n * (chunks.length - n) / 60000)) : null;
       sendMsg(`Making your MP3… ${Math.round(n / chunks.length * 100)}%${left ? ` · about ${left} min left` : ''}. Keep this page open.`);
       const blob = await get(n); jobs.delete(n);
+      if (!blob) throw new Error('the natural voice service is not answering right now');
       if (part.bytes + blob.size > PART_BYTES) await flush(n, false);
       const c = chunks[n], dur = blob.size * 8 / (EL_KBPS * 1000), a = part.t;
       if (c.head && (!part.chapters.length || part.chapters.at(-1).title !== c.head)) part.chapters.push({ t: a, title: c.head.slice(0, 80) });

@@ -8,8 +8,17 @@ const VOICES = {
 const MAX_CHARS = 2500; // long prayers are one line too
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const key = process.env.ELEVENLABS_API_KEY;
+  // GET: how many voice credits are left this month, so the Reader can check before a long MP3
+  if (req.method === 'GET') {
+    if (!key) return res.status(503).json({ error: 'not_configured' });
+    const r = await fetch('https://api.elevenlabs.io/v1/user/subscription', { headers: { 'xi-api-key': key } }).catch(() => null);
+    if (!r?.ok) return res.status(502).json({ error: 'elevenlabs' });
+    const s = await r.json();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ left: Math.max(0, (s.character_limit || 0) - (s.character_count || 0)), limit: s.character_limit || 0, resets: s.next_character_count_reset_unix || null });
+  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   if (!key) return res.status(503).json({ error: 'not_configured' });
   // Only our own pages (same site) may use it, so other websites can't spend the credits.
   const from = req.headers.origin || req.headers.referer || '';
@@ -29,7 +38,10 @@ export default async function handler(req, res) {
   const smooth = { stability: 0.5, similarity_boost: 0.75, style: 0, use_speaker_boost: true };
   let r = await call({ ...smooth, speed });
   if ((r.status === 400 || r.status === 422) && speed !== 1) r = await call(smooth); // pace not accepted: read at normal pace
-  if (!r.ok) { const detail = await r.text().catch(() => ''); return res.status(502).json({ error: 'elevenlabs', status: r.status, detail: detail.slice(0, 300) }); }
+  if (!r.ok) {
+    const detail = await r.text().catch(() => '');
+    if (/quota_exceeded/.test(detail)) return res.status(402).json({ error: 'quota', detail: detail.slice(0, 300) }); return res.status(502).json({ error: 'elevenlabs', status: r.status, detail: detail.slice(0, 300) });
+  }
   const buf = Buffer.from(await r.arrayBuffer());
   res.setHeader('Content-Type', 'audio/mpeg'); res.setHeader('Cache-Control', 'no-store');
   return res.status(200).send(buf);

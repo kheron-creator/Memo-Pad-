@@ -429,6 +429,7 @@ if (savedFiles.length) Promise.all(savedFiles.map((n, i) => audioGet('reader-fil
 else if (saved.text) { $('text').value = saved.text; openReader(); } else countText();
 // a document uploaded on the main MemoPad page opens here, ready to be read aloud
 try { const d = JSON.parse(sessionStorage.getItem('mp.doc') || 'null'); if (d && d.text) { sessionStorage.removeItem('mp.doc'); $('text').value = d.text; docName = d.save ? '' : d.name || ''; if (d.save) { setTimeout(() => $('saveMp3').click(), 0); throw 0; } openReader(); $('now').textContent = `${d.name} is ready. Press ▶ to hear it read aloud.`; $('upInfo').textContent = ''; } } catch {}
+if (new URLSearchParams(location.search).has('write')) { const g = sessionStorage.getItem('mp.write'); sessionStorage.removeItem('mp.write'); $('wfm').open = true; if (g) $('goal').value = g; setTimeout(() => { $('wfm').scrollIntoView({ block: 'start' }); (g ? $('write') : $('goal')).focus(); }, 300); }
 if (new URLSearchParams(location.search).has('go') && spoken.length) $('now').textContent = 'Ready. Press ▶ to hear your affirmations, and ♪ for a beat.';
 if (saved.yt) $('yt').value = saved.yt;
 if (saved.beat) { beatSrc = saved.beat; const t = beatSrc === 'yt' ? null : $('mpBeats').querySelector(`[data-beat="${beatSrc}"]`); if (t) t.classList.add('on'); }

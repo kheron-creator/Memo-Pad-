@@ -135,7 +135,7 @@
     <div class="bottom">
       <button class="round" id="txBtn" title="Transcript (T)"><svg viewBox="0 0 28 28" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"><path d="M5 6h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 4v-4H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M10 11.5h2.5v2.5c0 1.4-.8 2.3-2 2.6M15.5 11.5H18v2.5c0 1.4-.8 2.3-2 2.6" stroke-width="2"/></svg></button>
       <button class="pill" id="mainBtn">☆ FAVOURITE</button>
-      <button class="round" id="setBtn" title="Settings"><svg viewBox="0 0 28 28" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h20M4 14h20M4 20h20"/><circle cx="17" cy="8" r="2.4" fill="#161618"/><circle cx="10" cy="14" r="2.4" fill="#161618"/><circle cx="19" cy="20" r="2.4" fill="#161618"/></svg></button>
+      <button class="round" id="setBtn" title="Voice, beat and speed" aria-label="Voice, beat and speed"><svg viewBox="0 0 24 24" class="slid"><path d="M4 7h10v2H4zM17 6h3v4h-3zM4 15h3v2H4zM10 14h10v4H10z"/></svg></button>
     </div>
     <div class="pop" id="pop">
       <h5>Storage</h5>
@@ -252,24 +252,31 @@
   <div class="newcat"><input id="trgNew" placeholder="Or name a new trigger" maxlength="80"><button id="trgNewGo" type="button">Create</button></div>
   <div class="acts"><button id="trgClose" type="button">CLOSE</button></div>
 </div></div>
-<div class="cv" id="beatDlg"><div class="box">
-  <h3 style="margin:0 0 12px">Voice, beat and speed</h3>
-  <h5>Speed</h5>
-  <div class="seg" id="speed"><button data-v="0.8">0.8×</button><button data-v="0.9">0.9×</button><button data-v="1" class="on">1×</button><button data-v="1.1">1.1×</button><button data-v="1.25">1.25×</button><button data-v="1.5">1.5×</button></div>
-  <div id="lineOpts">
-    <h5>Say each line</h5>
-    <div class="seg" id="eachSeg"><button data-v="1" class="on">Once</button><button data-v="2">Twice</button><button data-v="3">3×</button></div>
-    <h5>Pause after each line</h5>
-    <div class="seg" id="gapSeg"><button data-v="0" class="on">Flowing</button><button data-v="1">Short</button><button data-v="2">Medium</button><button data-v="4">Long</button></div>
-  </div>
-  <h5>Sleep timer <span class="sleepleft" id="sleepLeft"></span></h5>
-  <div class="seg" id="sleep"><button data-v="off" class="on">Off</button><button data-v="15">15m</button><button data-v="30">30m</button><button data-v="60">60m</button><button data-v="ch">Chapter</button></div>
-  <label class="loopl"><input type="checkbox" id="loopTrack"> Loop this track</label>
-  <h4 style="margin:16px 0 4px" id="beatTitle">Beat under the voice</h4>
-  <p class="lead" id="beatLead">Pick a beat to play quietly under this track. It loops, and starts and stops with the voice.</p>
-  <div class="bvol"><span>Beat volume</span><input type="range" id="beatVol" min="0" max="100" value="35" aria-label="Beat volume"><b id="beatVolTxt">35%</b></div>
+<div class="cv sheetdlg" id="beatDlg"><div class="box" role="dialog" aria-label="Voice, beat and speed">
+  <div class="shead"><b>Voice, beat and speed</b><button id="beatClose" type="button">Done</button></div>
+  <h5 id="beatTitle">Beat</h5>
+  <p class="lead" id="beatLead">MemoPad beats loop and keep playing when you leave the app.</p>
   <div id="beatList" class="blist"></div>
-  <div class="row" style="margin-top:12px;display:flex;gap:10px;justify-content:space-between"><a href="/reader.html" class="bmk">✦ Make something new</a><button type="button" class="bmk lnkbtn" id="moreSet">More settings</button><button id="beatClose" type="button" class="bdone">Done</button></div>
+  <h5 class="yth">YouTube beats (these stop when you leave the app)</h5>
+  <div class="moods" id="ybTiles"></div>
+  <div class="ybrow"><input id="ybQ" type="search" placeholder="Search YouTube, e.g. lofi rain" autocomplete="off"><button type="button" id="ybFind">Search</button></div>
+  <div class="ytres" id="ybRes"></div>
+  <div class="ybrow"><input id="ybUrl" type="text" placeholder="Or paste any YouTube link (song or playlist)" autocomplete="off"><button type="button" id="ybLoad">Load</button></div>
+  <div class="dsetm">
+    <label class="vrow" id="vVolRow">Voice <input type="range" id="vVol" min="0" max="100" value="100" aria-label="Voice volume"></label>
+    <label class="vrow"><span id="beatVolLbl">Beat</span> <input type="range" id="beatVol" min="0" max="100" value="35" aria-label="Beat volume"><b id="beatVolTxt" hidden>35%</b></label>
+    <div class="srow">
+      <label>Speed <select id="speed"><option value="0.8">0.8</option><option value="0.9">0.9</option><option value="1" selected>1</option><option value="1.1">1.1</option><option value="1.25">1.25</option><option value="1.5">1.5</option></select></label>
+      <span id="lineOpts" class="srow in">
+        <label>Say each <select id="eachSeg"><option value="1">once</option><option value="2">twice</option><option value="3">3×</option></select></label>
+        <label>Pause <select id="gapSeg"><option value="0">flowing</option><option value="1">short</option><option value="2">medium</option><option value="4">long</option></select></label>
+      </span>
+      <label><input type="checkbox" id="loopTrack"> Loop</label>
+    </div>
+    <div class="srow"><label>Sleep timer <select id="sleep"><option value="off">off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="ch">end of chapter</option></select></label><span class="sleepleft" id="sleepLeft"></span></div>
+  </div>
+  <div class="row shfoot"><a href="/reader.html" class="bmk">✦ Make something new</a><button type="button" class="bmk lnkbtn" id="moreSet">More settings</button></div>
+  <div class="ytmini" id="ybBox" hidden><div id="ybPlayer"></div><button type="button" id="ybStop" aria-label="Stop the YouTube beat">✕</button></div>
 </div></div>
 <div class="cv" id="favDlg"><div class="box">
   <h3>Your favourites</h3>

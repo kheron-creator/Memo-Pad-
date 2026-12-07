@@ -154,7 +154,7 @@ $('play').onclick = async () => {
   if (mMode === 'yt' && yt && ytReady) { applyVol(); yt.playVideo(); }
   if (mus.getAttribute('src')) mus.play().catch(() => {}); // a MemoPad beat or your file (with YouTube too, if both are chosen)
 };
-aud.onended = () => { if (!aud.loop) { stopAll(); msg('Finished. Did you get the message?'); } };
+aud.onended = () => { if (rec) return endRec(); if (!aud.loop) { stopAll(); msg('Finished. Did you get the message?'); } };
 aud.ontimeupdate = () => { $('tNow').textContent = fmt(aud.currentTime); if (aud.duration) $('seek').value = Math.round(1000 * aud.currentTime / aud.duration); };
 aud.onloadedmetadata = () => ($('tDur').textContent = fmt(aud.duration));
 $('seek').oninput = () => { if (aud.duration) aud.currentTime = aud.duration * $('seek').value / 1000; };
@@ -283,6 +283,67 @@ $('saveMp3').onclick = async () => {
   b.disabled = false;
 };
 
+/* ---------- Save as video: records the captions screen with the voice and beat, ready to upload to YouTube ----------
+   It records as it plays (a 10-minute track takes 10 minutes), using the phone's own video recorder, so nothing is uploaded.
+   YouTube music can't go in: we can't record it, and it isn't yours to re-post. A MemoPad beat or your own file can. */
+let rec = null, recNote = '', recBits = [], recCv = null, recDest = null, recRaf = 0, recLoopA = false;
+const vInfo = t => ($('saveInfo').textContent = t);
+function recType() {
+  const opts = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'];
+  return opts.find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+}
+function wrap(x, text, maxW) {
+  const out = []; let line = '';
+  for (const w of String(text).split(/\s+/)) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { out.push(line); line = w; } else line = t; }
+  if (line) out.push(line); return out;
+}
+function drawFrame() {
+  const W = 1280, H = 720, x = recCv.getContext('2d'), t = aud.currentTime || 0;
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b0b10'); g.addColorStop(1, '#1a1024'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  let ch = ''; for (const c of chapters) if (c.t <= t) ch = c.title;
+  x.textAlign = 'center'; x.fillStyle = '#ffffff80'; x.font = '600 28px Poppins, system-ui, sans-serif';
+  x.fillText((chapters.length > 1 ? ch : title) || 'MemoPad', W / 2, 80);
+  const L = lineAt(t);
+  x.fillStyle = '#fff'; x.font = '800 54px Poppins, system-ui, sans-serif';
+  const main = wrap(x, L ? L.text : (title || 'Your affirmations'), W - 200).slice(0, 4), lh = 70, y0 = H / 2 - (main.length - 1) * lh / 2;
+  main.forEach((l, i) => x.fillText(l, W / 2, y0 + i * lh));
+  if (L?.next) { x.fillStyle = '#ffffff55'; x.font = '600 30px Poppins, system-ui, sans-serif'; wrap(x, L.next, W - 260).slice(0, 2).forEach((l, i) => x.fillText(l, W / 2, y0 + main.length * lh + 30 + i * 40)); }
+  // progress bar and name
+  const d = aud.duration || 1; x.fillStyle = '#ffffff22'; x.fillRect(120, H - 70, W - 240, 6);
+  const pg = x.createLinearGradient(120, 0, W - 120, 0); pg.addColorStop(0, '#E10195'); pg.addColorStop(1, '#EB7100'); x.fillStyle = pg; x.fillRect(120, H - 70, (W - 240) * Math.min(1, t / d), 6);
+  x.fillStyle = '#ffffff70'; x.font = '700 22px Poppins, system-ui, sans-serif'; x.fillText('MemoPad · Did you get the message?', W / 2, H - 28);
+  if (rec) { vInfo(`Recording your video… ${fmt(t)} of ${fmt(aud.duration)}. Keep this page open and on screen. Tap again to stop.`); recRaf = requestAnimationFrame(drawFrame); }
+}
+$('saveVid').onclick = async () => {
+  if (rec) return endRec();
+  if (!aud.src) return vInfo('Choose your affirmations in step 1 first.');
+  const type = recType(); if (!type || !HTMLCanvasElement.prototype.captureStream) return vInfo('This browser cannot make videos. Try Chrome or Safari on a computer.');
+  recNote = mMode === 'yt' && !beatOn() ? ' YouTube music can’t go in a video, so this one is your voice only. Pick a MemoPad beat to have music in it.' : '';
+  stopAll(); if (yt && ytReady) yt.pauseVideo(); graph(); await actx.resume();
+  if (!recDest) { recDest = actx.createMediaStreamDestination(); aGain.connect(recDest); mGain.connect(recDest); }
+  recCv = recCv || Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+  drawFrame();
+  const stream = new MediaStream([...recCv.captureStream(30).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
+  recBits = []; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 });
+  rec.ondataavailable = e => { if (e.data.size) recBits.push(e.data); };
+  rec.onstop = () => {
+    const ext = type.includes('mp4') ? 'mp4' : 'webm', blob = new Blob(recBits, { type: type.split(';')[0] });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = (title || 'MemoPad affirmations').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.' + ext;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    vInfo(`Video saved to this device ✓ (${ext.toUpperCase()}, ${Math.round(blob.size / 1048576)} MB). Upload it in the YouTube app or at studio.youtube.com.${recNote}`);
+  };
+  recLoopA = aud.loop; aud.loop = false; aud.currentTime = 0; if (mus.getAttribute('src')) mus.currentTime = 0;
+  $('saveVid').textContent = '■ Stop and save the video'; rec.start(1000);
+  playing = true; setBtn();
+  try { await aud.play(); } catch { endRec(); return vInfo('The affirmations could not play, so no video was made.'); }
+  if (mus.getAttribute('src') && mMode !== 'yt' || (mMode === 'yt' && beatOn())) mus.play().catch(() => {});
+  recRaf = requestAnimationFrame(drawFrame);
+};
+function endRec() {
+  if (!rec) return; cancelAnimationFrame(recRaf); const r = rec; rec = null;
+  stopAll(); aud.loop = recLoopA; $('saveVid').textContent = '🎬 Save as video (for YouTube)'; vInfo('Finishing your video…');
+  try { r.stop(); } catch {}
+}
 /* ---------- Voice, beat and speed: the same pop-up as the Reader, from the small sliders icon ----------
    It borrows the Voice, Music and Balance controls from the page while open and puts them back when you close it. */
 {

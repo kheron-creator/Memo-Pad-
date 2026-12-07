@@ -312,3 +312,5 @@ body.sheeton{overflow:hidden}
 .step h2 .opt{font-size:12px;font-weight:600;color:var(--mute);margin-left:6px;text-transform:none;letter-spacing:0}
 .sendpair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sendbtn.ghostbtn{background:transparent;border-color:var(--line);color:inherit}
+
+.savebar{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin:4px 0 6px}.savebar button{margin:0}

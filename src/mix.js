@@ -4,14 +4,15 @@ import './create.css';
 import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
 import { lineRepeater } from './linerep.js';
+import { mpTiles } from './beats.js';
 const $ = id => document.getElementById(id);
 const aud = $('aud'), mus = $('mus'), q = new URLSearchParams(location.search);
 const msg = t => ($('msg').textContent = t);
 const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-let mMode = 'yt', yt = null, ytReady = false, playing = false, actx = null, aGain = null, mGain = null;
+let mMode = 'mp', yt = null, ytReady = false, playing = false, actx = null, aGain = null, mGain = null;
 
 // Affirmations go through Web Audio so the volume works on iPhone too (iOS ignores audio.volume), and can be boosted to 200%.
-function graph() {
+let graph = function () {
   if (actx) return; actx = new (window.AudioContext || window.webkitAudioContext)();
   aGain = actx.createGain(); actx.createMediaElementSource(aud).connect(aGain).connect(actx.destination);
   mGain = actx.createGain(); actx.createMediaElementSource(mus).connect(mGain).connect(actx.destination);
@@ -28,11 +29,18 @@ function seg(id, attr, sel, on) {
   $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll(`[${sel}]`).forEach(p => (p.hidden = p.getAttribute(sel) !== b.dataset[attr])); on(b.dataset[attr]); });
 }
 seg('aMode', 'a', 'data-ap', () => {});
-seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); if (m !== 'file') mus.pause(); });
+seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); musFor(m); });
+// The music player holds whichever is chosen under the open chip: a MemoPad beat or your own file.
+function musFor(m) {
+  const wasOn = playing && !mus.paused; mus.pause();
+  const t = $('mpBeats').querySelector('.on'), f = $('mFile').files[0];
+  const src = m === 'mp' && t ? t.dataset.beat : m === 'file' && f ? URL.createObjectURL(f) : '';
+  if (src) { mus.src = src; if (wasOn) mus.play().catch(() => {}); } else mus.removeAttribute('src');
+}
 
 /* ---------- affirmations ---------- */
 // speed (0.9× to start, remembered) and "say each line" (needs the memo's read-along words)
-let words = [];
+let words = [], chapters = [], title = '';
 const each = lineRepeater(aud, () => words);
 const rate = () => +$('aRate').value;
 $('aRate').value = localStorage.getItem('mp.acRate') || '0.9';
@@ -56,12 +64,12 @@ async function pickMemo() {
   stopAll(); msg('Loading the memo…');
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(o.dataset.path, 6 * 3600);
   if (error) return msg('That memo could not be loaded.');
-  words = []; each.reset(); aud.src = data.signedUrl;
-  const id = o.value; supabase.from(TABLE).select('words').eq('id', id).maybeSingle().then(({ data: w }) => { if ($('memo').value === id) words = w?.words || []; });
+  words = []; chapters = []; title = o.textContent.replace(/ · shared$/, ''); each.reset(); aud.src = data.signedUrl; capKey = null;
+  const id = o.value; supabase.from(TABLE).select('words,chapters').eq('id', id).maybeSingle().then(({ data: w }) => { if ($('memo').value === id) { words = w?.words || []; chapters = w?.chapters || []; capKey = null; } });
   msg('Ready. Add your music, then press Play both.');
 }
 $('memo').onchange = pickMemo;
-$('aFile').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); words = []; aud.src = URL.createObjectURL(f); msg('Ready. Add your music, then press Play both.'); };
+$('aFile').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); words = []; chapters = []; title = f.name.replace(/\.[^.]+$/, ''); capKey = null; aud.src = URL.createObjectURL(f); msg('Ready. Add your music, then press Play both.'); };
 
 /* ---------- music ---------- */
 $('ytLoad').onclick = async () => {
@@ -81,6 +89,15 @@ $('ytLoad').onclick = async () => {
 $('presets').innerHTML = beatTiles();
 $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; [...$('presets').children].forEach(x => x.classList.toggle('on', x === b)); $('yt').value = b.dataset.yt; $('ytLoad').click(); };
 $('yt').onkeydown = e => { if (e.key === 'Enter') $('ytLoad').click(); };
+// MemoPad's own beats: plain looping files, so they keep playing with the screen locked. Picking one never starts it on its own,
+// unless both are already playing, then it swaps straight in.
+$('mpBeats').innerHTML = mpTiles();
+$('mpBeats').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$('mpBeats').children].forEach(x => x.classList.toggle('on', x === b));
+  mus.src = b.dataset.beat; mus.loop = $('loopM').checked;
+  if (playing) mus.play().catch(() => {}); else msg(`${b.querySelector('b').textContent} ready. Press Play both.`);
+};
 $('mFile').onchange = e => { const f = e.target.files[0]; if (f) { mus.src = URL.createObjectURL(f); msg('Music ready. Press Play both.'); } };
 $('loopM').onchange = () => (mus.loop = $('loopM').checked); mus.loop = true;
 $('loopA').onchange = () => (aud.loop = $('loopA').checked);
@@ -95,7 +112,7 @@ $('play').onclick = async () => {
   graph(); await actx.resume(); playing = true; setBtn(); msg('');
   try { await aud.play(); } catch { stopAll(); return msg('The affirmations could not play. Try another memo or file.'); }
   if (mMode === 'yt' && yt && ytReady) { applyVol(); yt.playVideo(); }
-  else if (mMode === 'file' && mus.src) mus.play().catch(() => {});
+  else if ((mMode === 'file' || mMode === 'mp') && mus.getAttribute('src')) mus.play().catch(() => {});
 };
 aud.onended = () => { if (!aud.loop) { stopAll(); msg('Finished. Did you get the message?'); } };
 aud.ontimeupdate = () => { $('tNow').textContent = fmt(aud.currentTime); if (aud.duration) $('seek').value = Math.round(1000 * aud.currentTime / aud.duration); };
@@ -120,3 +137,54 @@ $('pasteRead').onclick = () => sendPaste(false); $('pasteSave').onclick = () => 
 // write: hand the goal to the Reader's Write for me
 $('wGo').onclick = () => { sessionStorage.setItem('mp.write', $('wGoal').value.trim()); location.href = '/reader.html?write'; };
 $('wGoal').onkeydown = e => { if (e.key === 'Enter') $('wGo').click(); };
+
+/* ---------- the Reader-style screen: Captions, Bars or Time ---------- */
+const isEnd = x => /[.!?…]["'”’)]*$/.test(x);
+let view = 'cap', capKey = null, an = null, anBuf = null;
+$('viewSw').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v; [...$('viewSw').children].forEach(x => x.classList.toggle('on', x === b)); $('rp').classList.toggle('cap', view === 'cap'); $('vCap').hidden = view === 'time'; $('vTime').hidden = view !== 'time'; capKey = null; };
+function lineAt(t) {
+  if (!words.length) return null; let i = words.findIndex(w => w.end > t); if (i < 0) i = words.length - 1;
+  let j = i, k = i; while (j > 0 && !isEnd(words[j - 1].text)) j--; while (k < words.length - 1 && !isEnd(words[k].text)) k++;
+  let nk = k + 1, ne = nk; while (ne < words.length - 1 && !isEnd(words[ne].text)) ne++;
+  return { j, text: words.slice(j, k + 1).map(w => w.text).join(' '), next: nk < words.length ? words.slice(nk, ne + 1).map(w => w.text).join(' ') : '' };
+}
+const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function screen() {
+  const t = aud.currentTime || 0;
+  let ch = ''; for (const c of chapters) if (c.t <= t) ch = c.title; $('rCh').textContent = chapters.length > 1 ? ch : title;
+  $('vClock').textContent = fmt(t); $('vSub').textContent = aud.duration ? 'of ' + fmt(aud.duration) : 'of this track';
+  if (view !== 'time') {
+    const L = lineAt(t), key = L ? 'l' + L.j : aud.src ? 'none:' + title : 'empty';
+    if (key !== capKey) {
+      capKey = key; const v = $('vCap');
+      v.innerHTML = L ? `<span class="in">${esc2(L.text)}</span>${L.next ? `<span class="nx">${esc2(L.next)}</span>` : ''}` : aud.src ? `<span class="in">${esc2(title || 'Your affirmations')}</span><span class="nx">Captions show for tracks made in the Reader or transcribed on MemoPad.</span>` : '<span class="in">Pick your affirmations below, add a beat, then press Play both.</span>';
+    }
+  }
+  const c = $('vizC'), x = c.getContext('2d'), W = c.width = c.clientWidth * devicePixelRatio, H = c.height = c.clientHeight * devicePixelRatio;
+  x.clearRect(0, 0, W, H);
+  if (view === 'bars' && an) {
+    an.getByteFrequencyData(anBuf); const n = 48, bw = W / n;
+    for (let i = 0; i < n; i++) { const v = anBuf[Math.floor(i * anBuf.length / n / 1.6)] / 255, h = Math.max(4, v * H * 0.55); x.fillStyle = `hsl(${330 - i * 3},90%,${45 + v * 20}%)`; x.fillRect(i * bw + 2, H - 40 * devicePixelRatio - h, bw - 4, h); }
+  }
+  requestAnimationFrame(screen);
+}
+requestAnimationFrame(screen);
+const _graph = graph;
+graph = function () { const first = !actx; _graph(); if (first && actx) { an = actx.createAnalyser(); an.fftSize = 256; anBuf = new Uint8Array(an.frequencyBinCount); aGain.connect(an); } };
+
+/* ---------- Save as MP3 ---------- */
+$('saveMp3').onclick = async () => {
+  const mode = document.querySelector('#aMode .on')?.dataset.a, info = t => ($('saveInfo').textContent = t);
+  if (mode === 'paste' || mode === 'write') { if (mode === 'paste' && $('pasteText').value.trim()) return sendPaste(true); return info(mode === 'write' ? 'Write your affirmations first, then save them.' : 'Paste your words first.'); }
+  if (mode === 'file') return info('That one is already a file on your device.');
+  const o = $('memo').selectedOptions[0]; if (!o?.dataset.path) return info('Choose a memo first.');
+  const b = $('saveMp3'); b.disabled = true; info('Saving…');
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(o.dataset.path, 600); if (error) throw error;
+    const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status);
+    const blob = await r.blob(), ext = (o.dataset.path.split('.').pop() || 'mp3').toLowerCase(), name = (title || 'MemoPad track').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.' + (/^(mp3|m4a|wav|aac|ogg|webm)$/.test(ext) ? ext : 'mp3');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    info('Saved to this device ✓');
+  } catch (e) { info('Could not save it: ' + (e.message || e)); }
+  b.disabled = false;
+};

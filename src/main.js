@@ -1993,8 +1993,10 @@ const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" str
 const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const isLater = x => (x.on_date || '').slice(0, 10) > padData.day;
 const sweepRow = (x, done) => {
-  const d = (x.on_date || padData.day).slice(0, 10), later = d > padData.day;
-  const cal = done ? '' : `<label class="pdate${later ? ' set' : ''}" title="Move to another day" aria-label="Move to another day">${PAD_CAL}${later ? `<span>${padDay(d)}</span>` : ''}<input type="date" class="pdi" data-id="${x.id}" value="${d}" min="${padData.day}"></label>`;
+  const d = (x.on_date || padData.day).slice(0, 10), later = d > padData.day, past = d < padData.day;
+  // every open item shows its day next to it: Today, a later day (green) or the day it was first meant for (amber)
+  const lbl = d === padData.day ? 'Today' : padDay(d);
+  const cal = done ? '' : `<label class="pdate${later ? ' set' : past ? ' past' : ''}" title="${past ? 'From ' + padDay(d) + '. Tap to move it to another day' : 'Tap to move it to another day'}" aria-label="${lbl}. Move to another day">${PAD_CAL}<span>${lbl}</span><input type="date" class="pdi" data-id="${x.id}" value="${later ? d : padData.day}" min="${padData.day}"></label>`;
   return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
 };
 function padPart(k) {

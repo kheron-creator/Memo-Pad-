@@ -731,3 +731,7 @@ body.padmode .ctrls{margin-top:4px}
 .tiphint.above .tharrow{bottom:-5px}
 .tiphint.below .tharrow{top:-5px}
 .tipsoft{box-shadow:0 0 0 2px #25DD5F66,0 0 16px #25DD5F33 !important;border-radius:12px;transition:box-shadow .4s}
+/* Mind Sweep: the day shows beside every open item */
+.pdate{color:#a9a9b0;background:#ffffff0a}
+.pdate.past{color:#f0b35a;background:#f0b35a14}
+.pdate span{white-space:nowrap}

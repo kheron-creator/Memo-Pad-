@@ -696,3 +696,25 @@ body.padmode .ctrls{margin-top:4px}
 .petags .pltag{font-size:13px;padding:3px 6px 3px 10px}
 .petags .pltag button{border:0;background:none;color:inherit;font-size:11px;padding:0 2px;opacity:.7}
 .petags input{flex:1;min-width:80px;background:#1b1b20;border:1px solid #333;border-radius:999px;padding:4px 10px;font-size:13px;color:inherit}
+/* feature tips: one calm card, a glow on the feature it points at */
+.tipcard{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);width:min(360px,calc(100% - 32px));background:#18181c;border:1px solid #2f2f36;border-radius:20px;padding:14px 16px 10px;z-index:25;box-shadow:0 12px 40px #000a;animation:tipin .35s ease}
+.tipcard[hidden]{display:none}
+@keyframes tipin{from{opacity:0;transform:translate(-50%,12px)}}
+.tiphd{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.tipn{color:#25DD5F;font-size:12px;font-weight:700;letter-spacing:.4px}
+.tipx{border:0;background:none;color:var(--mute);font-size:14px;padding:4px}
+.tipt{display:block;font-size:16px;margin-bottom:4px}
+.tipd{margin:0 0 12px;color:#cfcfd4;font-size:14px;line-height:1.45}
+.tipacts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tipacts button{border-radius:12px;padding:9px 8px;font-weight:700;font-size:14px;border:1px solid #333;background:#1f1f25}
+.tipacts .tipshow{background:#25DD5F;color:#111;border-color:#25DD5F}
+.tipoff{display:block;margin:8px auto 0;border:0;background:none;color:var(--mute);font-size:12px;text-decoration:underline}
+.tipglow{outline:2px solid #25DD5F !important;outline-offset:3px;border-radius:12px;animation:tipglow 1.4s ease-in-out 3}
+@keyframes tipglow{50%{outline-color:#25DD5F33;box-shadow:0 0 0 8px #25DD5F22}}
+.tiplist{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;margin-bottom:12px}
+.tipitem{text-align:left;border:1px solid #2f2f36;background:#1b1b20;border-radius:12px;padding:10px 12px}
+.tipitem b{display:block;font-size:14px;margin-bottom:2px}
+.tipitem span{display:block;color:var(--mute);font-size:13px;line-height:1.4}
+.tipitem:not(.seen) b::after{content:' • new';color:#25DD5F;font-size:12px}
+.tiprow{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:600;font-size:14px;margin-bottom:10px}
+.tipsw{width:20px;height:20px;accent-color:#25DD5F}

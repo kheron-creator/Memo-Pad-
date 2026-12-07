@@ -10,6 +10,7 @@ import { displayStarts } from './sync.js';
 import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
+import { initTips } from './tips.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -116,6 +117,7 @@ async function start(u) {
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
+  initTips();
 }
 // light list first; the big parts (transcript, waveform, script) only for memos that changed since this device saw them
 const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_shared,is_public,created_at,updated_at';

@@ -205,7 +205,17 @@ addEventListener('drop', e => {
   queueFiles(files.filter(f => /^(audio|video)\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|flac|mp4|mov|webm)$/i.test(f.name)));
 });
 let queue = Promise.resolve();
-function queueFiles(files) { files.forEach(f => { queue = queue.then(() => addFile(f)).catch(() => {}); }); closeLib(); }
+// intoPl: a playlist id; each file that uploads is added to the end of it, in the order picked
+function queueFiles(files, intoPl) {
+  let added = 0;
+  files.forEach((f, k) => {
+    queue = queue.then(() => { if (intoPl) status(`Adding ${k + 1} of ${files.length} to your playlist…`); return addFile(f); }).then(t => {
+      if (t && intoPl) { const p = playlists.find(x => x.id === intoPl); if (p) { p.items.push({ m: t.id, label: t.title }); added++; savePlaylists(); } }
+      if (intoPl && k === files.length - 1) { const p = playlists.find(x => x.id === intoPl); toast(`${added} of ${files.length} added to "${p ? p.name : 'your playlist'}" ✓`, added < files.length, 6000); }
+    }).catch(() => {});
+  });
+  closeLib();
+}
 
 // Every upload is compressed on this device first (Standard preset), then stored in Supabase.
 async function addFile(f, preCompressed) {
@@ -249,6 +259,7 @@ async function addFile(f, preCompressed) {
     const saved = Math.max(0, Math.round((1 - out.size / before) * 100));
     toast(out === f ? `Added "${t.title}" (${mb(out.size)}).` : `Compressed ${mb(before)} → ${mb(out.size)}${saved ? ` (${saved}% smaller)` : ''}. Saved to MemoPad ✓`);
     storageUsed += out.size; refreshStorage();
+    return t;
   } catch (err) {
     prog(null); status('');
     toast(`Could not add ${f.name}: ${err.message || err}.`, true, 8000);
@@ -1409,8 +1420,9 @@ function loadPlaylists() { try { playlists = JSON.parse(localStorage.getItem(plK
 function savePlaylists() { localStorage.setItem(plKey(), JSON.stringify(playlists)); renderLib(); }
 const itemLen = it => { const t = tracks.find(x => x.id === it.m); if (!t) return 0; return (it.t1 ?? t.duration) - (it.t0 || 0); };
 function renderPlaylists(L, q) {
-  const list = playlists.filter(p => !q || norm(p.name).includes(q)); if (!list.length) return;
-  const h = document.createElement('h4'); h.textContent = 'Playlists'; L.appendChild(h);
+  const list = playlists.filter(p => !q || norm(p.name).includes(q)); if (!list.length && q) return;
+  const h = document.createElement('h4'); h.className = 'plh'; h.innerHTML = 'Playlists <button type="button" class="plnew">＋ New playlist</button>'; L.appendChild(h);
+  h.querySelector('.plnew').onclick = e => { e.stopPropagation(); openAddPl(null); };
   list.forEach(p => {
     const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p === p ? ' playing' : '');
     const len = p.items.reduce((a, it) => a + itemLen(it), 0);
@@ -1420,19 +1432,22 @@ function renderPlaylists(L, q) {
     L.appendChild(d);
   });
 }
+// item null = just make a new playlist, then open it so files can go straight in
 function openAddPl(item) {
-  addItem = item; $('plHead').textContent = 'Add to a playlist'; const L = $('plList'); L.innerHTML = '';
+  addItem = item; $('plHead').textContent = item ? 'Add to a playlist' : 'New playlist'; const L = $('plList'); L.innerHTML = '';
+  if (!item) { L.innerHTML = '<div class="none">Name it, then upload files straight into it.</div>'; $('plNew').value = ''; $('plDlg').classList.add('open'); setTimeout(() => $('plNew').focus(), 50); return; }
   if (!playlists.length) L.innerHTML = '<div class="none">No playlists yet. Name one below.</div>';
   playlists.forEach(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plpick'; b.textContent = `${p.name}  ·  ${p.items.length}`; b.onclick = () => addTo(p); L.appendChild(b); });
   $('plNew').value = ''; $('plDlg').classList.add('open');
 }
-function addTo(p) { p.items.push({ ...addItem }); savePlaylists(); $('plDlg').classList.remove('open'); toast(`Added to "${p.name}".`); }
+function addTo(p) { $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); return openEditPl(p); } p.items.push({ ...addItem }); savePlaylists(); toast(`Added to "${p.name}".`); }
 $('plNewGo').onclick = () => { const n = $('plNew').value.trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, items: [] }; playlists.push(p); addTo(p); };
 $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo').click(); });
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
 function openEditPl(p) {
   editPl = p; $('peHead').textContent = p.name; const L = $('peList'); L.innerHTML = '';
-  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Use + on a memo or a chapter to add it.</div>';
+  picking = false; $('pePick').textContent = '＋ Add my memos'; $('peUp').hidden = false;
+  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Upload several files straight into it, or add memos you already have.</div>';
   p.items.forEach((it, i) => {
     const r = document.createElement('div'); r.className = 'perow';
     r.innerHTML = `<span class="pn">${i + 1}</span><span class="pt"></span><span class="pm">${short(itemLen(it))}</span><button type="button" title="Move up" ${i ? '' : 'disabled'}>↑</button><button type="button" title="Remove">✕</button>`;
@@ -1444,6 +1459,18 @@ function openEditPl(p) {
   });
   $('plEdit').classList.add('open');
 }
+$('peUp').onclick = () => $('plFile').click();
+$('plFile').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (!files.length || !editPl) return; $('plEdit').classList.remove('open'); toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} into "${editPl.name}"…`); queueFiles(files, editPl.id); };
+// tick several memos you already have and add them in one go
+let picking = false;
+$('pePick').onclick = () => {
+  const p = editPl, L = $('peList');
+  if (picking) { const ids = [...L.querySelectorAll('input:checked')].map(x => x.value); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); if (ids.length) toast(`Added ${ids.length} to "${p.name}".`); return; }
+  picking = true; $('peUp').hidden = true; $('pePick').textContent = 'Add the ticked ones';
+  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(isOwn);
+  L.innerHTML = mine.length ? '' : '<div class="none">No memos yet. Upload files instead.</div>';
+  mine.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pt"></span><span class="pm">${have.has(t.id) ? 'in it' : short(t.duration)}</span>`; r.querySelector('.pt').textContent = t.title; L.appendChild(r); });
+};
 $('pePlay').onclick = () => { $('plEdit').classList.remove('open'); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
 $('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };
 $('peClose').onclick = () => $('plEdit').classList.remove('open');

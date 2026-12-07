@@ -631,7 +631,7 @@ body.padmode #meta{display:none}
 .bdone{border:0;background:#25DD5F;color:#062b12;font-weight:800;border-radius:12px;padding:10px 18px}
 .mkrow{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:12px 16px;border-radius:16px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;font-weight:700;font-size:15px;text-decoration:none}.mkrow small{color:#8fbf9c;font-weight:500;font-size:12.5px;margin-left:auto}
 
-.mknav{display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 14px}.mknav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;text-decoration:none}.mknav b{font-size:14px;font-weight:700}.mknav small{color:#8fbf9c;font-size:11.5px}
+.mknav{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 14px}.mknav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;text-decoration:none}.mknav b{font-size:14px;font-weight:700}.mknav small{color:#8fbf9c;font-size:11.5px}
 
 #beatDlg h5{margin:4px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#999}
 .loopl{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px}.loopl input{accent-color:#25DD5F;width:18px;height:18px}

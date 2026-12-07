@@ -2,13 +2,80 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Player · MemoPad</title>
-<script>
-  // Play and Reader are now one page, the Player. Old Play links still work.
-  (function () { var q = new URLSearchParams(location.search), id = q.get('id');
-    location.replace(id ? '/?m=' + encodeURIComponent(id) : '/reader.html' + (q.has('write') ? '?write' : '')); })();
-</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Play over music · MemoPad</title>
+<meta name="description" content="Hear your affirmations over your favourite song and balance the volume.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/png" href="/favicon-64.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dosis:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
 </head>
-<body style="background:#000;color:#fff;font-family:sans-serif"><p style="padding:20px">Opening the <a href="/reader.html" style="color:#25DD5F">Player</a>…</p></body>
+<body>
+<main class="cp">
+  <header class="top">
+    <a href="/" class="brand"><img src="/favicon-64.png" alt=""><span><b>MemoPad</b><i>Did you get the message?</i></span></a>
+    <nav class="tabs"><a href="/">Home</a><a href="/reader.html">Reader</a><a href="/mix.html" class="on">Play</a></nav>
+  </header>
+  <h1>Play over music</h1>
+  <p class="sub">Your affirmations on top, your favourite beat underneath. <span class="pilot">Pilot</span></p>
+
+  <section class="step">
+    <h2><b>1</b> Affirmations</h2>
+    <div class="chips" id="aMode">
+      <button data-a="memo" class="on">My MemoPad</button>
+      <button data-a="file">A file</button>
+      <button data-a="paste">Paste words</button>
+      <button data-a="write">✦ Write for me</button>
+    </div>
+    <div class="row" data-ap="memo"><select id="memo" style="flex:1"><option value="">Loading your memos…</option></select></div>
+    <div class="row" data-ap="file" hidden><input id="aFile" type="file" accept="audio/*"><span class="hint">e.g. an MP3 from ElevenLabs or from the Reader.</span></div>
+    <div data-ap="paste" hidden>
+      <textarea id="pasteText" rows="6" placeholder="Paste your affirmations here, one per line." style="width:100%;box-sizing:border-box"></textarea>
+      <div class="row"><button id="pasteRead" class="go small" type="button">▶ Read it over a beat</button><button id="pasteSave" class="ghost" type="button">💾 Save as MP3</button></div>
+      <p class="hint" id="pasteInfo">The Reader reads it aloud in your chosen voice. Save as MP3 puts it on your MemoPad main page.</p>
+    </div>
+    <div data-ap="write" hidden>
+      <input id="wGoal" type="text" maxlength="300" placeholder="What do you want? e.g. feel calm and confident at work" autocomplete="off" style="width:100%;box-sizing:border-box">
+      <div class="row"><button id="wGo" class="go small" type="button">✦ Write it for me</button></div>
+      <p class="hint">Opens the Reader's Write for me with your goal filled in. Pick how many lines (up to 1,000, in titled chapters) and whether you want an introduction.</p>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><b>2</b> Music</h2>
+    <div class="chips" id="mMode">
+      <button data-m="yt" class="on">YouTube</button>
+      <button data-m="file">A file on this device</button>
+    </div>
+    <div class="moods" data-mp="yt" id="presets"></div>
+    <div class="row" data-mp="yt"><input id="yt" type="text" placeholder="Paste a YouTube link (song or playlist)" autocomplete="off"><button id="ytLoad" class="ghost">Load</button></div>
+    <div class="row" data-mp="file" hidden><input id="mFile" type="file" accept="audio/*"></div>
+    <div class="ytbox" id="ytBox" hidden><div id="ytPlayer"></div></div>
+  </section>
+
+  <section class="step">
+    <h2><b>3</b> Balance</h2>
+    <label class="vol big"><span>Affirmations</span> <input id="aVol" type="range" min="0" max="200" value="100"></label>
+    <label class="vol big"><span>Music</span> <input id="mVol" type="range" min="0" max="100" value="30"></label>
+    <div class="row opts">
+      <label><input type="checkbox" id="loopM" checked> Loop the music</label>
+      <label><input type="checkbox" id="loopA"> Loop the affirmations</label>
+    </div>
+    <div class="row opts">
+      <label>Speed <select id="aRate"><option>0.8</option><option selected>0.9</option><option>1</option><option>1.1</option><option>1.25</option><option>1.5</option></select></label>
+      <label>Say each <select id="aEach"><option value="1">once</option><option value="2">twice</option><option value="3">3×</option></select></label>
+      <label>Pause <select id="aGap"><option value="0">flowing</option><option value="1">short</option><option value="2">medium</option><option value="4">long</option></select></label>
+    </div>
+    <button id="play" class="go">PLAY BOTH</button>
+    <div class="row prog"><span id="tNow">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="tDur">0:00</span></div>
+    <p class="hint" id="msg"></p>
+  </section>
+  <footer><b>MemoPad</b> by Progress Today · <a href="/reader.html">Reader</a> · <a href="/">Open MemoPad</a></footer>
+</main>
+<audio id="aud" playsinline crossorigin="anonymous" preload="auto"></audio>
+<audio id="mus" playsinline preload="auto"></audio>
+<script type="module" src="/src/mix.js"></script>
+</body>
 </html>

@@ -681,3 +681,18 @@ body.padmode .ctrls{margin-top:4px}
 .peadd:has(#peUp[hidden]){grid-template-columns:1fr}
 .perow.pick{cursor:pointer}
 .perow.pick input{width:18px;height:18px;accent-color:#25DD5F}
+.cats button.plcat{color:#25DD5F}
+/* playlists: name, tags, quick upload */
+.placts{display:flex;gap:6px;align-items:center}
+.item .iup{opacity:1;font-size:14px;width:34px;height:34px;border-radius:50%;padding:0;background:#ffffff0a}
+.pltag{display:inline-flex;align-items:center;gap:4px;color:#25DD5F;background:#25DD5F14;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600}
+.mt .pltag{margin-left:4px}
+.pltagrow{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.pltagrow button{flex:0 0 auto;border:1px solid #333;background:#1b1b20;color:#ccc;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+.pltagrow button.on{background:#25DD5F;color:#111;border-color:#25DD5F}
+.pename{width:100%;box-sizing:border-box;font-size:20px;font-weight:800;background:transparent;border:1px dashed #3a3a42;border-radius:10px;padding:6px 8px;margin:0 0 6px;color:inherit}
+.pename:hover,.pename:focus{border-color:#333;background:#1b1b20;outline:none}
+.petags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px;padding:0 4px}
+.petags .pltag{font-size:13px;padding:3px 6px 3px 10px}
+.petags .pltag button{border:0;background:none;color:inherit;font-size:11px;padding:0 2px;opacity:.7}
+.petags input{flex:1;min-width:80px;background:#1b1b20;border:1px solid #333;border-radius:999px;padding:4px 10px;font-size:13px;color:inherit}

@@ -1,4 +1,4 @@
-// Lofi scenes: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download).
+// Lofi scenes: four calm rain scenes and a breathing circle in the Progress Today colours, all drawn in code (nothing to download).
 // Shared by the app and the public listen page.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lofiLogo = new Image(); lofiLogo.src = '/logo.png';
@@ -32,6 +32,14 @@ function lofiInk() { // the logo in dark ink, so it shows on the white paper boa
   if (lofiInkCv || !lofiLogo.complete || !lofiLogo.naturalWidth) return lofiInkCv;
   const c = document.createElement('canvas'); c.width = lofiLogo.naturalWidth; c.height = lofiLogo.naturalHeight; const g = c.getContext('2d');
   g.drawImage(lofiLogo, 0, 0); g.globalCompositeOperation = 'source-atop'; g.fillStyle = '#1f3a4d'; g.fillRect(0, 0, c.width, c.height); return lofiInkCv = c;
+}
+// gentle breath: 4 s in, 2 s hold, 6 s out, 1 s rest (13 s), as 0..1 with smooth easing
+export function breathAt(now) {
+  const t = now % 13, ease = u => 0.5 - 0.5 * Math.cos(Math.PI * u);
+  if (t < 4) return { v: ease(t / 4), word: 'Breathe in' };
+  if (t < 6) return { v: 1, word: 'Hold' };
+  if (t < 12) return { v: 1 - ease((t - 6) / 6), word: 'Breathe out' };
+  return { v: 0, word: 'Rest' };
 }
 export const LOFI_DRAW = {
   glass(x, W, H, M, e, now) { // 1. a rainy window at night, city lights blurred behind it, drops running down the glass
@@ -124,5 +132,19 @@ export const LOFI_DRAW = {
     x.strokeStyle = '#00000018'; x.lineWidth = 2; x.beginPath(); x.moveTo(-150, 0); x.lineTo(150, 0); x.stroke();
     const ink = lofiInk(); if (ink) { const lw = 180, lh = lw * ink.height / ink.width; x.globalAlpha = 0.85; x.drawImage(ink, -lw / 2, 30 - lh / 2, lw, lh); x.globalAlpha = 1; } // the logo, printed on the paper
     x.restore();
+  },
+  breathe(x, W, H, M, e, now) { // 5. a calm breathing circle; it grows as you breathe in and settles as you breathe out, and lifts a little with the voice
+    x.drawImage(lofiLayer('breathe', W, H, g => {
+      const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#071318'); bg.addColorStop(1, '#0b0b12'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(255,255,255,${0.05 + lofiRnd(k, 9) * 0.12})`; g.beginPath(); g.arc(lofiRnd(k, 7) * W, lofiRnd(k, 8) * H, Math.max(0.6, M * 0.0025 * lofiRnd(k, 6)), 0, 7); g.fill(); }
+      lofiLogoAt(g, W / 2, H - M * 0.07, M * 0.16, 0.35);
+    }), 0, 0);
+    const b = breathAt(now), cx = W / 2, cy = H * 0.46, r = M * (0.2 + 0.13 * b.v + 0.025 * clamp(e, 0, 1));
+    lofiSoft(x, cx, cy, r * 2.1, '#25DD5F', 0.10 + 0.08 * b.v);
+    lofiSoft(x, cx, cy, r * 1.5, '#5197A8', 0.16 + 0.1 * b.v);
+    for (let k = 3; k >= 1; k--) { x.strokeStyle = `rgba(37,221,95,${0.08 * k})`; x.lineWidth = Math.max(1, M * 0.004); x.beginPath(); x.arc(cx, cy, r * (1 + k * 0.12 * (0.4 + b.v)), 0, 7); x.stroke(); }
+    const g = x.createRadialGradient(cx, cy - r * 0.3, r * 0.1, cx, cy, r); g.addColorStop(0, '#2f8f78'); g.addColorStop(1, '#123a3a'); x.fillStyle = g; x.globalAlpha = 0.85; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.globalAlpha = 1;
+    x.fillStyle = 'rgba(255,255,255,0.55)'; x.font = `600 ${Math.max(11, Math.round(M * 0.04))}px Dosis, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(b.word.toUpperCase(), cx, cy - Math.max(r * 0.62, M * 0.13)); // inside the circle, above the caption (the scene pills cover the bottom)
   },
 };

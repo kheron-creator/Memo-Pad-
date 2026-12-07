@@ -4,11 +4,12 @@ import './create.css';
 import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
 import { lineRepeater } from './linerep.js';
+import { mpTiles } from './beats.js';
 const $ = id => document.getElementById(id);
 const aud = $('aud'), mus = $('mus'), q = new URLSearchParams(location.search);
 const msg = t => ($('msg').textContent = t);
 const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-let mMode = 'yt', yt = null, ytReady = false, playing = false, actx = null, aGain = null, mGain = null;
+let mMode = 'mp', yt = null, ytReady = false, playing = false, actx = null, aGain = null, mGain = null;
 
 // Affirmations go through Web Audio so the volume works on iPhone too (iOS ignores audio.volume), and can be boosted to 200%.
 let graph = function () {
@@ -28,7 +29,14 @@ function seg(id, attr, sel, on) {
   $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll(`[${sel}]`).forEach(p => (p.hidden = p.getAttribute(sel) !== b.dataset[attr])); on(b.dataset[attr]); });
 }
 seg('aMode', 'a', 'data-ap', () => {});
-seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); if (m !== 'file') mus.pause(); });
+seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); musFor(m); });
+// The music player holds whichever is chosen under the open chip: a MemoPad beat or your own file.
+function musFor(m) {
+  const wasOn = playing && !mus.paused; mus.pause();
+  const t = $('mpBeats').querySelector('.on'), f = $('mFile').files[0];
+  const src = m === 'mp' && t ? t.dataset.beat : m === 'file' && f ? URL.createObjectURL(f) : '';
+  if (src) { mus.src = src; if (wasOn) mus.play().catch(() => {}); } else mus.removeAttribute('src');
+}
 
 /* ---------- affirmations ---------- */
 // speed (0.9× to start, remembered) and "say each line" (needs the memo's read-along words)
@@ -81,6 +89,15 @@ $('ytLoad').onclick = async () => {
 $('presets').innerHTML = beatTiles();
 $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; [...$('presets').children].forEach(x => x.classList.toggle('on', x === b)); $('yt').value = b.dataset.yt; $('ytLoad').click(); };
 $('yt').onkeydown = e => { if (e.key === 'Enter') $('ytLoad').click(); };
+// MemoPad's own beats: plain looping files, so they keep playing with the screen locked. Picking one never starts it on its own,
+// unless both are already playing, then it swaps straight in.
+$('mpBeats').innerHTML = mpTiles();
+$('mpBeats').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$('mpBeats').children].forEach(x => x.classList.toggle('on', x === b));
+  mus.src = b.dataset.beat; mus.loop = $('loopM').checked;
+  if (playing) mus.play().catch(() => {}); else msg(`${b.querySelector('b').textContent} ready. Press Play both.`);
+};
 $('mFile').onchange = e => { const f = e.target.files[0]; if (f) { mus.src = URL.createObjectURL(f); msg('Music ready. Press Play both.'); } };
 $('loopM').onchange = () => (mus.loop = $('loopM').checked); mus.loop = true;
 $('loopA').onchange = () => (aud.loop = $('loopA').checked);
@@ -95,7 +112,7 @@ $('play').onclick = async () => {
   graph(); await actx.resume(); playing = true; setBtn(); msg('');
   try { await aud.play(); } catch { stopAll(); return msg('The affirmations could not play. Try another memo or file.'); }
   if (mMode === 'yt' && yt && ytReady) { applyVol(); yt.playVideo(); }
-  else if (mMode === 'file' && mus.src) mus.play().catch(() => {});
+  else if ((mMode === 'file' || mMode === 'mp') && mus.getAttribute('src')) mus.play().catch(() => {});
 };
 aud.onended = () => { if (!aud.loop) { stopAll(); msg('Finished. Did you get the message?'); } };
 aud.ontimeupdate = () => { $('tNow').textContent = fmt(aud.currentTime); if (aud.duration) $('seek').value = Math.round(1000 * aud.currentTime / aud.duration); };

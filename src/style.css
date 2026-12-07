@@ -637,3 +637,13 @@ body.padmode #meta{display:none}
 .loopl{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px}.loopl input{accent-color:#25DD5F;width:18px;height:18px}
 .lnkbtn{background:none;border:0;cursor:pointer;font:inherit}
 #setBtn.on{border-color:#25DD5F}
+
+/* Captions view on the main page, styled like the Reader's caption screen */
+#waveWrap.cap{background:#000;border-radius:18px}
+#waveWrap.cap #wave,#waveWrap.cap #ruler{display:none}
+.capv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 7% 20px;z-index:1}
+.capch{position:absolute;top:44px;left:18px;right:18px;font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:#9a9aa0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.capline{font-size:clamp(20px,5vw,34px);line-height:1.28;font-weight:600;color:#fff;text-shadow:0 0 16px rgba(255,255,255,.35)}
+.capline.in{animation:capin .45s ease}
+@keyframes capin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.capnx{margin-top:12px;font-size:13px;color:#77777d;max-width:90%}

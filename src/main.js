@@ -10,6 +10,7 @@ import { displayStarts } from './sync.js';
 import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
+import { initTips } from './tips.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -116,6 +117,7 @@ async function start(u) {
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
+  initTips();
 }
 // light list first; the big parts (transcript, waveform, script) only for memos that changed since this device saw them
 const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_shared,is_public,created_at,updated_at';
@@ -241,7 +243,7 @@ async function addFile(f, preCompressed) {
     if (out.size > MAX_FILE) throw new Error(`it is still ${mb(out.size)} after compressing. The free plan allows up to 50 MB per file. Try the Voice memo preset or "Fit under a size" in Convert or compress`);
     if (storageUsed && storageUsed + out.size > FREE_STORAGE) throw new Error('MemoPad storage is full (1 GB). Delete some memos first');
     const t = {
-      id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: catFilter || null, description: null,
+      id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: catFilter && catFilter[0] !== '\u0001' ? catFilter : null, description: null,
       duration: ab.duration, peaks: computePeaks(ab), words: [], chapters: [], is_shared: false, added: Date.now(), blob: out,
     };
     t.chapters = silenceChapters(t.peaks, ab.duration);
@@ -290,8 +292,8 @@ function allCats() {
 }
 function renderCats() {
   const C = $('cats'); C.innerHTML = '';
-  ['', LOVED, ...allCats()].forEach(c => {
-    const b = document.createElement('button'); b.textContent = c === LOVED ? '♥ Loved' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : '');
+  ['', LOVED, PLS, ...allCats()].forEach(c => {
+    const b = document.createElement('button'); b.textContent = c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
     b.onclick = () => { catFilter = c; renderCats(); renderLib(); }; C.appendChild(b);
   });
 }
@@ -423,7 +425,7 @@ function renderLib() {
   if (libEditing || document.querySelector('#lib .vmenu')) return;
   const L = $('lib'); L.innerHTML = '';
   const q = norm($('libq').value.trim());
-  const ok = t => (!catFilter || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
+  const ok = t => catFilter !== PLS && (!catFilter || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
   const R = recentSnap || (recentSnap = { ...recentMap() }), byRecent = (a, b) => (R[b.id] || 0) - (R[a.id] || 0);
   const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(byRecent), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(byRecent);
   const when = ms => { const d = new Date(ms), now = new Date(), day = 864e5, d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -462,8 +464,9 @@ function renderLib() {
   };
   section('', mine);
   section('Shared with you', shared);
-  renderFavs(L, q);
+  if (catFilter !== PLS) renderFavs(L, q);
   renderPlaylists(L, q);
+  if (catFilter === PLS && !playlists.length) { L.insertAdjacentHTML('beforeend', '<div class="none">No playlists yet. Tap <b>＋ New playlist</b> above, name it, then upload several files straight into it.</div>'); return; }
   if (!mine.length && !shared.length && !L.querySelector('.pl, .fav')) L.innerHTML = `<div class="none">${catFilter === LOVED && !q ? 'No loved memos yet. Tap the ♡ next to a memo to add it here.' : tracks.length ? 'Nothing matches.' : 'No memos yet. Add your first one above.'}</div>`;
 }
 function showEmpty() { cur = null; $('emptycard').style.display = 'flex'; setSrc(null); $('clist').innerHTML = ''; drawOverview(); }
@@ -1439,16 +1442,25 @@ const plKey = () => 'mp.playlists.' + (user ? user.id : 'x');
 function loadPlaylists() { try { playlists = JSON.parse(localStorage.getItem(plKey())) || []; } catch { playlists = []; } }
 function savePlaylists() { localStorage.setItem(plKey(), JSON.stringify(playlists)); renderLib(); }
 const itemLen = it => { const t = tracks.find(x => x.id === it.m); if (!t) return 0; return (it.t1 ?? t.duration) - (it.t0 || 0); };
+let plTag = '';
+const plTags = () => [...new Set(playlists.flatMap(p => p.tags || []))].sort((a, b) => a.localeCompare(b));
 function renderPlaylists(L, q) {
-  const list = playlists.filter(p => !q || norm(p.name).includes(q)); if (!list.length && q) return;
+  const tags = plTags(); if (plTag && !tags.includes(plTag)) plTag = '';
+  const list = playlists.filter(p => (!q || norm(p.name + ' ' + (p.tags || []).join(' ')).includes(q)) && (!plTag || (p.tags || []).includes(plTag))); if (!list.length && q) return;
   const h = document.createElement('h4'); h.className = 'plh'; h.innerHTML = 'Playlists <button type="button" class="plnew">＋ New playlist</button>'; L.appendChild(h);
   h.querySelector('.plnew').onclick = e => { e.stopPropagation(); openAddPl(null); };
+  if (tags.length && catFilter === PLS) {
+    const r = document.createElement('div'); r.className = 'pltagrow';
+    ['', ...tags].forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t ? '#' + t : 'All tags'; if (t === plTag) b.className = 'on'; b.onclick = e => { e.stopPropagation(); plTag = t; renderLib(); }; r.appendChild(b); });
+    L.appendChild(r);
+  }
   list.forEach(p => {
     const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p === p ? ' playing' : '');
     const len = p.items.reduce((a, it) => a + itemLen(it), 0);
-    d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span></div></div><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button>`;
+    d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span>${(p.tags || []).map(t => `<span class="pltag">#${esc(t)}</span>`).join('')}</div></div><div class="placts"><button class="idel iup" title="Upload files into it" aria-label="Upload files into ${esc(p.name)}">⬆</button><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button></div>`;
     d.onclick = () => openEditPl(p);
     d.querySelector('.iplay').onclick = e => { e.stopPropagation(); startPlaylist(p, 0); closeLib(); };
+    d.querySelector('.iup').onclick = e => { e.stopPropagation(); editPl = p; $('plFile').click(); };
     L.appendChild(d);
   });
 }
@@ -1461,11 +1473,11 @@ function openAddPl(item) {
   $('plNew').value = ''; $('plDlg').classList.add('open');
 }
 function addTo(p) { $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); return openEditPl(p); } p.items.push({ ...addItem }); savePlaylists(); toast(`Added to "${p.name}".`); }
-$('plNewGo').onclick = () => { const n = $('plNew').value.trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, items: [] }; playlists.push(p); addTo(p); };
+$('plNewGo').onclick = () => { const n = $('plNew').value.trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, tags: plTag ? [plTag] : [], items: [] }; playlists.push(p); addTo(p); };
 $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo').click(); });
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
 function openEditPl(p) {
-  editPl = p; $('peHead').textContent = p.name; const L = $('peList'); L.innerHTML = '';
+  editPl = p; $('peName').value = p.name; renderPeTags(); const L = $('peList'); L.innerHTML = '';
   picking = false; $('pePick').textContent = '＋ Add my memos'; $('peUp').hidden = false;
   if (!p.items.length) L.innerHTML = '<div class="none">Empty. Upload several files straight into it, or add memos you already have.</div>';
   p.items.forEach((it, i) => {
@@ -1479,8 +1491,20 @@ function openEditPl(p) {
   });
   $('plEdit').classList.add('open');
 }
+// rename: saved as you leave the box (or press Enter); an empty name keeps the old one
+$('peName').addEventListener('change', () => { const n = $('peName').value.trim().slice(0, 40); if (!editPl) return; if (!n) { $('peName').value = editPl.name; return; } if (n !== editPl.name) { editPl.name = n; savePlaylists(); updatePlNow(); toast('Renamed ✓'); } });
+$('peName').addEventListener('keydown', e => { if (e.key === 'Enter') $('peName').blur(); });
+// tags: small labels like "morning" or "sleep"; the Playlists chip can filter by them
+function renderPeTags() {
+  const p = editPl, W = $('peTags'); if (!p) return; p.tags = p.tags || [];
+  W.innerHTML = p.tags.map((t, i) => `<span class="pltag">#${esc(t)}<button type="button" data-i="${i}" aria-label="Remove tag ${esc(t)}">✕</button></span>`).join('') + '<input id="peTag" list="peTagList" placeholder="＋ tag" maxlength="20" aria-label="Add a tag"><datalist id="peTagList">' + plTags().filter(t => !p.tags.includes(t)).map(t => `<option value="${esc(t)}">`).join('') + '</datalist>';
+  W.querySelectorAll('button').forEach(b => b.onclick = () => { p.tags.splice(+b.dataset.i, 1); savePlaylists(); renderPeTags(); });
+  const inp = $('peTag'), add = () => { const t = inp.value.trim().replace(/^#+/, '').toLowerCase().slice(0, 20); if (!t) return; if (!p.tags.includes(t)) { p.tags.push(t); savePlaylists(); } renderPeTags(); $('peTag').focus(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
+  inp.addEventListener('change', add);
+}
 $('peUp').onclick = () => $('plFile').click();
-$('plFile').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (!files.length || !editPl) return; $('plEdit').classList.remove('open'); toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} into "${editPl.name}"…`); queueFiles(files, editPl.id); };
+$('plFile').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (!files.length || !editPl) return; $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} into "${editPl.name}"…`); queueFiles(files, editPl.id); };
 // tick several memos you already have and add them in one go
 let picking = false;
 $('pePick').onclick = () => {
@@ -1493,7 +1517,7 @@ $('pePick').onclick = () => {
 };
 $('pePlay').onclick = () => { $('plEdit').classList.remove('open'); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
 $('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };
-$('peClose').onclick = () => $('plEdit').classList.remove('open');
+$('peClose').onclick = () => { $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); };
 ['plDlg', 'plEdit'].forEach(id => $(id).addEventListener('click', e => { if (e.target.id === id) $(id).classList.remove('open'); }));
 async function startPlaylist(p, i) { pl = { p, i }; audio.loop = false; await playItem(); }
 function stopPlaylist() { if (!pl) return; pl = null; audio.loop = localStorage.getItem('mp.loop') === '1'; updatePlNow(); renderLib(); }
@@ -1714,7 +1738,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pushT
 function loadStats() { others = {}; try { stats = JSON.parse(localStorage.getItem(statKey())) || stats; } catch {} stats.days ||= {}; stats.tracks ||= {}; stats.plays ||= {}; stats.loved ||= {}; statLine(); }
 let playCounted = null, playSecs = 0;
 // ---------- play counts and ❤️ Loved (kept in step across your devices once the memopad_listens table exists) ----------
-const LOVED = '\u0001loved', LISTENS = 'memopad_listens';
+const LOVED = '\u0001loved', PLS = '\u0001playlists', LISTENS = 'memopad_listens';
 const isLoved = t => !!(t && stats.loved && stats.loved[t.id]);
 const playsOf = t => (t && stats.plays && stats.plays[t.id]) || 0;
 let listenSync = true;

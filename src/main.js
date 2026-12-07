@@ -528,11 +528,16 @@ addEventListener('pagehide', () => savePos(true));
 
 // sleep timer: fades out gently, then pauses
 const sleep = { end: 0, chapter: false, timer: 0 };
+// voice volume (the slider in Voice, beat and speed); iPhones ignore it, so the slider is hidden there
+let vVol = Math.min(1, Math.max(0, +(localStorage.getItem('mp.vVol') ?? 1)));
+{ const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('vVolRow').hidden = ios; $('vVol').value = Math.round(vVol * 100); audio.volume = ios ? 1 : vVol; if (ios) vVol = 1;
+  $('vVol').oninput = e => { vVol = +e.target.value / 100; localStorage.setItem('mp.vVol', vVol); if (!sleep.end || Date.now() < sleep.end - 8000) audio.volume = vVol; }; }
 function setSleep(v) {
-  clearInterval(sleep.timer); sleep.end = 0; sleep.chapter = v === 'ch'; audio.volume = 1;
+  clearInterval(sleep.timer); sleep.end = 0; sleep.chapter = v === 'ch'; audio.volume = vVol;
   if (v !== 'off' && v !== 'ch') sleep.end = Date.now() + +v * 60000;
   if (v !== 'off') sleep.timer = setInterval(sleepTick, 500);
-  document.querySelectorAll('#sleep button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('sleep').value = v;
   sleepLabel(); if (v !== 'off') toast(v === 'ch' ? 'Stopping at the end of this chapter.' : `Stopping in ${v} minutes.`, false, 2500);
 }
 function sleepLabel() {
@@ -545,10 +550,10 @@ function sleepTick() {
   if (sleep.end) left = (sleep.end - Date.now()) / 1000;
   else if (sleep.chapter && cur) { const k = chapterAt(audio.currentTime), end = cur.chapters[k + 1]?.t ?? cur.duration; left = (end - audio.currentTime) / (audio.playbackRate || 1); }
   if (audio.paused && sleep.end) return;
-  audio.volume = left < 8 ? Math.max(0, left / 8) : 1;
-  if (left <= 0.15) { audio.pause(); audio.volume = 1; setSleep('off'); toast('Sleep timer: paused. Sleep well.', false, 3000); }
+  audio.volume = vVol * (left < 8 ? Math.max(0, left / 8) : 1);
+  if (left <= 0.15) { audio.pause(); audio.volume = vVol; setSleep('off'); toast('Sleep timer: paused. Sleep well.', false, 3000); }
 }
-document.querySelectorAll('#sleep button').forEach(b => b.onclick = () => setSleep(b.dataset.v));
+$('sleep').onchange = e => setSleep(e.target.value);
 
 async function getBlob(t) {
   if (t.blob) return t.blob;
@@ -1587,7 +1592,7 @@ const isAcap = t => t?.category === 'A cappella';
 let otherRate = 1;
 function rateFor(t) { const v = isAcap(t) ? +(localStorage.getItem('mp.acRate') || 0.9) : otherRate; setTimeout(showOpts, 0); return v; }
 function setRate(v) { audio.playbackRate = v; if (isAcap(cur)) localStorage.setItem('mp.acRate', v); else otherRate = v; showOpts(); }
-const segOn = (id, v) => document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', +x.dataset.v === +v));
+const segOn = (id, v) => { const s = $(id); if (![...s.options].some(o => +o.value === +v)) s.add(new Option(String(+(+v).toFixed(2)), v)); s.value = [...s.options].find(o => +o.value === +v).value; };
 const each = lineRepeater(audio, () => cur?.words, () => !!rep || !!pl);
 each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
 audio.loop = localStorage.getItem('mp.loop') === '1';
@@ -1597,7 +1602,7 @@ function showOpts() {
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   $('setBtn').classList.toggle('on', v !== (isAcap(cur) ? 0.9 : 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
-const segClick = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { f(+b.dataset.v); showOpts(); } });
+const segClick = (id, f) => $(id).addEventListener('change', e => { f(+e.target.value); showOpts(); });
 segClick('speed', setRate);
 segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
 segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });

@@ -1914,14 +1914,28 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const padAdd = (kind, ph) => `<form class="padadd" data-k="${kind}"><input type="text" maxlength="500" placeholder="${ph}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Add">Add</button></form>`;
 const padH = t => `<div class="ph">${t}</div>`;
+// Mind Sweep: a small date icon on each item moves it to another day (like Progress Pad). Later items wait under "Later".
+const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const isLater = x => (x.on_date || '').slice(0, 10) > padData.day;
+const sweepRow = (x, done) => {
+  const d = (x.on_date || padData.day).slice(0, 10), later = d > padData.day;
+  const cal = done ? '' : `<label class="pdate${later ? ' set' : ''}" title="Move to another day" aria-label="Move to another day">${PAD_CAL}${later ? `<span>${padDay(d)}</span>` : ''}<input type="date" class="pdi" data-id="${x.id}" value="${d}" min="${padData.day}"></label>`;
+  return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
+};
 function padPart(k) {
   const P = padData;
   if (k === 'today') {
-    const open = P.sweep.filter(x => x.status === 'todo');
+    const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
     return padH('Triggers') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
-      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => padRow('sweep', x.id, x.title, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
+      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
   }
-  if (k === 'sweep') { const open = P.sweep.filter(x => x.status === 'todo'), got = P.sweep.filter(x => x.status !== 'todo'); return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') || '<div class="pempty">Nothing open.</div>') + (got.length ? padH('Done today') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') : ''); }
+  if (k === 'sweep') {
+    const todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
+    return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => sweepRow(x, false)).join('') || '<div class="pempty">Nothing open.</div>')
+      + (later.length ? padH(`Later · ${later.length}`) + later.map(x => sweepRow(x, false)).join('') : '')
+      + (got.length ? padH('Done today') + got.map(x => sweepRow(x, true)).join('') : '');
+  }
   if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done today · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
   if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude today · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
   if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections today · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
@@ -1939,6 +1953,15 @@ function padRender(msg) {
 }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
+$('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
+$('padList').addEventListener('change', async e => {
+  const i = e.target.closest('.pdi'); if (!i || !padData || !i.value) return;
+  const x = padData.sweep.find(y => y.id === i.dataset.id); if (!x || x.on_date?.slice(0, 10) === i.value) return;
+  const was = x.on_date; x.on_date = i.value; padRender();
+  const q = await supabase.from('mind_sweep_items').update({ on_date: i.value, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id);
+  if (q.error) { x.on_date = was; padRender(); toast('Could not move it: ' + q.error.message, true); return; }
+  toast(i.value === padData.day ? 'Moved to today ✓' : `Moved to ${padDay(i.value)} ✓`, false, 2500);
+});
 $('padView').addEventListener('pointerdown', e => e.stopPropagation()); $('padView').addEventListener('pointerup', e => e.stopPropagation());
 $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }

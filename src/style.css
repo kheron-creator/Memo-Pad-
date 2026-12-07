@@ -647,3 +647,17 @@ body.padmode #meta{display:none}
 .capline.in{animation:capin .45s ease}
 @keyframes capin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .capnx{margin-top:12px;font-size:13px;color:#77777d;max-width:90%}
+/* Pad view: calmer, more compact list (see several items at 100% zoom) + date icon */
+.prow{padding:9px 2px;font-size:16px;gap:11px;line-height:1.35}
+.prow .ptk{width:20px;height:20px}
+.pq{padding:9px 2px;font-size:16px;line-height:1.4}
+.ph{margin:10px 2px 2px}
+.pedit{width:38px;height:38px}
+.pdate{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:5px;height:38px;min-width:34px;padding:0 8px;border-radius:10px;color:#6f6f76;font-size:12.5px;font-weight:700;cursor:pointer}
+.pdate.set{color:#25DD5F;background:#25DD5F14}
+.pdate input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+@media (hover:hover){.pdate:hover{background:#ffffff10;color:#fff}.pedit{width:32px;height:32px}.pdate{height:32px}}
+.padadd input,.padadd button,.padadd .pmic{min-height:40px;height:40px}
+/* Pad view: give the list the room (the time and beat chip come back when you leave Pad) */
+body.padmode .clock,body.padmode .beatrow,body.padmode .chapnow{display:none}
+body.padmode .ctrls{margin-top:4px}

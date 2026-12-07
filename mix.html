@@ -21,6 +21,17 @@
   <h1>Play over music</h1>
   <p class="sub">Your affirmations on top, your favourite beat underneath. <span class="pilot">Pilot</span></p>
 
+  <div class="rp cap" id="rp">
+    <canvas id="vizC"></canvas>
+    <div class="lsw" id="viewSw" role="group" aria-label="View style"><button type="button" data-v="cap" class="on">Captions</button><button type="button" data-v="bars">Bars</button><button type="button" data-v="time">Time</button></div>
+    <div class="ych" id="rCh"></div>
+    <div class="vtime" id="vTime" hidden><b id="vClock">0:00</b><small id="vSub">of this track</small></div>
+    <div class="lsent" id="vCap"><span class="in">Pick your affirmations below, add a beat, then press Play both.</span></div>
+  </div>
+  <div class="row prog"><span id="tNow">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="tDur">0:00</span></div>
+  <div class="savebar"><button id="play" class="go">PLAY BOTH</button><button id="saveMp3" class="ghost" type="button">💾 Save as MP3</button></div>
+  <p class="hint" id="saveInfo"></p>
+
   <section class="step">
     <h2><b>1</b> Affirmations</h2>
     <div class="chips" id="aMode">
@@ -68,8 +79,6 @@
       <label>Say each <select id="aEach"><option value="1">once</option><option value="2">twice</option><option value="3">3×</option></select></label>
       <label>Pause <select id="aGap"><option value="0">flowing</option><option value="1">short</option><option value="2">medium</option><option value="4">long</option></select></label>
     </div>
-    <button id="play" class="go">PLAY BOTH</button>
-    <div class="row prog"><span id="tNow">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="tDur">0:00</span></div>
     <p class="hint" id="msg"></p>
   </section>
   <footer><b>MemoPad</b> by Progress Today · <a href="/reader.html">Reader</a> · <a href="/">Open MemoPad</a></footer>

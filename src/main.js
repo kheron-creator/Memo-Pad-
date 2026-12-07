@@ -2120,15 +2120,3 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc,
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
-// ---------- Save as MP3: download the playing track to this device ----------
-$('mp3Btn').onclick = async () => {
-  if (!cur) return; const t = cur, b = $('mp3Btn'), ext = (t.audio_path || '').split('.').pop()?.toLowerCase() || 'mp3';
-  const name = (t.title || 'MemoPad track').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.' + (/^(mp3|m4a|wav|aac|ogg|webm)$/.test(ext) ? ext : 'mp3');
-  b.disabled = true; b.textContent = 'Saving…';
-  try {
-    let blob = t.blob || await audioGet(t.id);
-    if (!blob) { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, 600); if (error) throw error; const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status); blob = await r.blob(); }
-    dl(blob, name); toast(`Saved "${name}" to this device.`, false, 3000);
-  } catch (err) { toast('Could not save it: ' + (err.message || err), true); }
-  b.disabled = false; b.textContent = '💾 Save as MP3';
-};

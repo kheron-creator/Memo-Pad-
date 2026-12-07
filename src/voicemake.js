@@ -8,11 +8,11 @@ export async function token() {
 }
 
 /* ---------- Write for me: titled chapters of 50, optional introduction ---------- */
-export async function writeAffirmations({ goal, n = 25, intro = true, tone = 'calm and steady', tok, onInfo = () => {} }) {
+export async function writeAffirmations({ goal, n = 25, intro = true, tone = 'calm and steady', style = 'mixed', tok, onInfo = () => {} }) {
   const PER = 50, nCh = Math.ceil(n / PER), done = []; let got = 0;
   const call = async body => {
     for (let a = 0; ; a++) {
-      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, tone, person: 'i', areas: [], include: '', ...body }) });
+      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, tone, style, total: n, person: 'i', areas: [], include: '', ...body }) });
       if (r.ok) return (await r.json()).lines || [];
       if ((r.status === 429 || r.status >= 500) && a < 2) { await new Promise(w => setTimeout(w, 3000 * (a + 1))); continue; }
       throw new Error(r.status === 401 ? 'please sign in again on the home page' : r.status === 429 ? 'the writer is busy, try again in a minute' : 'the writer is not available right now');

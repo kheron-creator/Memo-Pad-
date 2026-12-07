@@ -547,7 +547,7 @@ async function finishPart(p) {
 
 /* ---------- Write for me (from Create): MemoPad writes affirmations from your goal ---------- */
 const pickOn = id => document.querySelector(`#${id} .on`)?.dataset || {};
-['tone', 'howMany', 'intro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+['tone', 'wStyle', 'howMany', 'intro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
 let writing = false;
 $('write').onclick = async () => {
   if (writing) return; const info = t => ($('writeInfo').textContent = t), goal = $('goal').value.trim();
@@ -555,11 +555,11 @@ $('write').onclick = async () => {
   const { data } = supabase ? await supabase.auth.getSession() : { data: null }, tok = data?.session?.access_token;
   if (!tok) return (($('writeInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
   writing = true; $('write').disabled = true;
-  const n = +pickOn('howMany').n || 25, tone = pickOn('tone').t || 'calm and steady', wantIntro = pickOn('intro').i !== '0';
+  const n = +pickOn('howMany').n || 25, tone = pickOn('tone').t || 'calm and steady', style = pickOn('wStyle').s || 'mixed', wantIntro = pickOn('intro').i !== '0';
   const PER = 50, nCh = Math.ceil(n / PER), done = []; let got = 0;
   const call = async body => {
     for (let a = 0; ; a++) {
-      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, tone, person: 'i', areas: [], include: '', ...body }) });
+      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, tone, style, total: n, person: 'i', areas: [], include: '', ...body }) });
       if (r.ok) return (await r.json()).lines || [];
       if ((r.status === 429 || r.status >= 500) && a < 2) { await new Promise(w => setTimeout(w, 3000 * (a + 1))); continue; }
       throw new Error(r.status === 401 ? 'please sign in again on the home page' : r.status === 429 ? 'the writer is busy, try again in a minute' : 'the writer is not available right now');

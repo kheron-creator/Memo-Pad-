@@ -205,7 +205,7 @@ $('pasteReader').onclick = () => {
   sessionStorage.setItem('mp.doc', JSON.stringify({ name: 'Your pasted words', text, save: false })); location.href = '/reader.html?doc';
 };
 // write for me: written here, then dropped into Paste words so you can pick the voice
-['wMany', 'wIntro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (b) [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); });
+['wStyle', 'wMany', 'wIntro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (b) [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); });
 let writing = false;
 $('wGo').onclick = async () => {
   if (writing) return; const info = t => ($('wInfo').textContent = t), goal = $('wGoal').value.trim();
@@ -213,7 +213,7 @@ $('wGo').onclick = async () => {
   const tok = await token(); if (!tok) return (($('wInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
   writing = true; $('wGo').disabled = true;
   try {
-    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', tok, onInfo: info });
+    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', style: $('wStyle').querySelector('.on').dataset.s, tok, onInfo: info });
     $('pasteText').value = r.text; made = null; wroteFor = goal.charAt(0).toUpperCase() + goal.slice(1); document.querySelector('[data-a=paste]').click();
     pInfo(`Written ✓ ${r.count} affirmations${r.chapters > 1 ? ` in ${r.chapters} chapters` : ''}${r.intro ? ', with an introduction' : ''}. Edit any you like, pick a voice, then tap Read it.`);
     info('Done. Your lines are in Paste words.');

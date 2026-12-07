@@ -292,7 +292,7 @@ $('saveMp3').onclick = async () => {
     nodes.forEach(n => { const mark = document.createComment('sheet'); n.before(mark); back.push([n, mark]); body.appendChild(n); }); };
   function open() {
     lend(voice.slice(1), 'Voice');
-    lend([...steps[1].children].filter(n => n.tagName !== 'H2'), 'Beat');
+    lend([...steps[1].children].filter(n => n.tagName !== 'H2' && n.id !== 'ytBox'), 'Beat'); // the YouTube video stays put: moving it would stop it
     lend([...steps[2].children].filter(n => n.tagName !== 'H2'), 'Speed and balance');
     $('mSheet').hidden = false; document.body.classList.add('sheeton');
   }

@@ -8,14 +8,27 @@ export const config = { maxDuration: 90 };
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hiwgaywnfxzeptflxrsi.supabase.co';
 const ANON = process.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpd2dheXduZnh6ZXB0Zmx4cnNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NDQyNDcsImV4cCI6MjEwMzMyMDI0N30.Kce8oAmx7SSkoytOuGZTaD8jDc84bM2yQ5rqUuw3hxw';
 const s = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const PERSON = { i: 'Write every line in the first person ("I am…", "I choose…").', you: 'Write every line in the second person, as if a coach is speaking to them ("You are…", "You choose…").', mix: 'Mix first person ("I am…") and second person ("You are…") lines, roughly half and half.' };
+const PERSON = { i: 'Write every line in the first person (I, me, my).', you: 'Write every line in the second person, as if a coach is speaking to them (you, your).', mix: 'Mix first person ("I am…") and second person ("You are…") lines, roughly half and half.' };
 const SYSTEM = `You write spoken affirmations for MemoPad, an app by Progress Today. They are read aloud by a voice over a lofi beat.
 Rules:
 - One affirmation per line, 4 to 16 words, present tense, positive, believable, specific to what the person told you.
 - Easy to say out loud: plain words, no emojis, no hashtags, no numbering, no quotation marks.
 - Vary how lines start; do not repeat a line or a near-copy of one already listed.
 - Keep it warm and encouraging. Never give medical, legal or money advice, and never promise outcomes like cures or guaranteed income.
-- If the person's request is unsafe or not something to affirm, write gentle, general self-worth affirmations instead.`;
+- If the person's request is unsafe or not something to affirm, write gentle, general self-worth affirmations instead.
+Make it sound like it was written for this one person, not a poster:
+- Take their words literally. Reuse their own phrases and name their real situations (the meeting, the gym, their kids, the exam). At least two thirds of the lines must be clearly about what they asked for, not general self-worth.
+- Vary the shape: short punchy lines next to longer flowing ones, some "I choose…", "I get to…", "Today I…", "When…, I…", "My…", "Every time…". No more than one line in five may start with "I am".
+- Prefer concrete, sensory, everyday moments over abstract words.
+- Avoid stock phrases: worthy of love, abundance, the universe, my journey, limitless, unstoppable, align, manifest, best self, highest self, positive energy, deserve all good things, vibration. Use them only if the person used them first.`;
+const STYLE = {
+  simple: 'Style: simple. Short, plain, everyday lines (mostly 4 to 9 words), easy to remember and repeat.',
+  vivid: 'Style: vivid. Paint small, specific moments with the senses (what they see, hear, feel in the body), like little scenes from their day.',
+  coach: 'Style: coach. Direct and motivating, focused on actions and choices they make today, with a little grit and humour where it fits.',
+};
+// a different pair of angles each time, so two requests never read alike
+const ANGLES = ['the body and breath', 'small daily actions', 'how they speak to themselves', 'other people and relationships', 'setbacks and bouncing back', 'their future self looking back', 'gratitude for what is already here', 'courage in one specific moment', 'rest and pace', 'what they are letting go of', 'pride in progress so far', 'the morning and the night', 'decisions and boundaries', 'joy and play'];
+const pickAngles = () => { const a = [...ANGLES].sort(() => Math.random() - 0.5); return a.slice(0, 3).join(', '); };
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
@@ -29,7 +42,8 @@ export default async function handler(req, res) {
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
   const mode = b?.mode === 'titles' || b?.mode === 'intro' ? b.mode : 'lines';
-  const about = [`What they want: ${s(b?.goal, 300) || 'to feel confident and make steady progress'}.`, `Feel: ${s(b?.tone, 40) || 'calm and encouraging'}.`].join('\n');
+  const style = STYLE[b?.style] || 'Style: mixed. Blend simple lines, vivid little moments and direct coach-like lines.';
+  const about = [`What they want: ${s(b?.goal, 300) || 'to feel confident and make steady progress'}.`, `Feel: ${s(b?.tone, 40) || 'calm and encouraging'}.`, style].join('\n');
   const nCh = Math.min(20, Math.max(1, Math.round(+b?.count || 1)));
   const count = Math.min(50, Math.max(3, Math.round(+b?.count || 10)));
   const areas = (Array.isArray(b?.areas) ? b.areas : []).map(x => s(x, 30)).filter(Boolean).slice(0, 6);
@@ -45,6 +59,8 @@ export default async function handler(req, res) {
     s(b?.why, 300) && `Why it matters to them: ${s(b.why, 300)}.`,
     areas.length && `Life areas to cover: ${areas.join(', ')}.`,
     `Feel: ${s(b?.tone, 40) || 'calm and encouraging'}.`,
+    style,
+    `For this set, draw especially on these angles: ${pickAngles()}.`,
     PERSON[b?.person] || PERSON.i,
     s(b?.include, 200) && `Weave in these words or ideas where they fit naturally: ${s(b.include, 200)}.`,
     avoid.length && `Already written (do not repeat these):\n${avoid.join('\n')}`,
@@ -58,7 +74,7 @@ export default async function handler(req, res) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: {
-        effort: 'low',
+        effort: mode === 'lines' && (+b?.total || count) <= 50 ? 'medium' : 'low', // short tracks get a little more thought; long chaptered ones stay quick
         format: { type: 'json_schema', schema: { type: 'object', additionalProperties: false, required: ['lines'], properties: { lines: { type: 'array', items: { type: 'string' } } } } },
       },
       system: SYSTEM,

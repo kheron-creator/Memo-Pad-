@@ -29,7 +29,7 @@
     <div class="lsent" id="vCap"><span class="in">Pick your affirmations below, add a beat, then press Play both.</span></div>
   </div>
   <div class="row prog"><span id="tNow">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="tDur">0:00</span></div>
-  <div class="savebar"><button id="play" class="go">PLAY BOTH</button><button id="saveMp3" class="ghost" type="button">💾 Save as MP3</button></div>
+  <div class="savebar"><button id="play" class="go">PLAY BOTH</button><button id="saveMp3" class="ghost" type="button">💾 Save as MP3</button><button id="mSet" class="setic" type="button" aria-label="Voice, beat and speed" title="Voice, beat and speed"><svg viewBox="0 0 24 24"><path d="M4 7h10v2H4zM17 6h3v4h-3zM4 15h3v2H4zM10 14h10v4H10z"/></svg></button></div>
   <button id="saveVid" class="ghost wide" type="button">🎬 Save as video (for YouTube)</button>
   <p class="hint" id="saveInfo"></p>
 
@@ -53,6 +53,8 @@
     </div>
     <div data-ap="write" hidden>
       <input id="wGoal" type="text" maxlength="300" placeholder="What do you want? e.g. feel calm and confident at work" autocomplete="off" style="width:100%;box-sizing:border-box">
+      <p class="fq">Writing style</p>
+      <div class="chips small" id="wStyle"><button data-s="mixed" class="on">Mixed</button><button data-s="simple">Simple</button><button data-s="vivid">Vivid</button><button data-s="coach">Coach</button></div>
       <p class="fq">How many lines?</p>
       <div class="chips small" id="wMany"><button data-n="25" class="on">25</button><button data-n="50">50</button><button data-n="100">100</button><button data-n="500">500</button><button data-n="750">750</button><button data-n="1000">1,000</button></div>
       <p class="fq">Start with an introduction?</p>
@@ -96,6 +98,7 @@
   </section>
   <footer><b>MemoPad</b> by Progress Today · <a href="/reader.html">Reader</a> · <a href="/">Open MemoPad</a></footer>
 </main>
+<div class="sheet" id="mSheet" hidden><div class="shbox" role="dialog" aria-label="Voice, beat and speed"><div class="shead"><b>Voice, beat and speed</b><button type="button" id="mSheetClose">Done</button></div><div id="mSheetBody"></div></div></div>
 <audio id="aud" playsinline crossorigin="anonymous" preload="auto"></audio>
 <audio id="mus" playsinline preload="auto"></audio>
 <script type="module" src="/src/mix.js"></script>

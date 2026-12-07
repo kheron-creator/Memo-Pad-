@@ -10,6 +10,7 @@ import { displayStarts } from './sync.js';
 import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
+import { initTips } from './tips.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -116,6 +117,7 @@ async function start(u) {
   importSharedPlaylist();
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
+  initTips();
 }
 // light list first; the big parts (transcript, waveform, script) only for memos that changed since this device saw them
 const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_shared,is_public,created_at,updated_at';
@@ -205,7 +207,17 @@ addEventListener('drop', e => {
   queueFiles(files.filter(f => /^(audio|video)\//.test(f.type) || /\.(mp3|wav|m4a|aac|ogg|flac|mp4|mov|webm)$/i.test(f.name)));
 });
 let queue = Promise.resolve();
-function queueFiles(files) { files.forEach(f => { queue = queue.then(() => addFile(f)).catch(() => {}); }); closeLib(); }
+// intoPl: a playlist id; each file that uploads is added to the end of it, in the order picked
+function queueFiles(files, intoPl) {
+  let added = 0;
+  files.forEach((f, k) => {
+    queue = queue.then(() => { if (intoPl) status(`Adding ${k + 1} of ${files.length} to your playlist…`); return addFile(f); }).then(t => {
+      if (t && intoPl) { const p = playlists.find(x => x.id === intoPl); if (p) { p.items.push({ m: t.id, label: t.title }); added++; savePlaylists(); } }
+      if (intoPl && k === files.length - 1) { const p = playlists.find(x => x.id === intoPl); toast(`${added} of ${files.length} added to "${p ? p.name : 'your playlist'}" ✓`, added < files.length, 6000); }
+    }).catch(() => {});
+  });
+  closeLib();
+}
 
 // Every upload is compressed on this device first (Standard preset), then stored in Supabase.
 async function addFile(f, preCompressed) {
@@ -231,7 +243,7 @@ async function addFile(f, preCompressed) {
     if (out.size > MAX_FILE) throw new Error(`it is still ${mb(out.size)} after compressing. The free plan allows up to 50 MB per file. Try the Voice memo preset or "Fit under a size" in Convert or compress`);
     if (storageUsed && storageUsed + out.size > FREE_STORAGE) throw new Error('MemoPad storage is full (1 GB). Delete some memos first');
     const t = {
-      id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: catFilter || null, description: null,
+      id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: catFilter && catFilter[0] !== '\u0001' ? catFilter : null, description: null,
       duration: ab.duration, peaks: computePeaks(ab), words: [], chapters: [], is_shared: false, added: Date.now(), blob: out,
     };
     t.chapters = silenceChapters(t.peaks, ab.duration);
@@ -249,6 +261,7 @@ async function addFile(f, preCompressed) {
     const saved = Math.max(0, Math.round((1 - out.size / before) * 100));
     toast(out === f ? `Added "${t.title}" (${mb(out.size)}).` : `Compressed ${mb(before)} → ${mb(out.size)}${saved ? ` (${saved}% smaller)` : ''}. Saved to MemoPad ✓`);
     storageUsed += out.size; refreshStorage();
+    return t;
   } catch (err) {
     prog(null); status('');
     toast(`Could not add ${f.name}: ${err.message || err}.`, true, 8000);
@@ -279,8 +292,8 @@ function allCats() {
 }
 function renderCats() {
   const C = $('cats'); C.innerHTML = '';
-  ['', LOVED, ...allCats()].forEach(c => {
-    const b = document.createElement('button'); b.textContent = c === LOVED ? '♥ Loved' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : '');
+  ['', LOVED, PLS, ...allCats()].forEach(c => {
+    const b = document.createElement('button'); b.textContent = c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
     b.onclick = () => { catFilter = c; renderCats(); renderLib(); }; C.appendChild(b);
   });
 }
@@ -412,7 +425,7 @@ function renderLib() {
   if (libEditing || document.querySelector('#lib .vmenu')) return;
   const L = $('lib'); L.innerHTML = '';
   const q = norm($('libq').value.trim());
-  const ok = t => (!catFilter || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
+  const ok = t => catFilter !== PLS && (!catFilter || (catFilter === LOVED ? isLoved(t) : t.category === catFilter)) && (!q || norm(t.title).includes(q) || textOf(t).includes(q));
   const R = recentSnap || (recentSnap = { ...recentMap() }), byRecent = (a, b) => (R[b.id] || 0) - (R[a.id] || 0);
   const mine = tracks.filter(t => isOwn(t) && ok(t)).sort(byRecent), shared = tracks.filter(t => !isOwn(t) && ok(t)).sort(byRecent);
   const when = ms => { const d = new Date(ms), now = new Date(), day = 864e5, d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -451,8 +464,9 @@ function renderLib() {
   };
   section('', mine);
   section('Shared with you', shared);
-  renderFavs(L, q);
+  if (catFilter !== PLS) renderFavs(L, q);
   renderPlaylists(L, q);
+  if (catFilter === PLS && !playlists.length) { L.insertAdjacentHTML('beforeend', '<div class="none">No playlists yet. Tap <b>＋ New playlist</b> above, name it, then upload several files straight into it.</div>'); return; }
   if (!mine.length && !shared.length && !L.querySelector('.pl, .fav')) L.innerHTML = `<div class="none">${catFilter === LOVED && !q ? 'No loved memos yet. Tap the ♡ next to a memo to add it here.' : tracks.length ? 'Nothing matches.' : 'No memos yet. Add your first one above.'}</div>`;
 }
 function showEmpty() { cur = null; $('emptycard').style.display = 'flex'; setSrc(null); $('clist').innerHTML = ''; drawOverview(); }
@@ -514,11 +528,16 @@ addEventListener('pagehide', () => savePos(true));
 
 // sleep timer: fades out gently, then pauses
 const sleep = { end: 0, chapter: false, timer: 0 };
+// voice volume (the slider in Voice, beat and speed); iPhones ignore it, so the slider is hidden there
+let vVol = Math.min(1, Math.max(0, +(localStorage.getItem('mp.vVol') ?? 1)));
+{ const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('vVolRow').hidden = ios; $('vVol').value = Math.round(vVol * 100); audio.volume = ios ? 1 : vVol; if (ios) vVol = 1;
+  $('vVol').oninput = e => { vVol = +e.target.value / 100; localStorage.setItem('mp.vVol', vVol); if (!sleep.end || Date.now() < sleep.end - 8000) audio.volume = vVol; }; }
 function setSleep(v) {
-  clearInterval(sleep.timer); sleep.end = 0; sleep.chapter = v === 'ch'; audio.volume = 1;
+  clearInterval(sleep.timer); sleep.end = 0; sleep.chapter = v === 'ch'; audio.volume = vVol;
   if (v !== 'off' && v !== 'ch') sleep.end = Date.now() + +v * 60000;
   if (v !== 'off') sleep.timer = setInterval(sleepTick, 500);
-  document.querySelectorAll('#sleep button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('sleep').value = v;
   sleepLabel(); if (v !== 'off') toast(v === 'ch' ? 'Stopping at the end of this chapter.' : `Stopping in ${v} minutes.`, false, 2500);
 }
 function sleepLabel() {
@@ -531,10 +550,10 @@ function sleepTick() {
   if (sleep.end) left = (sleep.end - Date.now()) / 1000;
   else if (sleep.chapter && cur) { const k = chapterAt(audio.currentTime), end = cur.chapters[k + 1]?.t ?? cur.duration; left = (end - audio.currentTime) / (audio.playbackRate || 1); }
   if (audio.paused && sleep.end) return;
-  audio.volume = left < 8 ? Math.max(0, left / 8) : 1;
-  if (left <= 0.15) { audio.pause(); audio.volume = 1; setSleep('off'); toast('Sleep timer: paused. Sleep well.', false, 3000); }
+  audio.volume = vVol * (left < 8 ? Math.max(0, left / 8) : 1);
+  if (left <= 0.15) { audio.pause(); audio.volume = vVol; setSleep('off'); toast('Sleep timer: paused. Sleep well.', false, 3000); }
 }
-document.querySelectorAll('#sleep button').forEach(b => b.onclick = () => setSleep(b.dataset.v));
+$('sleep').onchange = e => setSleep(e.target.value);
 
 async function getBlob(t) {
   if (t.blob) return t.blob;
@@ -755,7 +774,7 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
 setViz(vizStyle);
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
@@ -826,7 +845,7 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.lineCap = 'round'; wx.lineWidth = Math.max(2.5 * d, (2 * Math.PI * r0 / N) * 0.5);
   wx.shadowBlur = 14 * d;
   for (let k = 0; k < N; k++) {
-    const a = k / N * Math.PI * 2 - Math.PI / 2 + rot, kk = k < N / 2 ? k : N - k, len = band(kk % 32) * M * 0.14 + 3 * d, col = lerpCol(NEON, k / N);
+    const a = k / N * Math.PI * 2 - Math.PI / 2 + rot, kk = k < N / 2 ? k : N - k, len = band(Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.14 + 3 * d, col = lerpCol(NEON, k / N);
     wx.strokeStyle = col; wx.shadowColor = col; wx.beginPath();
     wx.moveTo(cx + Math.cos(a) * (r0 + 4 * d), cy + Math.sin(a) * (r0 + 4 * d)); wx.lineTo(cx + Math.cos(a) * (r0 + 4 * d + len), cy + Math.sin(a) * (r0 + 4 * d + len)); wx.stroke();
   }
@@ -854,14 +873,55 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.textBaseline = 'alphabetic';
 }
 // ---------- Lofi view: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download) ----------
-const LOFI_SCENES = { glass: { name: 'Rain on glass' }, neon: { name: 'Neon message' }, path: { name: 'The forward path' }, boat: { name: 'Paper boat' } };
+const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' } };
+// the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
+function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if (b.dataset.e === e) return; const first = !b.dataset.e; b.dataset.e = e; b.textContent = e + ' Lofi'; b.title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void b.offsetWidth; b.classList.add('lofipop'); } }); }
 let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
-function nextLofiScene() { const k = Object.keys(LOFI_SCENES); lofiScene = k[(k.indexOf(lofiScene) + 1) % k.length]; localStorage.setItem('mp.lofi', lofiScene); lofiMark(); toast('Lofi: ' + LOFI_SCENES[lofiScene].name + ' (tap Lofi again for the next scene)', false, 2500); }
+function nextLofiScene() { const k = Object.keys(LOFI_SCENES); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
+function setLofiScene(k) { lofiScene = k; localStorage.setItem('mp.lofi', k); lofiMark(); lofiUi(); lofiTab(); }
+lofiTab();
+// Lofi is easy to find: scene names show along the bottom while it is on, and a calm one-line nudge
+// appears (at most once a day, never again once tried or after 3 "not now"s) when you have listened a while.
+function lofiUi() {
+  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on;
+  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
+}
+$('lofiSc').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button[data-k]'); if (b) setLofiScene(b.dataset.k); });
+['pointerdown', 'pointerup'].forEach(t => { $('lofiSc').addEventListener(t, e => e.stopPropagation()); $('lofiNudge').addEventListener(t, e => e.stopPropagation()); });
+let lofiNudged = false;
+lofiUi();
+setInterval(() => {
+  if (lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
+  const no = +localStorage.getItem('mp.lofiNo') || 0, day = new Date().toDateString();
+  if (no >= 3 || localStorage.getItem('mp.lofiDay') === day) return;
+  lofiNudged = true; localStorage.setItem('mp.lofiDay', day); $('lofiNudge').hidden = false;
+  setTimeout(() => ($('lofiNudge').hidden = true), 15000);
+}, 5000);
+$('lnTry').onclick = e => { e.stopPropagation(); setViz('lofi'); };
+$('lnNo').onclick = e => { e.stopPropagation(); $('lofiNudge').hidden = true; localStorage.setItem('mp.lofiNo', (+localStorage.getItem('mp.lofiNo') || 0) + 1); };
 function lofiMark() { const v = $('vFull'); if (!v) return; Object.keys(LOFI_SCENES).forEach(k => v.classList.toggle('lofi-' + k, vizStyle === 'lofi' && lofiScene === k)); v.classList.toggle('lofi', vizStyle === 'lofi'); }
 lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {
   const W = cv.width, H = cv.height, M = Math.min(W, H);
   wx.save(); (LOFI_DRAW[lofiScene] || LOFI_DRAW.glass)(wx, W, H, M, e, now); wx.restore();
+  if (lofiScene === 'breathe' && cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M);
+}
+// Breathe keeps the captions going: the line being said sits inside the circle, the word now in white
+function lofiCaption(x, W, H, M) {
+  if (!cur) return;
+  let words, a = -1;
+  if (cur.words?.length) { a = Math.max(0, activeWord(audio.currentTime || 0)); const [j, k] = sentenceAt(a); words = cur.words.slice(j, k + 1).map((w, n) => ({ t: w.text, s: j + n < a ? 1 : j + n === a ? 2 : 0 })); }
+  else words = (cur.title || '').split(/\s+/).filter(Boolean).map(t => ({ t, s: 1 }));
+  if (!words.length) return;
+  const fs = Math.round(M * (words.length > 14 ? 0.042 : 0.05)), maxW = Math.min(W * 0.84, M * 0.9), lh = fs * 1.3;
+  x.save(); x.font = `700 ${fs}px Poppins, system-ui, sans-serif`; x.textBaseline = 'middle';
+  const sp = x.measureText(' ').width, lines = [[]]; let lw = 0;
+  words.forEach(w => { const ww = x.measureText(w.t).width; if (lw && lw + sp + ww > maxW) { lines.push([]); lw = 0; } lines.at(-1).push({ ...w, ww }); lw += (lw ? sp : 0) + ww; });
+  const y0 = H * 0.46 - (lines.length - 1) * lh / 2;
+  x.shadowColor = '#000c'; x.shadowBlur = fs * 0.6;
+  lines.forEach((ln, r) => { const tw = ln.reduce((s, w) => s + w.ww, 0) + sp * (ln.length - 1); let px = W / 2 - tw / 2;
+    ln.forEach(w => { x.fillStyle = w.s === 2 ? '#ffffff' : w.s === 1 ? '#ffffffcc' : '#ffffff70'; x.fillText(w.t, px, y0 + r * lh); px += w.ww + sp; }); });
+  x.restore();
 }
 function drawViz(d, cv = wv, wx = cv.getContext('2d'), style = vizStyle) {
   anSync(false); const F = anLevels();
@@ -889,7 +949,7 @@ function drawViz(d, cv = wv, wx = cv.getContext('2d'), style = vizStyle) {
     const N = 72, r0 = M * 0.17 + e * M * 0.04;
     wx.lineCap = 'round'; wx.lineWidth = Math.max(3 * d, (2 * Math.PI * r0 / N) * 0.55);
     for (let k = 0; k < N; k++) {
-      const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = band(kk % 32) * M * 0.2 + 3 * d;
+      const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = band(Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.2 + 3 * d;
       wx.strokeStyle = lerpCol(cols, kk / (N / 2)); wx.beginPath();
       wx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); wx.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); wx.stroke();
     }
@@ -1408,31 +1468,44 @@ const plKey = () => 'mp.playlists.' + (user ? user.id : 'x');
 function loadPlaylists() { try { playlists = JSON.parse(localStorage.getItem(plKey())) || []; } catch { playlists = []; } }
 function savePlaylists() { localStorage.setItem(plKey(), JSON.stringify(playlists)); renderLib(); }
 const itemLen = it => { const t = tracks.find(x => x.id === it.m); if (!t) return 0; return (it.t1 ?? t.duration) - (it.t0 || 0); };
+let plTag = '';
+const plTags = () => [...new Set(playlists.flatMap(p => p.tags || []))].sort((a, b) => a.localeCompare(b));
 function renderPlaylists(L, q) {
-  const list = playlists.filter(p => !q || norm(p.name).includes(q)); if (!list.length) return;
-  const h = document.createElement('h4'); h.textContent = 'Playlists'; L.appendChild(h);
+  const tags = plTags(); if (plTag && !tags.includes(plTag)) plTag = '';
+  const list = playlists.filter(p => (!q || norm(p.name + ' ' + (p.tags || []).join(' ')).includes(q)) && (!plTag || (p.tags || []).includes(plTag))); if (!list.length && q) return;
+  const h = document.createElement('h4'); h.className = 'plh'; h.innerHTML = 'Playlists <button type="button" class="plnew">＋ New playlist</button>'; L.appendChild(h);
+  h.querySelector('.plnew').onclick = e => { e.stopPropagation(); openAddPl(null); };
+  if (tags.length && catFilter === PLS) {
+    const r = document.createElement('div'); r.className = 'pltagrow';
+    ['', ...tags].forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t ? '#' + t : 'All tags'; if (t === plTag) b.className = 'on'; b.onclick = e => { e.stopPropagation(); plTag = t; renderLib(); }; r.appendChild(b); });
+    L.appendChild(r);
+  }
   list.forEach(p => {
     const d = document.createElement('div'); d.className = 'item pl' + (pl && pl.p === p ? ' playing' : '');
     const len = p.items.reduce((a, it) => a + itemLen(it), 0);
-    d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span></div></div><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button>`;
+    d.innerHTML = `<span class="dot"></span><div style="min-width:0;flex:1"><div class="nm">${esc(p.name)}</div><div class="mt"><span>${p.items.length} item${p.items.length === 1 ? '' : 's'}</span><span>· ${short(len)}</span>${(p.tags || []).map(t => `<span class="pltag">#${esc(t)}</span>`).join('')}</div></div><div class="placts"><button class="idel iup" title="Upload files into it" aria-label="Upload files into ${esc(p.name)}">⬆</button><button class="idel iplay" title="Play" aria-label="Play ${esc(p.name)}">▶</button></div>`;
     d.onclick = () => openEditPl(p);
     d.querySelector('.iplay').onclick = e => { e.stopPropagation(); startPlaylist(p, 0); closeLib(); };
+    d.querySelector('.iup').onclick = e => { e.stopPropagation(); editPl = p; $('plFile').click(); };
     L.appendChild(d);
   });
 }
+// item null = just make a new playlist, then open it so files can go straight in
 function openAddPl(item) {
-  addItem = item; $('plHead').textContent = 'Add to a playlist'; const L = $('plList'); L.innerHTML = '';
+  addItem = item; $('plHead').textContent = item ? 'Add to a playlist' : 'New playlist'; const L = $('plList'); L.innerHTML = '';
+  if (!item) { L.innerHTML = '<div class="none">Name it, then upload files straight into it.</div>'; $('plNew').value = ''; $('plDlg').classList.add('open'); setTimeout(() => $('plNew').focus(), 50); return; }
   if (!playlists.length) L.innerHTML = '<div class="none">No playlists yet. Name one below.</div>';
   playlists.forEach(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'plpick'; b.textContent = `${p.name}  ·  ${p.items.length}`; b.onclick = () => addTo(p); L.appendChild(b); });
   $('plNew').value = ''; $('plDlg').classList.add('open');
 }
-function addTo(p) { p.items.push({ ...addItem }); savePlaylists(); $('plDlg').classList.remove('open'); toast(`Added to "${p.name}".`); }
-$('plNewGo').onclick = () => { const n = $('plNew').value.trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, items: [] }; playlists.push(p); addTo(p); };
+function addTo(p) { $('plDlg').classList.remove('open'); if (!addItem) { savePlaylists(); openLib(); return openEditPl(p); } p.items.push({ ...addItem }); savePlaylists(); toast(`Added to "${p.name}".`); }
+$('plNewGo').onclick = () => { const n = $('plNew').value.trim(); if (!n) { $('plNew').focus(); return; } const p = { id: crypto.randomUUID(), name: n, tags: plTag ? [plTag] : [], items: [] }; playlists.push(p); addTo(p); };
 $('plNew').addEventListener('keydown', e => { if (e.key === 'Enter') $('plNewGo').click(); });
 $('plClose').onclick = () => $('plDlg').classList.remove('open');
 function openEditPl(p) {
-  editPl = p; $('peHead').textContent = p.name; const L = $('peList'); L.innerHTML = '';
-  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Use + on a memo or a chapter to add it.</div>';
+  editPl = p; $('peName').value = p.name; renderPeTags(); const L = $('peList'); L.innerHTML = '';
+  picking = false; $('pePick').textContent = '＋ Add my memos'; $('peUp').hidden = false;
+  if (!p.items.length) L.innerHTML = '<div class="none">Empty. Upload several files straight into it, or add memos you already have.</div>';
   p.items.forEach((it, i) => {
     const r = document.createElement('div'); r.className = 'perow';
     r.innerHTML = `<span class="pn">${i + 1}</span><span class="pt"></span><span class="pm">${short(itemLen(it))}</span><button type="button" title="Move up" ${i ? '' : 'disabled'}>↑</button><button type="button" title="Remove">✕</button>`;
@@ -1444,9 +1517,33 @@ function openEditPl(p) {
   });
   $('plEdit').classList.add('open');
 }
+// rename: saved as you leave the box (or press Enter); an empty name keeps the old one
+$('peName').addEventListener('change', () => { const n = $('peName').value.trim().slice(0, 40); if (!editPl) return; if (!n) { $('peName').value = editPl.name; return; } if (n !== editPl.name) { editPl.name = n; savePlaylists(); updatePlNow(); toast('Renamed ✓'); } });
+$('peName').addEventListener('keydown', e => { if (e.key === 'Enter') $('peName').blur(); });
+// tags: small labels like "morning" or "sleep"; the Playlists chip can filter by them
+function renderPeTags() {
+  const p = editPl, W = $('peTags'); if (!p) return; p.tags = p.tags || [];
+  W.innerHTML = p.tags.map((t, i) => `<span class="pltag">#${esc(t)}<button type="button" data-i="${i}" aria-label="Remove tag ${esc(t)}">✕</button></span>`).join('') + '<input id="peTag" list="peTagList" placeholder="＋ tag" maxlength="20" aria-label="Add a tag"><datalist id="peTagList">' + plTags().filter(t => !p.tags.includes(t)).map(t => `<option value="${esc(t)}">`).join('') + '</datalist>';
+  W.querySelectorAll('button').forEach(b => b.onclick = () => { p.tags.splice(+b.dataset.i, 1); savePlaylists(); renderPeTags(); });
+  const inp = $('peTag'), add = () => { const t = inp.value.trim().replace(/^#+/, '').toLowerCase().slice(0, 20); if (!t) return; if (!p.tags.includes(t)) { p.tags.push(t); savePlaylists(); } renderPeTags(); $('peTag').focus(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
+  inp.addEventListener('change', add);
+}
+$('peUp').onclick = () => $('plFile').click();
+$('plFile').onchange = e => { const files = [...e.target.files]; e.target.value = ''; if (!files.length || !editPl) return; $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); toast(`Uploading ${files.length} file${files.length === 1 ? '' : 's'} into "${editPl.name}"…`); queueFiles(files, editPl.id); };
+// tick several memos you already have and add them in one go
+let picking = false;
+$('pePick').onclick = () => {
+  const p = editPl, L = $('peList');
+  if (picking) { const ids = [...L.querySelectorAll('input:checked')].map(x => x.value); ids.forEach(id => { const t = tracks.find(x => x.id === id); if (t) p.items.push({ m: t.id, label: t.title }); }); savePlaylists(); openEditPl(p); if (ids.length) toast(`Added ${ids.length} to "${p.name}".`); return; }
+  picking = true; $('peUp').hidden = true; $('pePick').textContent = 'Add the ticked ones';
+  const have = new Set(p.items.map(it => it.m)), mine = tracks.filter(isOwn);
+  L.innerHTML = mine.length ? '' : '<div class="none">No memos yet. Upload files instead.</div>';
+  mine.forEach(t => { const r = document.createElement('label'); r.className = 'perow pick'; r.innerHTML = `<input type="checkbox" value="${t.id}"><span class="pt"></span><span class="pm">${have.has(t.id) ? 'in it' : short(t.duration)}</span>`; r.querySelector('.pt').textContent = t.title; L.appendChild(r); });
+};
 $('pePlay').onclick = () => { $('plEdit').classList.remove('open'); if (editPl.items.length) { startPlaylist(editPl, 0); closeLib(); } };
 $('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"? Your memos stay.`)) return; if (pl && pl.p === editPl) stopPlaylist(); playlists = playlists.filter(p => p !== editPl); savePlaylists(); $('plEdit').classList.remove('open'); };
-$('peClose').onclick = () => $('plEdit').classList.remove('open');
+$('peClose').onclick = () => { $('peName').dispatchEvent(new Event('change')); $('plEdit').classList.remove('open'); };
 ['plDlg', 'plEdit'].forEach(id => $(id).addEventListener('click', e => { if (e.target.id === id) $(id).classList.remove('open'); }));
 async function startPlaylist(p, i) { pl = { p, i }; audio.loop = false; await playItem(); }
 function stopPlaylist() { if (!pl) return; pl = null; audio.loop = localStorage.getItem('mp.loop') === '1'; updatePlNow(); renderLib(); }
@@ -1516,7 +1613,7 @@ const isAcap = t => t?.category === 'A cappella';
 let otherRate = 1;
 function rateFor(t) { const v = isAcap(t) ? +(localStorage.getItem('mp.acRate') || 0.9) : otherRate; setTimeout(showOpts, 0); return v; }
 function setRate(v) { audio.playbackRate = v; if (isAcap(cur)) localStorage.setItem('mp.acRate', v); else otherRate = v; showOpts(); }
-const segOn = (id, v) => document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', +x.dataset.v === +v));
+const segOn = (id, v) => { const s = $(id); if (![...s.options].some(o => +o.value === +v)) s.add(new Option(String(+(+v).toFixed(2)), v)); s.value = [...s.options].find(o => +o.value === +v).value; };
 const each = lineRepeater(audio, () => cur?.words, () => !!rep || !!pl);
 each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
 audio.loop = localStorage.getItem('mp.loop') === '1';
@@ -1526,7 +1623,7 @@ function showOpts() {
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
   $('setBtn').classList.toggle('on', v !== (isAcap(cur) ? 0.9 : 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
-const segClick = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { f(+b.dataset.v); showOpts(); } });
+const segClick = (id, f) => $(id).addEventListener('change', e => { f(+e.target.value); showOpts(); });
 segClick('speed', setRate);
 segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
 segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
@@ -1667,7 +1764,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pushT
 function loadStats() { others = {}; try { stats = JSON.parse(localStorage.getItem(statKey())) || stats; } catch {} stats.days ||= {}; stats.tracks ||= {}; stats.plays ||= {}; stats.loved ||= {}; statLine(); }
 let playCounted = null, playSecs = 0;
 // ---------- play counts and ❤️ Loved (kept in step across your devices once the memopad_listens table exists) ----------
-const LOVED = '\u0001loved', LISTENS = 'memopad_listens';
+const LOVED = '\u0001loved', PLS = '\u0001playlists', LISTENS = 'memopad_listens';
 const isLoved = t => !!(t && stats.loved && stats.loved[t.id]);
 const playsOf = t => (t && stats.plays && stats.plays[t.id]) || 0;
 let listenSync = true;
@@ -1914,14 +2011,30 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const padAdd = (kind, ph) => `<form class="padadd" data-k="${kind}"><input type="text" maxlength="500" placeholder="${ph}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Add">Add</button></form>`;
 const padH = t => `<div class="ph">${t}</div>`;
+// Mind Sweep: a small date icon on each item moves it to another day (like Progress Pad). Later items wait under "Later".
+const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const isLater = x => (x.on_date || '').slice(0, 10) > padData.day;
+const sweepRow = (x, done) => {
+  const d = (x.on_date || padData.day).slice(0, 10), later = d > padData.day, past = d < padData.day;
+  // every open item shows its day next to it: Today, a later day (green) or the day it was first meant for (amber)
+  const lbl = d === padData.day ? 'Today' : padDay(d);
+  const cal = done ? '' : `<label class="pdate${later ? ' set' : past ? ' past' : ''}" title="${past ? 'From ' + padDay(d) + '. Tap to move it to another day' : 'Tap to move it to another day'}" aria-label="${lbl}. Move to another day">${PAD_CAL}<span>${lbl}</span><input type="date" class="pdi" data-id="${x.id}" value="${later ? d : padData.day}" min="${padData.day}"></label>`;
+  return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
+};
 function padPart(k) {
   const P = padData;
   if (k === 'today') {
-    const open = P.sweep.filter(x => x.status === 'todo');
+    const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
     return padH('Triggers') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
-      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => padRow('sweep', x.id, x.title, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
+      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
   }
-  if (k === 'sweep') { const open = P.sweep.filter(x => x.status === 'todo'), got = P.sweep.filter(x => x.status !== 'todo'); return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') || '<div class="pempty">Nothing open.</div>') + (got.length ? padH('Done today') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') : ''); }
+  if (k === 'sweep') {
+    const todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
+    return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => sweepRow(x, false)).join('') || '<div class="pempty">Nothing open.</div>')
+      + (later.length ? padH(`Later · ${later.length}`) + later.map(x => sweepRow(x, false)).join('') : '')
+      + (got.length ? padH('Done today') + got.map(x => sweepRow(x, true)).join('') : '');
+  }
   if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done today · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
   if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude today · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
   if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections today · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
@@ -1939,6 +2052,15 @@ function padRender(msg) {
 }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
+$('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
+$('padList').addEventListener('change', async e => {
+  const i = e.target.closest('.pdi'); if (!i || !padData || !i.value) return;
+  const x = padData.sweep.find(y => y.id === i.dataset.id); if (!x || x.on_date?.slice(0, 10) === i.value) return;
+  const was = x.on_date; x.on_date = i.value; padRender();
+  const q = await supabase.from('mind_sweep_items').update({ on_date: i.value, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id);
+  if (q.error) { x.on_date = was; padRender(); toast('Could not move it: ' + q.error.message, true); return; }
+  toast(i.value === padData.day ? 'Moved to today ✓' : `Moved to ${padDay(i.value)} ✓`, false, 2500);
+});
 $('padView').addEventListener('pointerdown', e => e.stopPropagation()); $('padView').addEventListener('pointerup', e => e.stopPropagation());
 $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }

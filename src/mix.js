@@ -205,7 +205,7 @@ $('pasteReader').onclick = () => {
   sessionStorage.setItem('mp.doc', JSON.stringify({ name: 'Your pasted words', text, save: false })); location.href = '/reader.html?doc';
 };
 // write for me: written here, then dropped into Paste words so you can pick the voice
-['wMany', 'wIntro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (b) [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); });
+['wStyle', 'wMany', 'wIntro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (b) [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); });
 let writing = false;
 $('wGo').onclick = async () => {
   if (writing) return; const info = t => ($('wInfo').textContent = t), goal = $('wGoal').value.trim();
@@ -213,7 +213,7 @@ $('wGo').onclick = async () => {
   const tok = await token(); if (!tok) return (($('wInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
   writing = true; $('wGo').disabled = true;
   try {
-    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', tok, onInfo: info });
+    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', style: $('wStyle').querySelector('.on').dataset.s, tok, onInfo: info });
     $('pasteText').value = r.text; made = null; wroteFor = goal.charAt(0).toUpperCase() + goal.slice(1); document.querySelector('[data-a=paste]').click();
     pInfo(`Written ✓ ${r.count} affirmations${r.chapters > 1 ? ` in ${r.chapters} chapters` : ''}${r.intro ? ', with an introduction' : ''}. Edit any you like, pick a voice, then tap Read it.`);
     info('Done. Your lines are in Paste words.');
@@ -234,6 +234,8 @@ function lineAt(t) {
   return { j, text: words.slice(j, k + 1).map(w => w.text).join(' '), next: nk < words.length ? words.slice(nk, ne + 1).map(w => w.text).join(' ') : '' };
 }
 const esc2 = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const BCOLS = ['#25DD5F', '#FFB000', '#EB7100', '#E10195'];
+function barCol(t) { t = Math.max(0, Math.min(.999, t)) * (BCOLS.length - 1); const i = Math.floor(t), f = t - i, h = c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)), a = h(BCOLS[i]), b = h(BCOLS[i + 1]); return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(',')})`; }
 function screen() {
   const t = aud.currentTime || 0;
   let ch = ''; for (const c of chapters) if (c.t <= t) ch = c.title; $('rCh').textContent = chapters.length > 1 ? ch : title;
@@ -247,9 +249,12 @@ function screen() {
   }
   const c = $('vizC'), x = c.getContext('2d'), W = c.width = c.clientWidth * devicePixelRatio, H = c.height = c.clientHeight * devicePixelRatio;
   x.clearRect(0, 0, W, H);
-  if (view === 'bars' && an) {
-    an.getByteFrequencyData(anBuf); const n = 48, bw = W / n;
-    for (let i = 0; i < n; i++) { const v = anBuf[Math.floor(i * anBuf.length / n / 1.6)] / 255, h = Math.max(4, v * H * 0.55); x.fillStyle = `hsl(${330 - i * 3},90%,${45 + v * 20}%)`; x.fillRect(i * bw + 2, H - 40 * devicePixelRatio - h, bw - 4, h); }
+  if (view === 'bars') { // same bars as the Reader: mirrored from the middle, log-spaced, gentle dots when quiet
+    if (an) an.getByteFrequencyData(anBuf); else if (anBuf) anBuf.fill(0);
+    const d = devicePixelRatio || 1, F = anBuf || [], cx = W / 2, cy = H * 0.44, N = 28, gap = 4 * d, bw = Math.max(1, Math.min(16 * d, W / (N * 2) - gap)), idle = aud.paused ? 0.03 + 0.02 * Math.sin(performance.now() / 600) : 0;
+    const band = k => { let m = 0; const a = Math.floor(1 + Math.pow(72, k / 32)), b = Math.max(a, Math.floor(1 + Math.pow(72, (k + 1) / 32))); for (let i = a; i <= b; i++) m = Math.max(m, F[i] || 0); return Math.min(1, Math.pow(m / 255, 1.5) * (1 + k / 18)); };
+    for (let k = 0; k < N; k++) { const h = Math.max(3 * d, (band(Math.round(k / (N - 1) * 31)) + idle) * H * 0.5); x.fillStyle = barCol(k / N);
+      [cx + k * (bw + gap) + gap / 2, cx - (k + 1) * (bw + gap) + gap / 2].forEach(px => { x.beginPath(); x.roundRect ? x.roundRect(px, cy - h / 2, bw, h, bw / 2) : x.rect(px, cy - h / 2, bw, h); x.fill(); }); }
   }
   requestAnimationFrame(screen);
 }
@@ -338,4 +343,24 @@ function endRec() {
   if (!rec) return; cancelAnimationFrame(recRaf); const r = rec; rec = null;
   stopAll(); aud.loop = recLoopA; $('saveVid').textContent = '🎬 Save as video (for YouTube)'; vInfo('Finishing your video…');
   try { r.stop(); } catch {}
+}
+/* ---------- Voice, beat and speed: the same pop-up as the Reader, from the small sliders icon ----------
+   It borrows the Voice, Music and Balance controls from the page while open and puts them back when you close it. */
+{
+  const body = $('mSheetBody'), steps = [...document.querySelectorAll('section.step')], back = [];
+  const voice = [document.querySelector('#pVoices')?.previousElementSibling, $('pVoices')].filter(Boolean);
+  const lend = (nodes, title) => { if (!nodes.length) return; const h = document.createElement('h5'); h.className = 'shh'; h.textContent = title; body.appendChild(h); back.push([h, null]);
+    nodes.forEach(n => { const mark = document.createComment('sheet'); n.before(mark); back.push([n, mark]); body.appendChild(n); }); };
+  function open() {
+    lend(voice.slice(1), 'Voice');
+    lend([...steps[1].children].filter(n => n.tagName !== 'H2' && n.id !== 'ytBox'), 'Beat'); // the YouTube video stays put: moving it would stop it
+    lend([...steps[2].children].filter(n => n.tagName !== 'H2'), 'Speed and balance');
+    $('mSheet').hidden = false; document.body.classList.add('sheeton');
+  }
+  function close() {
+    back.splice(0).forEach(([n, mark]) => { if (mark) { mark.replaceWith(n); } else n.remove(); });
+    $('mSheet').hidden = true; document.body.classList.remove('sheeton');
+  }
+  $('mSet').onclick = open; $('mSheetClose').onclick = close;
+  $('mSheet').addEventListener('click', e => { if (e.target.id === 'mSheet') close(); });
 }

@@ -766,7 +766,7 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
 setViz(vizStyle);
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
@@ -867,7 +867,27 @@ function drawListenTime(cv, wx, d, band, e, now) {
 // ---------- Lofi view: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download) ----------
 const LOFI_SCENES = { glass: { name: 'Rain on glass' }, neon: { name: 'Neon message' }, path: { name: 'The forward path' }, boat: { name: 'Paper boat' } };
 let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
-function nextLofiScene() { const k = Object.keys(LOFI_SCENES); lofiScene = k[(k.indexOf(lofiScene) + 1) % k.length]; localStorage.setItem('mp.lofi', lofiScene); lofiMark(); toast('Lofi: ' + LOFI_SCENES[lofiScene].name + ' (tap Lofi again for the next scene)', false, 2500); }
+function nextLofiScene() { const k = Object.keys(LOFI_SCENES); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
+function setLofiScene(k) { lofiScene = k; localStorage.setItem('mp.lofi', k); lofiMark(); lofiUi(); }
+// Lofi is easy to find: scene names show along the bottom while it is on, and a calm one-line nudge
+// appears (at most once a day, never again once tried or after 3 "not now"s) when you have listened a while.
+function lofiUi() {
+  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on;
+  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
+}
+$('lofiSc').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button[data-k]'); if (b) setLofiScene(b.dataset.k); });
+['pointerdown', 'pointerup'].forEach(t => { $('lofiSc').addEventListener(t, e => e.stopPropagation()); $('lofiNudge').addEventListener(t, e => e.stopPropagation()); });
+let lofiNudged = false;
+lofiUi();
+setInterval(() => {
+  if (lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
+  const no = +localStorage.getItem('mp.lofiNo') || 0, day = new Date().toDateString();
+  if (no >= 3 || localStorage.getItem('mp.lofiDay') === day) return;
+  lofiNudged = true; localStorage.setItem('mp.lofiDay', day); $('lofiNudge').hidden = false;
+  setTimeout(() => ($('lofiNudge').hidden = true), 15000);
+}, 5000);
+$('lnTry').onclick = e => { e.stopPropagation(); setViz('lofi'); };
+$('lnNo').onclick = e => { e.stopPropagation(); $('lofiNudge').hidden = true; localStorage.setItem('mp.lofiNo', (+localStorage.getItem('mp.lofiNo') || 0) + 1); };
 function lofiMark() { const v = $('vFull'); if (!v) return; Object.keys(LOFI_SCENES).forEach(k => v.classList.toggle('lofi-' + k, vizStyle === 'lofi' && lofiScene === k)); v.classList.toggle('lofi', vizStyle === 'lofi'); }
 lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {
@@ -1941,14 +1961,28 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const padAdd = (kind, ph) => `<form class="padadd" data-k="${kind}"><input type="text" maxlength="500" placeholder="${ph}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Add">Add</button></form>`;
 const padH = t => `<div class="ph">${t}</div>`;
+// Mind Sweep: a small date icon on each item moves it to another day (like Progress Pad). Later items wait under "Later".
+const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+const isLater = x => (x.on_date || '').slice(0, 10) > padData.day;
+const sweepRow = (x, done) => {
+  const d = (x.on_date || padData.day).slice(0, 10), later = d > padData.day;
+  const cal = done ? '' : `<label class="pdate${later ? ' set' : ''}" title="Move to another day" aria-label="Move to another day">${PAD_CAL}${later ? `<span>${padDay(d)}</span>` : ''}<input type="date" class="pdi" data-id="${x.id}" value="${d}" min="${padData.day}"></label>`;
+  return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
+};
 function padPart(k) {
   const P = padData;
   if (k === 'today') {
-    const open = P.sweep.filter(x => x.status === 'todo');
+    const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
     return padH('Triggers') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
-      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => padRow('sweep', x.id, x.title, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
+      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
   }
-  if (k === 'sweep') { const open = P.sweep.filter(x => x.status === 'todo'), got = P.sweep.filter(x => x.status !== 'todo'); return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') || '<div class="pempty">Nothing open.</div>') + (got.length ? padH('Done today') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') : ''); }
+  if (k === 'sweep') {
+    const todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
+    return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => sweepRow(x, false)).join('') || '<div class="pempty">Nothing open.</div>')
+      + (later.length ? padH(`Later · ${later.length}`) + later.map(x => sweepRow(x, false)).join('') : '')
+      + (got.length ? padH('Done today') + got.map(x => sweepRow(x, true)).join('') : '');
+  }
   if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done today · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
   if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude today · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
   if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections today · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
@@ -1966,6 +2000,15 @@ function padRender(msg) {
 }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
+$('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
+$('padList').addEventListener('change', async e => {
+  const i = e.target.closest('.pdi'); if (!i || !padData || !i.value) return;
+  const x = padData.sweep.find(y => y.id === i.dataset.id); if (!x || x.on_date?.slice(0, 10) === i.value) return;
+  const was = x.on_date; x.on_date = i.value; padRender();
+  const q = await supabase.from('mind_sweep_items').update({ on_date: i.value, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id);
+  if (q.error) { x.on_date = was; padRender(); toast('Could not move it: ' + q.error.message, true); return; }
+  toast(i.value === padData.day ? 'Moved to today ✓' : `Moved to ${padDay(i.value)} ✓`, false, 2500);
+});
 $('padView').addEventListener('pointerdown', e => e.stopPropagation()); $('padView').addEventListener('pointerup', e => e.stopPropagation());
 $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }

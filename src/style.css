@@ -647,3 +647,12 @@ body.padmode #meta{display:none}
 .capline.in{animation:capin .45s ease}
 @keyframes capin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .capnx{margin-top:12px;font-size:13px;color:#77777d;max-width:90%}
+/* playlists: make one, then fill it */
+#lib h4.plh{display:flex;justify-content:space-between;align-items:center}
+.plnew{border:0;background:none;color:#25DD5F;font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-transform:none;letter-spacing:0}
+.peadd{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px}
+.peadd button{border-radius:12px;padding:10px 8px;font-weight:700;font-size:14px;border:1px solid #333;background:#1b1b20}
+.peadd button[hidden]{display:none}
+.peadd:has(#peUp[hidden]){grid-template-columns:1fr}
+.perow.pick{cursor:pointer}
+.perow.pick input{width:18px;height:18px;accent-color:#25DD5F}

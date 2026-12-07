@@ -737,8 +737,10 @@ addEventListener('keydown', e => {
 });
 document.querySelectorAll('#theme button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { theme = b.dataset.v; localStorage.setItem('vma.theme', theme); document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b)); drawOverview(); }; });
 document.querySelectorAll('#model button').forEach(b => { b.classList.toggle('on', b.dataset.v === model); b.onclick = () => { model = b.dataset.v; localStorage.setItem('vma.model', model); document.querySelectorAll('#model button').forEach(x => x.classList.toggle('on', x === b)); }; });
-$('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.toggle('open'); if ($('pop').classList.contains('open') && user) refreshStorage(); };
-document.addEventListener('click', e => { if (!e.target.closest('#pop,#setBtn')) $('pop').classList.remove('open'); });
+// the filter-knobs button opens Voice, beat and speed; "More settings" in there opens the old menu
+$('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('open'); $('beatBtn').click(); };
+$('moreSet').onclick = e => { e.stopPropagation(); $('beatDlg').classList.remove('open'); $('pop').classList.add('open'); updateOffBtn(); if (user) refreshStorage(); };
+document.addEventListener('click', e => { if (!e.target.closest('#pop,#setBtn,#moreSet')) $('pop').classList.remove('open'); });
 
 // ---------- view switching ----------
 function setMode(m) { mode = m; $('waveWrap').style.display = m === 'wave' ? 'flex' : 'none'; $('tx').style.display = m === 'tx' ? 'block' : 'none'; $('txBtn').classList.toggle('on', m === 'tx'); $('sbar').style.display = m === 'tx' ? 'flex' : 'none'; if (m === 'tx') scrollToActive(true); }
@@ -1385,7 +1387,6 @@ $('offBtn').onclick = async () => {
   }
   updateOffBtn(); renderLib();
 };
-$('setBtn').addEventListener('click', updateOffBtn);
 
 // ---------- playlists (kept on this device) ----------
 let playlists = [], pl = null, addItem = null, editPl = null;
@@ -1509,14 +1510,13 @@ function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
-  $('spdBtn').textContent = ['⚙ ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
+  $('setBtn').classList.toggle('on', v !== 1 || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
 const segClick = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { f(+b.dataset.v); showOpts(); } });
 segClick('speed', setRate);
 segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
 segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
 $('loopTrack').onchange = () => { audio.loop = $('loopTrack').checked; localStorage.setItem('mp.loop', audio.loop ? '1' : '0'); showOpts(); };
-$('spdBtn').onclick = () => $('beatBtn').click();
 
 // ---------- repeat one affirmation 3, 5 or 10 times ----------
 let rep = null, repHide = 0;

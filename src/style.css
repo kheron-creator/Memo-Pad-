@@ -635,3 +635,5 @@ body.padmode #meta{display:none}
 
 #beatDlg h5{margin:4px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#999}
 .loopl{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px}.loopl input{accent-color:#25DD5F;width:18px;height:18px}
+.lnkbtn{background:none;border:0;cursor:pointer;font:inherit}
+#setBtn.on{border-color:#25DD5F}

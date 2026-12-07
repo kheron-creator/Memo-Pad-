@@ -65,6 +65,8 @@
     <div class="moods" data-mp="yt" id="presets" hidden></div>
     <div class="row" data-mp="yt" hidden><input id="yt" type="text" placeholder="Paste a YouTube link (song or playlist)" autocomplete="off"><button id="ytLoad" class="ghost">Load</button></div>
     <div class="row" data-mp="file" hidden><input id="mFile" type="file" accept="audio/*"></div>
+    <div class="ytrec" id="ytRec" hidden><h5>Recently played <button type="button" id="ytRecClr" class="lnk">Clear</button></h5><div id="ytRecList"></div></div>
+    <p class="hint" id="bothNote" hidden></p>
     <div class="ytbox" id="ytBox" hidden><div id="ytPlayer"></div></div>
   </section>
 
@@ -72,6 +74,7 @@
     <h2><b>3</b> Balance</h2>
     <label class="vol big"><span>Affirmations</span> <input id="aVol" type="range" min="0" max="200" value="100"></label>
     <label class="vol big"><span>Music</span> <input id="mVol" type="range" min="0" max="100" value="30"></label>
+    <label class="vol big" id="bVolRow" hidden><span>Beat</span> <input id="bVol" type="range" min="0" max="100" value="30"></label>
     <div class="row opts">
       <label><input type="checkbox" id="loopM" checked> Loop the music</label>
       <label><input type="checkbox" id="loopA"> Loop the affirmations</label>

@@ -19,24 +19,38 @@ let graph = function () {
   applyVol();
 }
 function applyVol() {
-  const a = +$('aVol').value / 100, m = +$('mVol').value / 100;
-  if (aGain) aGain.gain.value = a; if (mGain) mGain.gain.value = m;
+  const a = +$('aVol').value / 100, m = +$('mVol').value / 100, b = +$('bVol').value / 100;
+  // With YouTube and a MemoPad beat together, the beat has its own slider.
+  if (aGain) aGain.gain.value = a; if (mGain) mGain.gain.value = both() ? b : m;
   if (yt && ytReady) yt.setVolume(Math.round(m * 100));
 }
-$('aVol').oninput = applyVol; $('mVol').oninput = applyVol;
+$('aVol').oninput = applyVol; $('mVol').oninput = applyVol; $('bVol').oninput = applyVol;
 
 function seg(id, attr, sel, on) {
   $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll(`[${sel}]`).forEach(p => (p.hidden = p.getAttribute(sel) !== b.dataset[attr])); on(b.dataset[attr]); });
 }
 seg('aMode', 'a', 'data-ap', () => {});
-seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); musFor(m); });
+seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); musFor(m); drawRecent(); });
 // The music player holds whichever is chosen under the open chip: a MemoPad beat or your own file.
 function musFor(m) {
   const wasOn = playing && !mus.paused; mus.pause();
   const t = $('mpBeats').querySelector('.on'), f = $('mFile').files[0];
-  const src = m === 'mp' && t ? t.dataset.beat : m === 'file' && f ? URL.createObjectURL(f) : '';
-  if (src) { mus.src = src; if (wasOn) mus.play().catch(() => {}); } else mus.removeAttribute('src');
+  const src = (m === 'mp' || m === 'yt') && t ? t.dataset.beat : m === 'file' && f ? URL.createObjectURL(f) : '';
+  if (src) { if (mus.getAttribute('src') !== src) mus.src = src; if (wasOn || (playing && m === 'yt')) mus.play().catch(() => {}); } else mus.removeAttribute('src');
+  showBoth();
 }
+// A MemoPad beat and a YouTube video can play together: pick a beat, then load YouTube.
+const beatOn = () => $('mpBeats').querySelector('.on');
+const both = () => mMode === 'yt' && !!beatOn();
+function showBoth() {
+  const t = beatOn(), on = both();
+  $('bothNote').hidden = mMode !== 'yt';
+  $('bothNote').innerHTML = t ? `<b>${t.querySelector('b').textContent}</b> plays with YouTube too. <button type="button" class="lnk" id="beatOff">Turn the beat off</button>`
+    : 'Want a MemoPad beat under YouTube too? Pick one in MemoPad beats, then come back here.';
+  $('bVolRow').hidden = !on; $('mVol').previousElementSibling.textContent = on ? 'YouTube' : 'Music';
+  applyVol();
+}
+$('bothNote').onclick = e => { if (e.target.id !== 'beatOff') return; beatOn()?.classList.remove('on'); mus.pause(); mus.removeAttribute('src'); showBoth(); };
 
 /* ---------- affirmations ---------- */
 // speed (0.9× to start, remembered) and "say each line" (needs the memo's read-along words)
@@ -72,28 +86,52 @@ $('memo').onchange = pickMemo;
 $('aFile').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); words = []; chapters = []; title = f.name.replace(/\.[^.]+$/, ''); capKey = null; aud.src = URL.createObjectURL(f); msg('Ready. Add your music, then press Play both.'); };
 
 /* ---------- music ---------- */
+// Recently played YouTube: the last 8 links you loaded here, kept on this device.
+const RKEY = 'mp.ytRecent', esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const recent = () => { try { return JSON.parse(localStorage.getItem(RKEY)) || []; } catch { return []; } };
+let lastUrl = '';
+function remember(url, name) {
+  if (!url) return; lastUrl = url; const old = recent().find(r => r.url === url);
+  const list = [{ url, name: name || old?.name || '', at: Date.now() }, ...recent().filter(r => r.url !== url)].slice(0, 8);
+  localStorage.setItem(RKEY, JSON.stringify(list)); drawRecent();
+}
+function nameIt() {
+  const t = yt?.getVideoData?.()?.title; if (!t || !lastUrl) return;
+  const list = recent(), r = list.find(x => x.url === lastUrl); if (!r || r.name === t) return;
+  r.name = t; localStorage.setItem(RKEY, JSON.stringify(list)); drawRecent();
+}
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+function drawRecent() {
+  const list = recent(); $('ytRec').hidden = !list.length || mMode !== 'yt';
+  $('ytRecList').innerHTML = list.map(r => `<button type="button" data-url="${esc(r.url)}"><b>${esc(r.name || r.url.replace(/^https?:\/\/(www\.)?/, ''))}</b><small>${ago(r.at)}</small></button>`).join('');
+}
+$('ytRecList').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('yt').value = b.dataset.url; $('ytLoad').click(); };
+$('ytRecClr').onclick = () => { localStorage.removeItem(RKEY); drawRecent(); };
+
 $('ytLoad').onclick = async () => {
   const v = parseYt($('yt').value); if (!v) return msg('That does not look like a YouTube link.');
+  remember($('yt').value.trim(), $('yt').dataset.name || ''); delete $('yt').dataset.name;
   msg('Loading YouTube…'); let YT; try { YT = await loadYtApi(); } catch { return msg('YouTube did not load. Check your connection, or use a music file instead.'); } $('ytBox').hidden = false; ytReady = false;
   const cue = () => { if (v.list) yt.cuePlaylist({ listType: 'playlist', list: v.list, index: 0 }); else yt.cueVideoById(v.id); };
-  if (yt) { cue(); ytReady = true; applyVol(); msg('Song loaded. Press Play both.'); return; }
+  if (yt) { cue(); setTimeout(nameIt, 1500); ytReady = true; applyVol(); msg('Song loaded. Press Play both.'); return; }
   yt = new YT.Player('ytPlayer', {
     width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
     events: {
-      onReady: () => { ytReady = true; cue(); applyVol(); msg('Song loaded. Press Play both.'); },
-      onStateChange: e => { if (e.data === YT.PlayerState.ENDED && playing && $('loopM').checked) { if (v.list) yt.playVideoAt(0); else { yt.seekTo(0); yt.playVideo(); } } },
+      onReady: () => { ytReady = true; cue(); setTimeout(nameIt, 1500); applyVol(); msg('Song loaded. Press Play both.'); },
+      onStateChange: e => { nameIt(); if (e.data === YT.PlayerState.ENDED && playing && $('loopM').checked) { if (v.list) yt.playVideoAt(0); else { yt.seekTo(0); yt.playVideo(); } } },
       onError: () => msg('YouTube would not play that one here (some songs are blocked from playing on other sites). Try another link.'),
     },
   });
 };
 $('presets').innerHTML = beatTiles();
-$('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; [...$('presets').children].forEach(x => x.classList.toggle('on', x === b)); $('yt').value = b.dataset.yt; $('ytLoad').click(); };
+$('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; [...$('presets').children].forEach(x => x.classList.toggle('on', x === b)); $('yt').value = b.dataset.yt; $('yt').dataset.name = b.querySelector('b')?.textContent || ''; $('ytLoad').click(); };
 $('yt').onkeydown = e => { if (e.key === 'Enter') $('ytLoad').click(); };
 // MemoPad's own beats: plain looping files, so they keep playing with the screen locked. Picking one never starts it on its own,
 // unless both are already playing, then it swaps straight in.
 $('mpBeats').innerHTML = mpTiles();
 $('mpBeats').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.classList.contains('on')) { b.classList.remove('on'); mus.pause(); mus.removeAttribute('src'); showBoth(); return msg('Beat off.'); }
   [...$('mpBeats').children].forEach(x => x.classList.toggle('on', x === b));
   mus.src = b.dataset.beat; mus.loop = $('loopM').checked;
   if (playing) mus.play().catch(() => {}); else msg(`${b.querySelector('b').textContent} ready. Press Play both.`);
@@ -112,7 +150,7 @@ $('play').onclick = async () => {
   graph(); await actx.resume(); playing = true; setBtn(); msg('');
   try { await aud.play(); } catch { stopAll(); return msg('The affirmations could not play. Try another memo or file.'); }
   if (mMode === 'yt' && yt && ytReady) { applyVol(); yt.playVideo(); }
-  else if ((mMode === 'file' || mMode === 'mp') && mus.getAttribute('src')) mus.play().catch(() => {});
+  if (mus.getAttribute('src')) mus.play().catch(() => {}); // a MemoPad beat or your file (with YouTube too, if both are chosen)
 };
 aud.onended = () => { if (!aud.loop) { stopAll(); msg('Finished. Did you get the message?'); } };
 aud.ontimeupdate = () => { $('tNow').textContent = fmt(aud.currentTime); if (aud.duration) $('seek').value = Math.round(1000 * aud.currentTime / aud.duration); };

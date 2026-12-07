@@ -754,8 +754,8 @@ function sizeCanvas(c) { const r = c.getBoundingClientRect(), d = devicePixelRat
 const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a voice memo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
-let vizStyle = (v => v === 'black' ? 'time' : ['wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'wave')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
+function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
 setViz(vizStyle);
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
@@ -906,14 +906,28 @@ let vfWake = null;
 function closeVizFull() { $('vFull').hidden = true; exitFull(); try { vfWake && vfWake.release(); } catch {} vfWake = null; }
 function drawVizFull() {
   if ($('vFull').hidden || !cur) return; const d = sizeCanvas(vfc), t = audio.currentTime || 0;
-  drawViz(d, vfc, vfc.getContext('2d'), vizStyle === 'pad' ? 'bars' : vizStyle);
+  drawViz(d, vfc, vfc.getContext('2d'), vizStyle === 'pad' || vizStyle === 'cap' ? 'bars' : vizStyle);
   $('vfPlay').classList.toggle('on', !audio.paused);
   if (cur.words.length) { const a = Math.max(0, activeWord(t)), [j, e] = sentenceAt(a); if (j !== vfShown) { vfShown = j; const R = $('vfSent'); R.innerHTML = ''; for (let i = j; i <= e; i++) { const sp = document.createElement('span'); sp.className = 'rw'; sp.dataset.i = i; sp.textContent = cur.words[i].text; R.append(sp, ' '); } } $('vfSent').querySelectorAll('.rw').forEach(sp => { const i = +sp.dataset.i; sp.classList.toggle('past', i < a); sp.classList.toggle('now', i === a); }); }
   else if (vfShown !== -2) { vfShown = -2; $('vfSent').textContent = cur.title; }
 }
+// Captions view: the line being said, big, with the next one small underneath (like the Reader)
+var capShown = null; // var: setViz runs before this line
+function drawCap() {
+  if (!cur) return;
+  const t = audio.currentTime || 0, k = chapterAt(t);
+  $('capCh').textContent = k >= 0 && cur.chapters.length > 1 ? cur.chapters[k].title : cur.title || '';
+  if (!cur.words?.length) { if (capShown !== 'none') { capShown = 'none'; $('capLine').textContent = cur.title || ''; $('capNx').textContent = 'No captions yet: ⋯ → Transcribe adds them.'; } return; }
+  const a = Math.max(0, activeWord(t)), [j, e] = sentenceAt(a), key = cur.id + ':' + j;
+  if (capShown === key) return; capShown = key;
+  const L = $('capLine'); L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' '); L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
+  const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
+  $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
+}
 function drawWave() {
   drawVizFull(); if (!$('vFull').hidden) return;
   if (mode !== 'wave') return;
+  if (vizStyle === 'cap') { drawCap(); return; }
   if (vizStyle !== 'wave') { drawViz(sizeCanvas(wv)); return; }
   const d = sizeCanvas(wv); sizeCanvas(ru); const W = wv.width, H = wv.height, t = audio.currentTime || 0, pps = PX_PER_SEC(), cols = THEMES[theme];
   wx.clearRect(0, 0, W, H); wx.fillStyle = '#36363b'; wx.fillRect(0, 0, W, H);
@@ -1510,7 +1524,7 @@ function showOpts() {
   const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
   $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
   const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
-  $('setBtn').classList.toggle('on', v !== 1 || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
+  $('setBtn').classList.toggle('on', v !== (isAcap(cur) ? 0.9 : 1) || extra.length > 0 || audio.loop); $('setBtn').title = ['Speed ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
 }
 const segClick = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { f(+b.dataset.v); showOpts(); } });
 segClick('speed', setRate);
@@ -2059,7 +2073,7 @@ function vzPoke() { const w = $('waveWrap'); w.classList.remove('idle'); clearTi
 audio.addEventListener('play', vzPoke); audio.addEventListener('pause', () => { clearTimeout(vzT); $('waveWrap').classList.remove('idle'); });
 
 // ---------- full screen visualiser controls ----------
-$('vizFs').onclick = e => { e.stopPropagation(); openVizFull(); };
+$('vizFs').onclick = e => { e.stopPropagation(); if (vizStyle === 'cap') openReader(); else openVizFull(); };
 $('vfClose').onclick = e => { e.stopPropagation(); closeVizFull(); };
 $('vfPlay').onclick = e => { e.stopPropagation(); togglePlay(); vfPoke(); };
 holdable($('vfPrev'), -1); holdable($('vfNext'), 1);
@@ -2105,3 +2119,16 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
 initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc,
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
+
+// ---------- Save as MP3: download the playing track to this device ----------
+$('mp3Btn').onclick = async () => {
+  if (!cur) return; const t = cur, b = $('mp3Btn'), ext = (t.audio_path || '').split('.').pop()?.toLowerCase() || 'mp3';
+  const name = (t.title || 'MemoPad track').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.' + (/^(mp3|m4a|wav|aac|ogg|webm)$/.test(ext) ? ext : 'mp3');
+  b.disabled = true; b.textContent = 'Saving…';
+  try {
+    let blob = t.blob || await audioGet(t.id);
+    if (!blob) { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, 600); if (error) throw error; const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status); blob = await r.blob(); }
+    dl(blob, name); toast(`Saved "${name}" to this device.`, false, 3000);
+  } catch (err) { toast('Could not save it: ' + (err.message || err), true); }
+  b.disabled = false; b.textContent = '💾 Save as MP3';
+};

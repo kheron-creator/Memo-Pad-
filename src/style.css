@@ -631,9 +631,19 @@ body.padmode #meta{display:none}
 .bdone{border:0;background:#25DD5F;color:#062b12;font-weight:800;border-radius:12px;padding:10px 18px}
 .mkrow{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:12px 16px;border-radius:16px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;font-weight:700;font-size:15px;text-decoration:none}.mkrow small{color:#8fbf9c;font-weight:500;font-size:12.5px;margin-left:auto}
 
-.mknav{display:grid;grid-template-columns:1fr;gap:8px;margin:0 0 14px}.mknav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;text-decoration:none}.mknav b{font-size:14px;font-weight:700}.mknav small{color:#8fbf9c;font-size:11.5px}
+.mknav{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 14px}.mknav a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;border:1px solid #2f5f3d;background:#14211a;color:#25DD5F;text-decoration:none}.mknav b{font-size:14px;font-weight:700}.mknav small{color:#8fbf9c;font-size:11.5px}
 
 #beatDlg h5{margin:4px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#999}
 .loopl{display:flex;align-items:center;gap:8px;font-size:14px;margin:2px 0 6px}.loopl input{accent-color:#25DD5F;width:18px;height:18px}
 .lnkbtn{background:none;border:0;cursor:pointer;font:inherit}
 #setBtn.on{border-color:#25DD5F}
+
+/* Captions view on the main page, styled like the Reader's caption screen */
+#waveWrap.cap{background:#000;border-radius:18px}
+#waveWrap.cap #wave,#waveWrap.cap #ruler{display:none}
+.capv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:48px 7% 20px;z-index:1}
+.capch{position:absolute;top:44px;left:18px;right:18px;font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:#9a9aa0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.capline{font-size:clamp(20px,5vw,34px);line-height:1.28;font-weight:600;color:#fff;text-shadow:0 0 16px rgba(255,255,255,.35)}
+.capline.in{animation:capin .45s ease}
+@keyframes capin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.capnx{margin-top:12px;font-size:13px;color:#77777d;max-width:90%}

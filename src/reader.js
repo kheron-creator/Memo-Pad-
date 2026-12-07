@@ -525,7 +525,7 @@ async function sendAll(title) {
     for (let n = 0; n < parts.length; n++) {
       sendMsg(`Saving to your MemoPad…${many ? ` part ${n + 1} of ${parts.length}` : ''}`);
       const x = parts[n];
-      saved.push(await saveTrack(x.mp3, { title: (many ? `${title} (part ${n + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Made in the MemoPad Player', duration: x.dur, peaks: x.peaks, words: x.words, chapters: x.chapters }));
+      saved.push(await saveTrack(x.mp3, { title: (many ? `${title} (part ${n + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: x.dur, peaks: x.peaks, words: x.words, chapters: x.chapters }));
     }
     sendMsg(`Sent ✓ ${many ? `${parts.length} parts are` : 'It is'} on your MemoPad main page. <a href="/?m=${saved[0].id}">Open it in MemoPad</a>, or tap ＋ New one to make the next.`);
     $('sendRow').hidden = true; 
@@ -659,7 +659,7 @@ async function sendEl(title) {
     const many = !last || saved.length > 0;
     sendMsg(`Saving to your MemoPad…${many ? ` part ${saved.length + 1}` : ''}`);
     const mp3 = new Blob(part.blobs, { type: 'audio/mpeg' });
-    saved.push(await saveTrack(mp3, { title: (many ? `${title} (part ${saved.length + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Made in the MemoPad Player', duration: part.t, words: part.words, chapters: part.chapters.length ? part.chapters : [{ t: 0, title: 'Start' }] }));
+    saved.push(await saveTrack(mp3, { title: (many ? `${title} (part ${saved.length + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: part.t, words: part.words, chapters: part.chapters.length ? part.chapters : [{ t: 0, title: 'Start' }] }));
     part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
   };
   try {

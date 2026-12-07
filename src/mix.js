@@ -277,3 +277,24 @@ $('saveMp3').onclick = async () => {
   } catch (e) { info('Could not save it: ' + (e.message || e)); }
   b.disabled = false;
 };
+
+/* ---------- Voice, beat and speed: the same pop-up as the Reader, from the small sliders icon ----------
+   It borrows the Voice, Music and Balance controls from the page while open and puts them back when you close it. */
+{
+  const body = $('mSheetBody'), steps = [...document.querySelectorAll('section.step')], back = [];
+  const voice = [document.querySelector('#pVoices')?.previousElementSibling, $('pVoices')].filter(Boolean);
+  const lend = (nodes, title) => { if (!nodes.length) return; const h = document.createElement('h5'); h.className = 'shh'; h.textContent = title; body.appendChild(h); back.push([h, null]);
+    nodes.forEach(n => { const mark = document.createComment('sheet'); n.before(mark); back.push([n, mark]); body.appendChild(n); }); };
+  function open() {
+    lend(voice.slice(1), 'Voice');
+    lend([...steps[1].children].filter(n => n.tagName !== 'H2'), 'Beat');
+    lend([...steps[2].children].filter(n => n.tagName !== 'H2'), 'Speed and balance');
+    $('mSheet').hidden = false; document.body.classList.add('sheeton');
+  }
+  function close() {
+    back.splice(0).forEach(([n, mark]) => { if (mark) { mark.replaceWith(n); } else n.remove(); });
+    $('mSheet').hidden = true; document.body.classList.remove('sheeton');
+  }
+  $('mSet').onclick = open; $('mSheetClose').onclick = close;
+  $('mSheet').addEventListener('click', e => { if (e.target.id === 'mSheet') close(); });
+}

@@ -314,3 +314,11 @@ body.sheeton{overflow:hidden}
 .sendbtn.ghostbtn{background:transparent;border-color:var(--line);color:inherit}
 
 .savebar{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin:4px 0 6px}.savebar button{margin:0}
+/* Play page: recently played YouTube */
+.ytrec h5{display:flex;justify-content:space-between;align-items:center;margin:6px 0 6px;font-size:14px;color:var(--mute);font-weight:700}
+.lnk{background:none;border:0;color:var(--mute);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:0}
+#ytRecList{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+#ytRecList button{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;background:#ffffff0d;border:1px solid #ffffff14;border-radius:12px;padding:10px 12px;color:#fff;font:inherit;cursor:pointer}
+#ytRecList b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ytRecList small{color:var(--mute);font-size:12px;flex:none}
+#bothNote .lnk{margin-left:4px}

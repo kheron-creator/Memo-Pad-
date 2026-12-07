@@ -1,6 +1,7 @@
 // "Write for me" on MemoPad Create: Claude writes affirmations from the user's own choices.
 // Needs ANTHROPIC_API_KEY in Vercel (Production and Preview). Without it the page uses its built-in lines.
-// Signed-in MemoPad users only, at most 50 lines per call (the page asks chapter by chapter for 100 or 500).
+// Signed-in MemoPad users only, at most 50 lines per call (the page asks chapter by chapter, up to 1,000).
+// mode 'titles' plans the chapter titles first; mode 'intro' writes an optional spoken introduction.
 import Anthropic from '@anthropic-ai/sdk';
 export const config = { maxDuration: 90 };
 
@@ -27,10 +28,17 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
+  const mode = b?.mode === 'titles' || b?.mode === 'intro' ? b.mode : 'lines';
+  const about = [`What they want: ${s(b?.goal, 300) || 'to feel confident and make steady progress'}.`, `Feel: ${s(b?.tone, 40) || 'calm and encouraging'}.`].join('\n');
+  const nCh = Math.min(20, Math.max(1, Math.round(+b?.count || 1)));
   const count = Math.min(50, Math.max(3, Math.round(+b?.count || 10)));
   const areas = (Array.isArray(b?.areas) ? b.areas : []).map(x => s(x, 30)).filter(Boolean).slice(0, 6);
   const avoid = (Array.isArray(b?.avoid) ? b.avoid : []).map(x => s(x, 160)).filter(Boolean).slice(-60);
-  const ask = [
+  const asks = {
+    titles: `Plan the chapter titles for a spoken affirmation track of ${nCh} chapter${nCh > 1 ? 's' : ''}, about 50 affirmations each.\n${about}\nWrite exactly ${nCh} chapter titles, in listening order: 2 to 6 words each, title case, no numbers, no "Chapter", no punctuation at the end. Each chapter covers a different side of what they want, building from grounding and self-belief towards action and living it. Every title must be different.`,
+    intro: `Write a short spoken introduction to open a ${s(b?.size, 10) || ''} line affirmation track.\n${about}\nWrite 2 or 3 paragraphs, each 2 to 4 full sentences, warm and personal, in the second person ("you"). Welcome the listener, say what this track is for, and invite them to breathe, settle in and repeat each line in their mind. About 80 to 140 words in total. Each paragraph is one item in the list. Plain words, no headings.`,
+  };
+  const ask = mode !== 'lines' ? asks[mode] : [
     `Write exactly ${count} affirmations.`,
     b?.chapter ? `This set is one chapter of a longer track. Chapter theme: ${s(b.chapter, 80)}. Keep every line on that theme while still tied to what they want.` : '',
     `What they want: ${s(b?.goal, 300) || 'to feel confident and make steady progress'}.`,
@@ -58,7 +66,9 @@ export default async function handler(req, res) {
     });
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
     const text = msg.content.filter(x => x.type === 'text').map(x => x.text).join('');
-    const lines = (JSON.parse(text).lines || []).map(x => s(x, 200).replace(/^["'“”\d.)\-•\s]+|["'“”]+$/g, '')).filter(Boolean).slice(0, count);
+    const raw = JSON.parse(text).lines || [];
+    if (mode === 'intro') return res.status(200).json({ lines: raw.map(x => s(x, 1200)).filter(Boolean).slice(0, 4) });
+    const lines = raw.map(x => s(x, 200).replace(/^["'“”\d.)\-•\s]+|["'“”]+$/g, '')).filter(Boolean).slice(0, mode === 'titles' ? nCh : count);
     return res.status(200).json({ lines });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'busy' });

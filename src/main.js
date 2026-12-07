@@ -845,7 +845,7 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.lineCap = 'round'; wx.lineWidth = Math.max(2.5 * d, (2 * Math.PI * r0 / N) * 0.5);
   wx.shadowBlur = 14 * d;
   for (let k = 0; k < N; k++) {
-    const a = k / N * Math.PI * 2 - Math.PI / 2 + rot, kk = k < N / 2 ? k : N - k, len = band(kk % 32) * M * 0.14 + 3 * d, col = lerpCol(NEON, k / N);
+    const a = k / N * Math.PI * 2 - Math.PI / 2 + rot, kk = k < N / 2 ? k : N - k, len = band(Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.14 + 3 * d, col = lerpCol(NEON, k / N);
     wx.strokeStyle = col; wx.shadowColor = col; wx.beginPath();
     wx.moveTo(cx + Math.cos(a) * (r0 + 4 * d), cy + Math.sin(a) * (r0 + 4 * d)); wx.lineTo(cx + Math.cos(a) * (r0 + 4 * d + len), cy + Math.sin(a) * (r0 + 4 * d + len)); wx.stroke();
   }
@@ -931,7 +931,7 @@ function drawViz(d, cv = wv, wx = cv.getContext('2d'), style = vizStyle) {
     const N = 72, r0 = M * 0.17 + e * M * 0.04;
     wx.lineCap = 'round'; wx.lineWidth = Math.max(3 * d, (2 * Math.PI * r0 / N) * 0.55);
     for (let k = 0; k < N; k++) {
-      const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = band(kk % 32) * M * 0.2 + 3 * d;
+      const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = band(Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.2 + 3 * d;
       wx.strokeStyle = lerpCol(cols, kk / (N / 2)); wx.beginPath();
       wx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); wx.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); wx.stroke();
     }

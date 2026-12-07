@@ -38,7 +38,7 @@ function parse(text) {
   for (const x of structure(splitLines(text))) {
     if (x.head) { out.push(x); continue; }
     const c = x.intro ? x.text : clean(x.text); if (!c) continue;
-    if (n >= MAX) break; out.push({ ...x, text: c.slice(0, 2500) }); n++;
+    if (n >= MAX) break; out.push({ ...x, text: c.slice(0, 2500) }); if (!x.intro) n++;
   }
   return out;
 }
@@ -56,7 +56,7 @@ function linesHtml() {
   return h;
 }
 function countText() {
-  const n = parse($('text').value).filter(x => !x.head).length;
+  const n = parse($('text').value).filter(x => !x.head && !x.intro).length;
   $('cnt').textContent = n ? `${n}${n >= MAX ? ' (max)' : ''}` : '';
 }
 function openReader() {
@@ -429,6 +429,7 @@ if (savedFiles.length) Promise.all(savedFiles.map((n, i) => audioGet('reader-fil
 else if (saved.text) { $('text').value = saved.text; openReader(); } else countText();
 // a document uploaded on the main MemoPad page opens here, ready to be read aloud
 try { const d = JSON.parse(sessionStorage.getItem('mp.doc') || 'null'); if (d && d.text) { sessionStorage.removeItem('mp.doc'); $('text').value = d.text; docName = d.save ? '' : d.name || ''; if (d.save) { setTimeout(() => $('saveMp3').click(), 0); throw 0; } openReader(); $('now').textContent = `${d.name} is ready. Press ▶ to hear it read aloud.`; $('upInfo').textContent = ''; } } catch {}
+if (new URLSearchParams(location.search).has('write')) { const g = sessionStorage.getItem('mp.write'); sessionStorage.removeItem('mp.write'); $('wfm').open = true; if (g) $('goal').value = g; setTimeout(() => { $('wfm').scrollIntoView({ block: 'start' }); (g ? $('write') : $('goal')).focus(); }, 300); }
 if (new URLSearchParams(location.search).has('go') && spoken.length) $('now').textContent = 'Ready. Press ▶ to hear your affirmations, and ♪ for a beat.';
 if (saved.yt) $('yt').value = saved.yt;
 if (saved.beat) { beatSrc = saved.beat; const t = beatSrc === 'yt' ? null : $('mpBeats').querySelector(`[data-beat="${beatSrc}"]`); if (t) t.classList.add('on'); }
@@ -545,7 +546,7 @@ async function finishPart(p) {
 
 /* ---------- Write for me (from Create): MemoPad writes affirmations from your goal ---------- */
 const pickOn = id => document.querySelector(`#${id} .on`)?.dataset || {};
-['tone', 'howMany'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+['tone', 'howMany', 'intro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
 let writing = false;
 $('write').onclick = async () => {
   if (writing) return; const info = t => ($('writeInfo').textContent = t), goal = $('goal').value.trim();
@@ -553,17 +554,35 @@ $('write').onclick = async () => {
   const { data } = supabase ? await supabase.auth.getSession() : { data: null }, tok = data?.session?.access_token;
   if (!tok) return (($('writeInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
   writing = true; $('write').disabled = true;
-  const n = +pickOn('howMany').n || 25, tone = pickOn('tone').t || 'calm and steady', out = [];
-  try {
-    for (let left = n; left > 0; left -= 50) {
-      info(`Writing your affirmations… ${out.length} of ${n}`);
-      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, areas: [], person: 'i', tone, include: '', count: Math.min(50, left), chapter: '', avoid: out.slice(-30) }) });
-      if (!r.ok) throw new Error(r.status === 401 ? 'please sign in again on the home page' : r.status === 429 ? 'the writer is busy, try again in a minute' : 'the writer is not available right now');
-      out.push(...((await r.json()).lines || []));
+  const n = +pickOn('howMany').n || 25, tone = pickOn('tone').t || 'calm and steady', wantIntro = pickOn('intro').i !== '0';
+  const PER = 50, nCh = Math.ceil(n / PER), done = []; let got = 0;
+  const call = async body => {
+    for (let a = 0; ; a++) {
+      const r = await fetch('/api/write', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` }, body: JSON.stringify({ goal, tone, person: 'i', areas: [], include: '', ...body }) });
+      if (r.ok) return (await r.json()).lines || [];
+      if ((r.status === 429 || r.status >= 500) && a < 2) { await new Promise(w => setTimeout(w, 3000 * (a + 1))); continue; }
+      throw new Error(r.status === 401 ? 'please sign in again on the home page' : r.status === 429 ? 'the writer is busy, try again in a minute' : 'the writer is not available right now');
     }
+  };
+  try {
+    info(n > 50 ? 'Planning your chapters…' : 'Writing your affirmations…');
+    const [titles, intro] = await Promise.all([call({ mode: 'titles', count: nCh }), wantIntro ? call({ mode: 'intro', size: String(n) }) : []]);
+    const name = k => (titles[k] || `Part ${k + 1}`).replace(/^chapter\s*\d*[:.\-\s]*/i, '').trim();
+    let next = 0;
+    const worker = async () => {
+      while (next < nCh) {
+        const k = next++, want = Math.min(PER, n - k * PER);
+        const lines = await call({ count: want, chapter: name(k), avoid: done.flat().slice(-30) });
+        done[k] = lines; got += lines.length; info(`Writing your affirmations… ${got} of ${n}`);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, nCh) }, worker));
+    const out = [];
+    if (intro.length) out.push('# Introduction', ...intro);
+    done.forEach((lines, k) => out.push(`# Chapter ${k + 1}: ${name(k)}`, ...lines));
     const keep = $('text').value.trim();
     $('text').value = (keep ? keep + '\n' : '') + out.join('\n'); countText();
-    info(`Done: ${out.length} lines. Edit any you like, then tap "Ready to read ✓".`); $('wfm').open = false;
+    info(`Done: ${got} affirmations in ${nCh} chapter${nCh > 1 ? 's' : ''}${intro.length ? ', with an introduction' : ''}. Edit any you like, then tap "Ready to read ✓".`); $('wfm').open = false;
   } catch (e) { info('Could not write them: ' + e.message + '.'); }
   writing = false; $('write').disabled = false;
 };

@@ -118,6 +118,8 @@ export function structure(lines, auto = true) {
     while (k < L.length && !L[k].head && isLong(L[k].t)) lead.push(k++);
     if (lead.length && runAt(k) >= 3) lead.forEach(i => prose.add(i));
   }
+  // anything under a heading called "Introduction" is read as prose, however short its paragraphs
+  L.forEach((x, h) => { if (x.head && /^#+\s*(an?\s+)?intro(duction)?\s*:?\s*$/i.test(x.t)) for (let k = h + 1; k < L.length && !L[k].head; k++) prose.add(k); });
   const out = []; let para = 0;
   L.forEach((x, i) => {
     const text = x.head ? x.t.replace(/^#+\s*/, '') : x.t;

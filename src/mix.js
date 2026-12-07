@@ -3,6 +3,7 @@
 import './create.css';
 import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
+import { lineRepeater } from './linerep.js';
 const $ = id => document.getElementById(id);
 const aud = $('aud'), mus = $('mus'), q = new URLSearchParams(location.search);
 const msg = t => ($('msg').textContent = t);
@@ -30,6 +31,17 @@ seg('aMode', 'a', 'data-ap', () => {});
 seg('mMode', 'm', 'data-mp', m => { mMode = m; $('ytBox').hidden = m !== 'yt' || !yt; if (m !== 'yt' && yt && ytReady) yt.pauseVideo(); if (m !== 'file') mus.pause(); });
 
 /* ---------- affirmations ---------- */
+// speed (0.9× to start, remembered) and "say each line" (needs the memo's read-along words)
+let words = [];
+const each = lineRepeater(aud, () => words);
+const rate = () => +$('aRate').value;
+$('aRate').value = localStorage.getItem('mp.acRate') || '0.9';
+$('aRate').onchange = () => { aud.playbackRate = rate(); localStorage.setItem('mp.acRate', rate()); };
+$('aEach').value = localStorage.getItem('mp.each') || '1'; each.set($('aEach').value);
+$('aEach').onchange = () => { each.set($('aEach').value); localStorage.setItem('mp.each', $('aEach').value); if (+$('aEach').value > 1 && !words.length) msg('Say each line needs a memo with read-along words (tracks from the Reader have them).'); };
+$('aGap').value = localStorage.getItem('mp.gap') || '0'; each.gap($('aGap').value);
+$('aGap').onchange = () => { each.gap($('aGap').value); localStorage.setItem('mp.gap', $('aGap').value); };
+aud.addEventListener('loadedmetadata', () => (aud.playbackRate = rate()));
 async function loadMemos() {
   const sel = $('memo');
   const { data: { session } } = await supabase.auth.getSession();
@@ -44,10 +56,12 @@ async function pickMemo() {
   stopAll(); msg('Loading the memo…');
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(o.dataset.path, 6 * 3600);
   if (error) return msg('That memo could not be loaded.');
-  aud.src = data.signedUrl; msg('Ready. Add your music, then press Play both.');
+  words = []; each.reset(); aud.src = data.signedUrl;
+  const id = o.value; supabase.from(TABLE).select('words').eq('id', id).maybeSingle().then(({ data: w }) => { if ($('memo').value === id) words = w?.words || []; });
+  msg('Ready. Add your music, then press Play both.');
 }
 $('memo').onchange = pickMemo;
-$('aFile').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); aud.src = URL.createObjectURL(f); msg('Ready. Add your music, then press Play both.'); };
+$('aFile').onchange = e => { const f = e.target.files[0]; if (!f) return; stopAll(); words = []; aud.src = URL.createObjectURL(f); msg('Ready. Add your music, then press Play both.'); };
 
 /* ---------- music ---------- */
 $('ytLoad').onclick = async () => {
@@ -75,6 +89,7 @@ $('loopA').onchange = () => (aud.loop = $('loopA').checked);
 function setBtn() { $('play').textContent = playing ? 'PAUSE BOTH' : 'PLAY BOTH'; }
 function stopAll() { playing = false; aud.pause(); mus.pause(); if (yt && ytReady) yt.pauseVideo(); setBtn(); }
 $('play').onclick = async () => {
+  if (each.inGap()) { each.cancel(); return stopAll(); }
   if (playing) return stopAll();
   if (!aud.src) return msg('Choose your affirmations in step 1 first.');
   graph(); await actx.resume(); playing = true; setBtn(); msg('');
@@ -102,3 +117,6 @@ function sendPaste(save) {
   sessionStorage.setItem('mp.doc', JSON.stringify({ name: 'Your pasted words', text, save })); location.href = '/reader.html?doc';
 }
 $('pasteRead').onclick = () => sendPaste(false); $('pasteSave').onclick = () => sendPaste(true);
+// write: hand the goal to the Reader's Write for me
+$('wGo').onclick = () => { sessionStorage.setItem('mp.write', $('wGoal').value.trim()); location.href = '/reader.html?write'; };
+$('wGoal').onkeydown = e => { if (e.key === 'Enter') $('wGo').click(); };

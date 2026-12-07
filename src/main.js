@@ -1,3 +1,4 @@
+import { lineRepeater, RATES } from './linerep.js';
 import './style.css';
 import {
   supabase, configured, BUCKET, TABLE, FREE_STORAGE, MAX_FILE,
@@ -475,14 +476,14 @@ async function select(t) {
 }
 // cached copy first (works offline), otherwise a signed URL from the private bucket
 async function loadAudio(t) {
-  if (t._readyUrl) { const u = t._readyUrl; t._readyUrl = null; signedAt = t._readyAt || Date.now(); setSrc(u); audio.playbackRate = speed(); resumeAt(t); return; }
+  if (t._readyUrl) { const u = t._readyUrl; t._readyUrl = null; signedAt = t._readyAt || Date.now(); setSrc(u); audio.playbackRate = rateFor(t); resumeAt(t); return; }
   const blob = t.blob || await audioGet(t.id);
   if (cur !== t) return;
-  if (blob) { t.blob = blob; setSrc(URL.createObjectURL(blob)); audio.playbackRate = speed(); resumeAt(t); return; }
+  if (blob) { t.blob = blob; setSrc(URL.createObjectURL(blob)); audio.playbackRate = rateFor(t); resumeAt(t); return; }
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
   if (cur !== t) return;
   if (error) { status('Could not load this audio. Check your connection.', true); return; }
-  signedAt = Date.now(); setSrc(data.signedUrl); audio.playbackRate = speed(); resumeAt(t);
+  signedAt = Date.now(); setSrc(data.signedUrl); audio.playbackRate = rateFor(t); resumeAt(t);
   // the audio streams; the whole file is only downloaded when you choose Save for offline (saves data and keeps it quick)
 }
 // resume where you left off: each memo remembers its spot
@@ -542,7 +543,6 @@ async function getBlob(t) {
   if (error) throw error;
   const b = await (await fetch(data.signedUrl)).blob(); t.blob = b; keepOffline(t, b); return b;
 }
-const speed = () => +document.querySelector('#speed .on').dataset.v;
 function renderMeta() {
   const t = cur; if (!t) return; const own = isOwn(t);
   $('catBtn').textContent = t.category || (own ? 'Add category' : 'No category');
@@ -646,10 +646,10 @@ $('moreBtn').onclick = () => { if (innerWidth <= 1180) openLib(); else $('file')
 $('closeSide').onclick = $('scrim').onclick = closeLib;
 
 // ---------- transport ----------
-function togglePlay() { if (!cur || !audio.src) return; if (audio.paused) audio.play().catch(err => status('Tap play again to start (' + err.message + ').', true)); else audio.pause(); }
+function togglePlay() { if (!cur || !audio.src) return; if (each.inGap()) { each.cancel(); audio.dispatchEvent(new Event('pause')); return; } if (audio.paused) audio.play().catch(err => status('Tap play again to start (' + err.message + ').', true)); else audio.pause(); }
 $('play').onclick = togglePlay;
 audio.onplay = () => { markRecent(cur); $('playIcon').setAttribute('d', 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z'); $('play').classList.add('on'); renderLib(); };
-audio.onpause = () => { $('playIcon').setAttribute('d', 'M18 10 L54 32 L18 54 Z'); $('play').classList.remove('on'); renderLib(); };
+audio.onpause = () => { if (audio._gap) return; $('playIcon').setAttribute('d', 'M18 10 L54 32 L18 54 Z'); $('play').classList.remove('on'); renderLib(); };
 // if the audio link has run out (e.g. the tab was left open for a long time), get a fresh one and carry on from the same spot
 let relinking = false;
 async function relink(play) {
@@ -659,7 +659,7 @@ async function relink(play) {
   try {
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS);
     if (error || cur !== t) return false;
-    signedAt = Date.now(); skipResume = true; setSrc(data.signedUrl); audio.playbackRate = speed(); seekTo(at);
+    signedAt = Date.now(); skipResume = true; setSrc(data.signedUrl); audio.playbackRate = rateFor(t); seekTo(at);
     if (play) audio.play().catch(() => {});
     return true;
   } finally { relinking = false; }
@@ -735,7 +735,6 @@ addEventListener('keydown', e => {
   else if (e.key === 'c' || e.key === 'C') addChapter();
   else if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) { e.preventDefault(); setMode('tx'); $('q').focus(); }
 });
-document.querySelectorAll('#speed button').forEach(b => b.onclick = () => { document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x === b)); audio.playbackRate = +b.dataset.v; });
 document.querySelectorAll('#theme button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { theme = b.dataset.v; localStorage.setItem('vma.theme', theme); document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b)); drawOverview(); }; });
 document.querySelectorAll('#model button').forEach(b => { b.classList.toggle('on', b.dataset.v === model); b.onclick = () => { model = b.dataset.v; localStorage.setItem('vma.model', model); document.querySelectorAll('#model button').forEach(x => x.classList.toggle('on', x === b)); }; });
 $('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.toggle('open'); if ($('pop').classList.contains('open') && user) refreshStorage(); };
@@ -1369,7 +1368,7 @@ async function cvRun(addToLib) {
 
 // ---------- repeat: off, the whole track, or the current chapter ----------
 const repeatMode = 'off'; // repeat options were removed at Kheron's request (2026-11-05)
-localStorage.removeItem('mp.repeat'); audio.loop = false;
+localStorage.removeItem('mp.repeat');
 
 // ---------- offline: memos whose audio is saved on this device ----------
 let offline = new Set();
@@ -1435,7 +1434,7 @@ $('peDel').onclick = () => { if (!confirm(`Delete the playlist "${editPl.name}"?
 $('peClose').onclick = () => $('plEdit').classList.remove('open');
 ['plDlg', 'plEdit'].forEach(id => $(id).addEventListener('click', e => { if (e.target.id === id) $(id).classList.remove('open'); }));
 async function startPlaylist(p, i) { pl = { p, i }; audio.loop = false; await playItem(); }
-function stopPlaylist() { if (!pl) return; pl = null; audio.loop = false; updatePlNow(); renderLib(); }
+function stopPlaylist() { if (!pl) return; pl = null; audio.loop = localStorage.getItem('mp.loop') === '1'; updatePlNow(); renderLib(); }
 async function playItem() {
   const { p, i } = pl, it = p.items[i]; const t = tracks.find(x => x.id === it.m);
   updatePlNow(); renderLib();
@@ -1495,6 +1494,29 @@ function justHeard() {
   }
   return parts[x];
 }
+
+// ---------- speed, say each line, pause and loop (the ⚙ chip and the beat chip open one pop-up) ----------
+// A cappella tracks play at 0.9× unless you pick another speed (remembered on this device).
+const isAcap = t => t?.category === 'A cappella';
+let otherRate = 1;
+function rateFor(t) { const v = isAcap(t) ? +(localStorage.getItem('mp.acRate') || 0.9) : otherRate; setTimeout(showOpts, 0); return v; }
+function setRate(v) { audio.playbackRate = v; if (isAcap(cur)) localStorage.setItem('mp.acRate', v); else otherRate = v; showOpts(); }
+const segOn = (id, v) => document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle('on', +x.dataset.v === +v));
+const each = lineRepeater(audio, () => cur?.words, () => !!rep || !!pl);
+each.set(localStorage.getItem('mp.each') || 1); each.gap(localStorage.getItem('mp.gap') || 0);
+audio.loop = localStorage.getItem('mp.loop') === '1';
+function showOpts() {
+  const v = audio.playbackRate || 1; segOn('speed', v); segOn('eachSeg', each.n); segOn('gapSeg', each.g);
+  $('lineOpts').hidden = !cur?.words?.length; $('loopTrack').checked = audio.loop;
+  const extra = cur?.words?.length ? [each.n > 1 ? `${each.n}×` : '', each.g ? 'pauses' : ''].filter(Boolean) : [];
+  $('spdBtn').textContent = ['⚙ ' + +v.toFixed(2) + '×', ...extra].join(' · ') + (audio.loop ? ' · loop' : '');
+}
+const segClick = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (b) { f(+b.dataset.v); showOpts(); } });
+segClick('speed', setRate);
+segClick('eachSeg', v => { each.set(v); localStorage.setItem('mp.each', v); });
+segClick('gapSeg', v => { each.gap(v); localStorage.setItem('mp.gap', v); });
+$('loopTrack').onchange = () => { audio.loop = $('loopTrack').checked; localStorage.setItem('mp.loop', audio.loop ? '1' : '0'); showOpts(); };
+$('spdBtn').onclick = () => $('beatBtn').click();
 
 // ---------- repeat one affirmation 3, 5 or 10 times ----------
 let rep = null, repHide = 0;

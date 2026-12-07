@@ -77,7 +77,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
   }
 
   audio.addEventListener('play', () => { if (curBeat) start(); });
-  audio.addEventListener('pause', () => stop(0.6));
+  audio.addEventListener('pause', () => { if (!audio._gap) stop(0.6); });
   audio.addEventListener('ended', () => stop(1.5));
   audio.addEventListener('loadstart', () => { setTimeout(syncToVoice, 0); });
 

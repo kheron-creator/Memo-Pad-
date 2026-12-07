@@ -263,6 +263,9 @@ body.sheeton{overflow:hidden}
 .rp .lsent{text-shadow:none}
 .rp .lsent .nx{display:block;font-size:.55em;font-weight:600;color:#ffffff45;line-height:1.35;max-width:90%;animation:rin .45s ease}
 .rp:not(.cap) .lsent .nx{display:none}
+/* the caption box is a column, so over a visual it sits centred along the bottom (not pushed to the right) */
+.rp:not(.cap) .lsent{align-items:center;justify-content:flex-end;text-shadow:0 2px 14px #000c}
+.rp.lofi-glass .lsent{justify-content:center}
 
 /* ---- calmer beat cards with soft cover art ---- */
 .cv{display:none}

@@ -291,22 +291,23 @@ function draw() {
   const c = mini ? $('miniC') : cv; if (!c) return;
   const r = c.getBoundingClientRect(), d = devicePixelRatio || 1, W = c.width = Math.round(r.width * d), H = c.height = Math.round(r.height * d), x = c.getContext('2d');
   if (an) { an.getByteFrequencyData(F); an.getByteTimeDomainData(T); } else { F.fill(0); T.fill(128); }
-  const band = k => { let m = 0; const a = Math.floor(2 + k * 1.6), b = Math.floor(2 + (k + 1) * 1.6); for (let i = a; i <= b; i++) m = Math.max(m, F[i] || 0); return Math.pow(m / 255, 1.5); };
+  // 32 bands spread on a log scale (like the ear), with a lift for the higher ones, so every bar moves, not just the middle few
+  const band = k => { let m = 0; const a = Math.floor(1 + Math.pow(72, k / 32)), b = Math.max(a, Math.floor(1 + Math.pow(72, (k + 1) / 32))); for (let i = a; i <= b; i++) m = Math.max(m, F[i] || 0); return Math.min(1, Math.pow(m / 255, 1.5) * (1 + k / 18)); };
   let tot = 0; for (let k = 0; k < 32; k++) tot += band(k); const lvl = tot / 32; envL += (lvl - envL) * (lvl > envL ? .4 : .1);
   x.clearRect(0, 0, W, H);
   if (view === 'lofi' && !mini) { x.save(); LOFI_DRAW[lofiScene](x, W, H, Math.min(W, H), envL, performance.now() / 1000); x.restore(); raf = requestAnimationFrame(draw); return; }
   const style = mini ? 'bars' : view, cx = W / 2, cy = mini ? H / 2 : H * .44, M = Math.min(W, H), idle = playing ? 0 : 0.04 + 0.02 * Math.sin(performance.now() / 600);
   if (style === 'bars' || style === 'time') {
     const N = mini ? 12 : 28, gap = (mini ? 2 : 4) * d, bw = Math.max(1, Math.min((mini ? 4 : 16) * d, W / (N * 2) - gap));
-    for (let k = 0; k < N; k++) { const h = Math.max(3 * d, (band(k) + idle) * H * (style === 'time' ? .3 : .5)); x.fillStyle = colAt(k / N); x.globalAlpha = style === 'time' ? .55 : 1;
+    for (let k = 0; k < N; k++) { const h = Math.max(3 * d, (band(Math.round(k / (N - 1) * 31)) + idle) * H * (style === 'time' ? .3 : .5)); x.fillStyle = colAt(k / N); x.globalAlpha = style === 'time' ? .55 : 1;
       [cx + k * (bw + gap) + gap / 2, cx - (k + 1) * (bw + gap) + gap / 2].forEach(px => { x.beginPath(); x.roundRect ? x.roundRect(px, (style === 'time' ? H * .66 : cy) - h / 2, bw, h, bw / 2) : x.rect(px, cy - h / 2, bw, h); x.fill(); }); }
     x.globalAlpha = 1;
   } else if (style === 'circle') {
     const N = 72, r0 = M * .13 + envL * M * .04; x.lineCap = 'round'; x.lineWidth = Math.max(3 * d, 2 * Math.PI * r0 / N * .55);
-    for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = (band(kk % 32) + idle) * M * .15 + 3 * d; x.strokeStyle = colAt(kk / (N / 2)); x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); x.stroke(); }
+    for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = (band(Math.min(31, Math.round(kk / (N / 2) * 31))) + idle) * M * .15 + 3 * d; x.strokeStyle = colAt(kk / (N / 2)); x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); x.stroke(); }
   } else { // waves: three soft lines that move with the voice and beat
     for (let L = 0; L < 3; L++) { x.beginPath(); x.lineWidth = (3 - L) * 1.5 * d; x.strokeStyle = COLS[[0, 1, 3][L]]; x.globalAlpha = 1 - L * .25;
-      for (let i = 0; i <= 64; i++) { const px = i / 64 * W, v = (T[Math.floor(i * 3.9)] - 128) / 128, s = Math.sin(i / 64 * Math.PI); const py = cy + (v * 1.6 + Math.sin(i / 5 + performance.now() / (500 + L * 180)) * (envL + idle) * .9) * H * .38 * s * (1 - L * .2); i ? x.lineTo(px, py) : x.moveTo(px, py); }
+      for (let i = 0; i <= 64; i++) { const px = i / 64 * W, v = (T[Math.floor(i * 3.9)] - 128) / 128, s = Math.sin(i / 64 * Math.PI); const py = cy + (v * 1.1 + Math.sin(i / 5 + performance.now() / (500 + L * 180)) * (envL + idle) * .9) * H * .38 * s * (1 - L * .2); i ? x.lineTo(px, py) : x.moveTo(px, py); }
       x.stroke(); } x.globalAlpha = 1;
   }
   raf = requestAnimationFrame(draw);

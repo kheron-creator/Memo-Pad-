@@ -14,15 +14,15 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
   let st = { vol: 0.35, last: null, per: {}, ...load() };
   const el = new Audio(); el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.playsInline = true; el.setAttribute('playsinline', '');
   let ctx = null, gain = null, curBeat = null, loading = null;
-  // YouTube beats play in YouTube's own small player (bottom corner of the pop-up's page); they follow the voice too
+  // YouTube beats play in YouTube's own player, in a labelled card under the main player; they follow the voice too
   let yp = null, ypReady = null, ypUrl = '';
   const isYt = t => !!t?.yt;
-  function ytBox(on) { const b = $('ybBox'); if (!b) return; b.hidden = !on; document.body.appendChild(b); }
+  function ytBox(on) { const b = $('ybBox'); if (b) b.hidden = !on; } // never move it: moving a YouTube frame restarts it and the player goes dead
   async function ytLoad(url) {
     const p = parseYt(url); if (!p) { toast('That YouTube link did not work. Try another.', true); return false; }
     ytBox(true);
     if (!yp) {
-      ypReady = loadYtApi().then(YT => new Promise(res => { yp = new YT.Player('ybPlayer', { width: 160, height: 90, playerVars: { playsinline: 1, controls: 0, loop: 1, rel: 0, ...(p.list ? { listType: 'playlist', list: p.list } : { playlist: p.id }) }, videoId: p.id || undefined, events: { onReady: () => res(yp), onError: () => toast('That YouTube video will not play here. Pick another beat.', true) } }); }));
+      ypReady = loadYtApi().then(YT => new Promise(res => { yp = new YT.Player('ybPlayer', { width: 320, height: 180, playerVars: { playsinline: 1, controls: 1, loop: 1, rel: 0, ...(p.list ? { listType: 'playlist', list: p.list } : { playlist: p.id }) }, videoId: p.id || undefined, events: { onReady: () => res(yp), onError: () => toast('That YouTube video will not play here. Pick another beat.', true) } }); }));
     }
     try { await ypReady; } catch { toast('YouTube did not load. Check your connection.', true); ytBox(false); return false; }
     if (ypUrl !== url) { ypUrl = url; if (p.list) yp.loadPlaylist({ list: p.list, listType: 'playlist' }); else yp.loadVideoById(p.id); if (audio.paused) setTimeout(() => yp.pauseVideo(), 400); }

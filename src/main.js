@@ -755,7 +755,7 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
 setViz(vizStyle);
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
@@ -856,7 +856,27 @@ function drawListenTime(cv, wx, d, band, e, now) {
 // ---------- Lofi view: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download) ----------
 const LOFI_SCENES = { glass: { name: 'Rain on glass' }, neon: { name: 'Neon message' }, path: { name: 'The forward path' }, boat: { name: 'Paper boat' } };
 let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
-function nextLofiScene() { const k = Object.keys(LOFI_SCENES); lofiScene = k[(k.indexOf(lofiScene) + 1) % k.length]; localStorage.setItem('mp.lofi', lofiScene); lofiMark(); toast('Lofi: ' + LOFI_SCENES[lofiScene].name + ' (tap Lofi again for the next scene)', false, 2500); }
+function nextLofiScene() { const k = Object.keys(LOFI_SCENES); setLofiScene(k[(k.indexOf(lofiScene) + 1) % k.length]); }
+function setLofiScene(k) { lofiScene = k; localStorage.setItem('mp.lofi', k); lofiMark(); lofiUi(); }
+// Lofi is easy to find: scene names show along the bottom while it is on, and a calm one-line nudge
+// appears (at most once a day, never again once tried or after 3 "not now"s) when you have listened a while.
+function lofiUi() {
+  const on = vizStyle === 'lofi', sc = $('lofiSc'); if (!sc) return; sc.hidden = !on;
+  if (on) { localStorage.setItem('mp.lofiTried', '1'); $('lofiNudge').hidden = true; sc.innerHTML = Object.entries(LOFI_SCENES).map(([k, x]) => `<button type="button" data-k="${k}" class="${k === lofiScene ? 'on' : ''}">${x.name}</button>`).join(''); }
+}
+$('lofiSc').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button[data-k]'); if (b) setLofiScene(b.dataset.k); });
+['pointerdown', 'pointerup'].forEach(t => { $('lofiSc').addEventListener(t, e => e.stopPropagation()); $('lofiNudge').addEventListener(t, e => e.stopPropagation()); });
+let lofiNudged = false;
+lofiUi();
+setInterval(() => {
+  if (lofiNudged || audio.paused || audio.currentTime < 30 || ['lofi', 'pad'].includes(vizStyle) || localStorage.getItem('mp.lofiTried')) return;
+  const no = +localStorage.getItem('mp.lofiNo') || 0, day = new Date().toDateString();
+  if (no >= 3 || localStorage.getItem('mp.lofiDay') === day) return;
+  lofiNudged = true; localStorage.setItem('mp.lofiDay', day); $('lofiNudge').hidden = false;
+  setTimeout(() => ($('lofiNudge').hidden = true), 15000);
+}, 5000);
+$('lnTry').onclick = e => { e.stopPropagation(); setViz('lofi'); };
+$('lnNo').onclick = e => { e.stopPropagation(); $('lofiNudge').hidden = true; localStorage.setItem('mp.lofiNo', (+localStorage.getItem('mp.lofiNo') || 0) + 1); };
 function lofiMark() { const v = $('vFull'); if (!v) return; Object.keys(LOFI_SCENES).forEach(k => v.classList.toggle('lofi-' + k, vizStyle === 'lofi' && lofiScene === k)); v.classList.toggle('lofi', vizStyle === 'lofi'); }
 lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {

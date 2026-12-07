@@ -661,3 +661,14 @@ body.padmode #meta{display:none}
 /* Pad view: give the list the room (the time and beat chip come back when you leave Pad) */
 body.padmode .clock,body.padmode .beatrow,body.padmode .chapnow{display:none}
 body.padmode .ctrls{margin-top:4px}
+/* Lofi: scene names while it's on, and a calm nudge to try it */
+.lofisc{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:4px;z-index:2;max-width:calc(100% - 20px);overflow-x:auto;scrollbar-width:none;background:#111113aa;border:1px solid #ffffff1a;border-radius:16px;padding:3px}
+.lofisc[hidden],.lofinudge[hidden]{display:none}
+.lofisc button{flex:0 0 auto;border:0;background:none;color:#cfcfd4;font-size:12.5px;font-weight:600;padding:6px 10px;border-radius:13px;white-space:nowrap}
+.lofisc button.on{background:#ffffffe6;color:#000}
+.lofinudge{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);background:#16161bf2;border:1px solid #ffffff22;border-radius:16px;padding:7px 8px 7px 14px;font-size:13.5px;color:#cfcfd4;box-shadow:0 8px 24px #0006;animation:lnIn .5s ease}
+.lofinudge b{color:#fff;margin-right:4px}
+.lofinudge .lnt{min-width:0}
+.lofinudge #lnTry{border:0;border-radius:12px;background:#fff;color:#000;font-weight:700;font-size:13px;padding:6px 12px;white-space:nowrap}
+.lofinudge #lnNo{border:0;background:none;color:#8a8a90;font-size:14px;padding:4px 6px}
+@keyframes lnIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}

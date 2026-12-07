@@ -873,7 +873,7 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.textBaseline = 'alphabetic';
 }
 // ---------- Lofi view: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download) ----------
-const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' } };
+const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' } };
 // the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
 function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if (b.dataset.e === e) return; const first = !b.dataset.e; b.dataset.e = e; b.textContent = e + ' Lofi'; b.title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void b.offsetWidth; b.classList.add('lofipop'); } }); }
 let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
@@ -904,6 +904,24 @@ lofiMark();
 function drawLofi(cv, wx, d, band, e, now) {
   const W = cv.width, H = cv.height, M = Math.min(W, H);
   wx.save(); (LOFI_DRAW[lofiScene] || LOFI_DRAW.glass)(wx, W, H, M, e, now); wx.restore();
+  if (lofiScene === 'breathe' && cv.id !== 'vfCanvas') lofiCaption(wx, W, H, M);
+}
+// Breathe keeps the captions going: the line being said sits inside the circle, the word now in white
+function lofiCaption(x, W, H, M) {
+  if (!cur) return;
+  let words, a = -1;
+  if (cur.words?.length) { a = Math.max(0, activeWord(audio.currentTime || 0)); const [j, k] = sentenceAt(a); words = cur.words.slice(j, k + 1).map((w, n) => ({ t: w.text, s: j + n < a ? 1 : j + n === a ? 2 : 0 })); }
+  else words = (cur.title || '').split(/\s+/).filter(Boolean).map(t => ({ t, s: 1 }));
+  if (!words.length) return;
+  const fs = Math.round(M * (words.length > 14 ? 0.042 : 0.05)), maxW = Math.min(W * 0.84, M * 0.9), lh = fs * 1.3;
+  x.save(); x.font = `700 ${fs}px Poppins, system-ui, sans-serif`; x.textBaseline = 'middle';
+  const sp = x.measureText(' ').width, lines = [[]]; let lw = 0;
+  words.forEach(w => { const ww = x.measureText(w.t).width; if (lw && lw + sp + ww > maxW) { lines.push([]); lw = 0; } lines.at(-1).push({ ...w, ww }); lw += (lw ? sp : 0) + ww; });
+  const y0 = H * 0.46 - (lines.length - 1) * lh / 2;
+  x.shadowColor = '#000c'; x.shadowBlur = fs * 0.6;
+  lines.forEach((ln, r) => { const tw = ln.reduce((s, w) => s + w.ww, 0) + sp * (ln.length - 1); let px = W / 2 - tw / 2;
+    ln.forEach(w => { x.fillStyle = w.s === 2 ? '#ffffff' : w.s === 1 ? '#ffffffcc' : '#ffffff70'; x.fillText(w.t, px, y0 + r * lh); px += w.ww + sp; }); });
+  x.restore();
 }
 function drawViz(d, cv = wv, wx = cv.getContext('2d'), style = vizStyle) {
   anSync(false); const F = anLevels();

@@ -5,6 +5,8 @@ import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
 import { lineRepeater } from './linerep.js';
 import { mpTiles } from './beats.js';
+import { VOICES, orb } from './voices.js';
+import { token, writeAffirmations, makeTrack, parseLines } from './voicemake.js';
 const $ = id => document.getElementById(id);
 const aud = $('aud'), mus = $('mus'), q = new URLSearchParams(location.search);
 const msg = t => ($('msg').textContent = t);
@@ -166,15 +168,60 @@ async function loadLocal() {
 }
 (q.get('local') ? loadLocal() : Promise.resolve()).then(loadMemos);
 
-// paste words: the Reader reads them aloud (with a beat), or saves them as an MP3 on the main page
-function sendPaste(save) {
-  const text = $('pasteText').value.trim(); if (!text) { $('pasteInfo').textContent = 'Paste your affirmations first.'; return; }
-  sessionStorage.setItem('mp.doc', JSON.stringify({ name: 'Your pasted words', text, save })); location.href = '/reader.html?doc';
+// paste words (or written for you): read aloud here in a natural voice, as one MP3 that plays over the beat
+let voice = localStorage.getItem('mp.playVoice') || VOICES[0].id, made = null, wroteFor = '', making = false, stopMake = false, preview = null;
+const NAT = VOICES.filter(v => v.id.startsWith('el:'));
+if (!NAT.some(v => v.id === voice)) voice = NAT[0].id;
+function drawVoices() { $('pVoices').innerHTML = NAT.map(v => `<button type="button" class="vchip${v.id === voice ? ' on' : ''}" data-id="${v.id}"><i class="orb" style="background:${orb(v)}"></i><span><b>${v.name}</b><small>${v.desc}</small></span></button>`).join(''); }
+drawVoices();
+$('pVoices').onclick = e => {
+  const b = e.target.closest('[data-id]'); if (!b) return; voice = b.dataset.id; localStorage.setItem('mp.playVoice', voice); drawVoices();
+  const v = NAT.find(x => x.id === voice); preview?.pause(); if (v?.preview && !playing) { preview = new Audio(v.preview); preview.play().catch(() => {}); }
+};
+const pInfo = t => ($('pasteInfo').textContent = t);
+$('pasteText').oninput = () => { made = null; if (!$('pasteText').value.trim()) wroteFor = ''; };
+$('pasteRead').onclick = async () => {
+  if (making) return; const text = $('pasteText').value.trim(); if (!text) return pInfo('Paste or write your affirmations first.');
+  if (made && made.text === text && made.voice === voice) return useMade();
+  making = true; stopMake = false; $('pasteRead').disabled = true; $('pasteStop').hidden = false; preview?.pause();
+  let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  try {
+    const r = await makeTrack(text, voice, { onInfo: pInfo, stop: () => stopMake });
+    const first = wroteFor || parseLines(text).find(x => !x.head)?.text || 'Your affirmations';
+    made = { ...r, text, voice, title: first.split(/\s+/).slice(0, 6).join(' ').replace(/[.,;:!?]+$/, '') };
+    useMade(); pInfo(`Ready ✓ ${r.lines} affirmation${r.lines === 1 ? '' : 's'}, ${fmt(r.duration)} long. Press Play both, or Save as MP3.`);
+  } catch (e) { pInfo(e.message === 'stopped' ? 'Stopped.' : 'Could not read it: ' + (e.message || e) + '.'); }
+  making = false; $('pasteRead').disabled = false; $('pasteStop').hidden = true; try { await lock?.release(); } catch {}
+};
+$('pasteStop').onclick = () => { stopMake = true; };
+function useMade() {
+  stopAll(); words = made.words; chapters = made.chapters; title = made.title; each.reset(); capKey = null;
+  if (aud.src.startsWith('blob:')) URL.revokeObjectURL(aud.src); aud.src = URL.createObjectURL(made.blob); aud.playbackRate = rate();
+  msg('Your affirmations are ready. Add your music, then press Play both.'); $('rp').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-$('pasteRead').onclick = () => sendPaste(false); $('pasteSave').onclick = () => sendPaste(true);
-// write: hand the goal to the Reader's Write for me
-$('wGo').onclick = () => { sessionStorage.setItem('mp.write', $('wGoal').value.trim()); location.href = '/reader.html?write'; };
+// the free voices run inside the Reader
+$('pasteReader').onclick = () => {
+  const text = $('pasteText').value.trim(); if (!text) return pInfo('Paste your affirmations first.');
+  sessionStorage.setItem('mp.doc', JSON.stringify({ name: 'Your pasted words', text, save: false })); location.href = '/reader.html?doc';
+};
+// write for me: written here, then dropped into Paste words so you can pick the voice
+['wMany', 'wIntro'].forEach(id => $(id).onclick = e => { const b = e.target.closest('button'); if (b) [...$(id).children].forEach(x => x.classList.toggle('on', x === b)); });
+let writing = false;
+$('wGo').onclick = async () => {
+  if (writing) return; const info = t => ($('wInfo').textContent = t), goal = $('wGoal').value.trim();
+  if (!goal) return info('Write what you want first, e.g. "feel calm and confident at work".');
+  const tok = await token(); if (!tok) return (($('wInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
+  writing = true; $('wGo').disabled = true;
+  try {
+    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', tok, onInfo: info });
+    $('pasteText').value = r.text; made = null; wroteFor = goal.charAt(0).toUpperCase() + goal.slice(1); document.querySelector('[data-a=paste]').click();
+    pInfo(`Written ✓ ${r.count} affirmations${r.chapters > 1 ? ` in ${r.chapters} chapters` : ''}${r.intro ? ', with an introduction' : ''}. Edit any you like, pick a voice, then tap Read it.`);
+    info('Done. Your lines are in Paste words.');
+  } catch (e) { info('Could not write them: ' + e.message + '.'); }
+  writing = false; $('wGo').disabled = false;
+};
 $('wGoal').onkeydown = e => { if (e.key === 'Enter') $('wGo').click(); };
+if (q.has('write')) { document.querySelector('[data-a=write]').click(); $('wGoal').value = sessionStorage.getItem('mp.write') || ''; }
 
 /* ---------- the Reader-style screen: Captions, Bars or Time ---------- */
 const isEnd = x => /[.!?…]["'”’)]*$/.test(x);
@@ -213,7 +260,11 @@ graph = function () { const first = !actx; _graph(); if (first && actx) { an = a
 /* ---------- Save as MP3 ---------- */
 $('saveMp3').onclick = async () => {
   const mode = document.querySelector('#aMode .on')?.dataset.a, info = t => ($('saveInfo').textContent = t);
-  if (mode === 'paste' || mode === 'write') { if (mode === 'paste' && $('pasteText').value.trim()) return sendPaste(true); return info(mode === 'write' ? 'Write your affirmations first, then save them.' : 'Paste your words first.'); }
+  if (mode === 'paste' || mode === 'write') {
+    if (!made) return info($('pasteText').value.trim() ? 'Tap "Read it in this voice" first, then save it.' : 'Paste or write your affirmations first.');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(made.blob); a.download = made.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) + '.mp3';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); return info('Saved to this device ✓');
+  }
   if (mode === 'file') return info('That one is already a file on your device.');
   const o = $('memo').selectedOptions[0]; if (!o?.dataset.path) return info('Choose a memo first.');
   const b = $('saveMp3'); b.disabled = true; info('Saving…');

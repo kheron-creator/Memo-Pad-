@@ -43,14 +43,21 @@
     <div class="row" data-ap="memo"><select id="memo" style="flex:1"><option value="">Loading your memos…</option></select></div>
     <div class="row" data-ap="file" hidden><input id="aFile" type="file" accept="audio/*"><span class="hint">e.g. an MP3 from ElevenLabs or from the Reader.</span></div>
     <div data-ap="paste" hidden>
-      <textarea id="pasteText" rows="6" placeholder="Paste your affirmations here, one per line." style="width:100%;box-sizing:border-box"></textarea>
-      <div class="row"><button id="pasteRead" class="go small" type="button">▶ Read it over a beat</button><button id="pasteSave" class="ghost" type="button">💾 Save as MP3</button></div>
-      <p class="hint" id="pasteInfo">The Reader reads it aloud in your chosen voice. Save as MP3 puts it on your MemoPad main page.</p>
+      <textarea id="pasteText" rows="6" placeholder="Paste your affirmations here, one per line. Lines starting with # become chapter titles." style="width:100%;box-sizing:border-box"></textarea>
+      <p class="fq">Voice</p>
+      <div class="vrow" id="pVoices"></div>
+      <div class="row"><button id="pasteRead" class="go small" type="button">▶ Read it in this voice</button><button id="pasteStop" class="ghost" type="button" hidden>Stop</button></div>
+      <p class="hint" id="pasteInfo">Tap a voice to hear it. Then it reads your words here, so you can play it over a beat and Save as MP3.</p>
+      <p class="hint">Want a free voice instead? <button type="button" class="lnk" id="pasteReader">Open it in the Reader</button></p>
     </div>
     <div data-ap="write" hidden>
       <input id="wGoal" type="text" maxlength="300" placeholder="What do you want? e.g. feel calm and confident at work" autocomplete="off" style="width:100%;box-sizing:border-box">
+      <p class="fq">How many lines?</p>
+      <div class="chips small" id="wMany"><button data-n="25" class="on">25</button><button data-n="50">50</button><button data-n="100">100</button><button data-n="500">500</button><button data-n="750">750</button><button data-n="1000">1,000</button></div>
+      <p class="fq">Start with an introduction?</p>
+      <div class="chips small" id="wIntro"><button data-i="1" class="on">Yes</button><button data-i="0">No</button></div>
       <div class="row"><button id="wGo" class="go small" type="button">✦ Write it for me</button></div>
-      <p class="hint">Opens the Reader's Write for me with your goal filled in. Pick how many lines (up to 1,000, in titled chapters) and whether you want an introduction.</p>
+      <p class="hint" id="wInfo">Sign in on the MemoPad home page first. Over 50 lines come in titled chapters of 50. Then pick a voice and it reads them here.</p>
     </div>
   </section>
 

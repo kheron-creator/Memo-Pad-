@@ -337,3 +337,6 @@ body.sheeton{overflow:hidden}
 #mSheetBody .shh{margin:16px 0 8px;font-family:var(--head);font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#9a9aa0}
 #mSheetBody .shh:first-child{margin-top:4px}
 #mSheetBody [data-mp][hidden],#mSheetBody [hidden]{display:none}
+
+.vidouts{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+.vidouts .vidout{width:100%;white-space:normal}

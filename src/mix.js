@@ -7,6 +7,7 @@ import { lineRepeater } from './linerep.js';
 import { mpTiles } from './beats.js';
 import { VOICES, orb } from './voices.js';
 import { token, writeAffirmations, makeTrack, parseLines } from './voicemake.js';
+import { LOFI_DRAW } from './lofi.js';
 const $ = id => document.getElementById(id);
 const aud = $('aud'), mus = $('mus'), q = new URLSearchParams(location.search);
 const msg = t => ($('msg').textContent = t);
@@ -313,6 +314,7 @@ function partMenu() {
   $('vidPartL').hidden = ps.length < 2;
 }
 setInterval(partMenu, 1000);
+if ($('vidLook')) $('vidLook').value = localStorage.getItem('mp.vidLook') || 'cap';
 // one caption line, with the word being spoken lit up
 function capLine(x, line, cx, y, nowT) {
   const sp = x.measureText(' ').width, tot = line.reduce((n, w, i) => n + x.measureText(w.text).width + (i ? sp : 0), 0); let px = cx - tot / 2;
@@ -320,10 +322,27 @@ function capLine(x, line, cx, y, nowT) {
   line.forEach(w => { const on = w.start != null && nowT >= w.start - 0.05 && nowT < (w.end ?? w.start + 0.4) + 0.05; x.fillStyle = on ? '#25DD5F' : w.start != null && nowT > w.start ? '#ffffff' : '#ffffffb0'; x.fillText(w.text, px, y); px += x.measureText(w.text).width + sp; });
   x.textAlign = 'center';
 }
+// how loud the voice is right now (0 to 1), and the bars/circle drawn from it
+let vfBuf = null;
+function vidBands() { if (!an) return null; vfBuf = vfBuf || new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(vfBuf); return vfBuf; }
+const vBand = (F, k) => { let m = 0; const a = Math.floor(1 + Math.pow(72, k / 32)), b = Math.max(a, Math.floor(1 + Math.pow(72, (k + 1) / 32))); for (let i = a; i <= b; i++) m = Math.max(m, F[i] || 0); return Math.min(1, Math.pow(m / 255, 1.5) * (1 + k / 18)); };
+function vidLevel() { const F = vidBands(); if (!F) return 0; let t = 0; for (let k = 0; k < 32; k++) t += vBand(F, k); return Math.min(1, t / 32 * 1.6); }
+function vidViz(x, W, H, look) {
+  const F = vidBands() || [], M = Math.min(W, H), tall = H > W;
+  if (look === 'bars') { const cy = H * (tall ? 0.74 : 0.8), N = 28, gap = 6, bw = Math.max(2, Math.min(18, W / (N * 2) - gap)), cx = W / 2;
+    for (let k = 0; k < N; k++) { const h = Math.max(4, vBand(F, Math.round(k / (N - 1) * 31)) * H * 0.14 + 4); x.fillStyle = barCol(k / N);
+      [cx + k * (bw + gap) + gap / 2, cx - (k + 1) * (bw + gap) + gap / 2].forEach(px => { x.beginPath(); x.roundRect ? x.roundRect(px, cy - h / 2, bw, h, bw / 2) : x.rect(px, cy - h / 2, bw, h); x.fill(); }); }
+  } else { const cx = W / 2, cy = H * (tall ? 0.46 : 0.5), N = 90, r0 = M * (tall ? 0.4 : 0.3); x.lineCap = 'round'; x.lineWidth = Math.max(3, 2 * Math.PI * r0 / N * 0.45);
+    for (let k = 0; k < N; k++) { const a = k / N * Math.PI * 2 - Math.PI / 2, kk = k < N / 2 ? k : N - k, len = vBand(F, Math.min(31, Math.round(kk / (N / 2) * 31))) * M * 0.06 + 4; x.strokeStyle = barCol(kk / (N / 2)); x.beginPath(); x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); x.lineTo(cx + Math.cos(a) * (r0 + len), cy + Math.sin(a) * (r0 + len)); x.stroke(); } }
+}
 function drawFrame() {
   const [W, H] = SIZES[recCv.dataset.size] || SIZES.wide, tall = H > W, x = recCv.getContext('2d'), t = aud.currentTime || 0, u = W / 1280;
   if (part && t >= part.t1 - 0.05) { endRec(); return; }
+  const look = recCv.dataset.look || 'cap', M = Math.min(W, H), now = performance.now() / 1000, e = vidLevel();
   const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b0b10'); g.addColorStop(1, '#1a1024'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (LOFI_DRAW[look]) { x.save(); LOFI_DRAW[look](x, W, H, M, e, now); x.restore(); // a soft shade behind the words so they stay easy to read
+    if (look !== 'breathe') { const sg = x.createLinearGradient(0, H * 0.25, 0, H * 0.75); sg.addColorStop(0, '#0000'); sg.addColorStop(0.5, '#0008'); sg.addColorStop(1, '#0000'); x.fillStyle = sg; x.fillRect(0, H * 0.25, W, H * 0.5); } }
+  else if (look === 'bars' || look === 'circle') vidViz(x, W, H, look);
   let ch = ''; for (const c of chapters) if (c.t <= t) ch = c.title;
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#ffffff90'; x.font = `600 ${tall ? 44 : 28}px Poppins, system-ui, sans-serif`;
   wrap(x, (chapters.length > 1 ? ch : title) || 'MemoPad', W - 160 * u).slice(0, 2).forEach((l, i) => x.fillText(l, W / 2, (tall ? 260 : 80) + i * (tall ? 56 : 36)));
@@ -336,7 +355,7 @@ function drawFrame() {
   } else lines = wrap(x, title || 'Your affirmations', maxW).map(l => l.split(' ').map(text => ({ text })));
   lines = lines.slice(0, tall ? 7 : 4);
   const y0 = H * (tall ? 0.46 : 0.5) - (lines.length - 1) * lh / 2;
-  lines.forEach((ln, i) => capLine(x, ln, W / 2, y0 + i * lh, t));
+  x.save(); x.shadowColor = '#000c'; x.shadowBlur = 18 * u; lines.forEach((ln, i) => capLine(x, ln, W / 2, y0 + i * lh, t)); x.restore();
   if (L?.next) { x.fillStyle = '#ffffff55'; x.font = `600 ${tall ? 44 : 30}px Poppins, system-ui, sans-serif`; wrap(x, L.next, maxW - 60).slice(0, 2).forEach((l, i) => x.fillText(l, W / 2, y0 + lines.length * lh + (tall ? 50 : 30) + i * (tall ? 58 : 40))); }
   // progress (of this part) and name
   const t0 = part ? part.t0 : 0, t1 = part && Number.isFinite(part.t1) ? part.t1 : (aud.duration || 1), by = H - (tall ? 260 : 70), bx = 120 * u;
@@ -347,6 +366,7 @@ function drawFrame() {
 }
 $('saveVid').onclick = async () => {
   if (rec) { queue = []; return endRec(); }
+  $('vidOut').innerHTML = ''; $('vidOut').hidden = true;
   if (!aud.src) return vInfo('Choose your affirmations in step 1 first.');
   const type = recType(); if (!type || !HTMLCanvasElement.prototype.captureStream) return vInfo('This browser cannot make videos. Try Chrome or Safari on a computer.');
   partMenu(); const ps = parts(), pick = $('vidPart').value;
@@ -359,7 +379,7 @@ $('saveVid').onclick = async () => {
 async function recOne(type) {
   part = queue.shift() || null;
   const size = $('vidSize').value === 'tall' ? 'tall' : 'wide', [W, H] = SIZES[size];
-  recCv = Object.assign(document.createElement('canvas'), { width: W, height: H }); recCv.dataset.size = size;
+  recCv = Object.assign(document.createElement('canvas'), { width: W, height: H }); recCv.dataset.size = size; recCv.dataset.look = $('vidLook').value; localStorage.setItem('mp.vidLook', $('vidLook').value);
   const want = part ? part.t0 : 0; // jump to the start of this part and wait until the player is really there
   if (Math.abs(aud.currentTime - want) > 0.1) await new Promise(res => { const done = () => { clearTimeout(tm); aud.removeEventListener('seeked', done); res(); }, tm = setTimeout(done, 4000); aud.addEventListener('seeked', done); aud.currentTime = want; });
   if (part && Math.abs(aud.currentTime - want) > 1) { queue = []; part = null; return vInfo('This track cannot jump to a chapter here. Try "Whole track" instead.'); }
@@ -368,23 +388,45 @@ async function recOne(type) {
   const bits = []; rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: size === 'tall' ? 4000000 : 2500000, audioBitsPerSecond: 128000 });
   const name = [(title || 'MemoPad affirmations'), part && part.name, size === 'tall' ? 'short' : ''].filter(Boolean).join(' - ');
   rec.ondataavailable = e => { if (e.data.size) bits.push(e.data); };
+  rec.onerror = e => { queue = []; vInfo('The video recorder stopped: ' + (e.error?.message || 'unknown error') + '. Try again with the screen kept on.'); };
   rec.onstop = () => {
-    const ext = type.includes('mp4') ? 'mp4' : 'webm', blob = new Blob(bits, { type: type.split(';')[0] });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.' + ext;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-    if (queue.length) { vInfo(`Saved “${part?.name}” ✓. Starting the next chapter…`); setTimeout(() => recOne(type), 600); return; }
-    vInfo(`Video saved to this device ✓ (${ext.toUpperCase()}, ${Math.round(blob.size / 1048576)} MB). Upload it in the YouTube app or at studio.youtube.com.${size === 'tall' ? ' YouTube Shorts can be up to 3 minutes; Reels and TikTok take longer ones too.' : ''}${recNote}`);
+    const ext = type.includes('mp4') ? 'mp4' : 'webm', blob = new Blob(bits, { type: type.split(';')[0] }), file = name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.' + ext;
+    if (!blob.size) { queue = []; return vInfo('The video came out empty. Keep this page open and the screen on while it records, then try again.'); }
+    vidReady(blob, file);
+    if (queue.length) { vInfo(`Made “${part?.name}” ✓. Starting the next chapter…`); setTimeout(() => recOne(type), 600); return; }
+    wakeOff();
+    vInfo(`Your video is ready ✓ (${ext.toUpperCase()}, ${Math.max(1, Math.round(blob.size / 1048576))} MB).${PHONE ? ' Tap the green button below, then choose Save Video.' : ' It was saved to your Downloads.'} Upload it in the YouTube app or at studio.youtube.com.${size === 'tall' ? ' YouTube Shorts can be up to 3 minutes; Reels and TikTok take longer ones too.' : ''}${recNote}`);
   };
   recLoopA = aud.loop; aud.loop = false; if (mus.getAttribute('src')) mus.currentTime = 0;
-  $('saveVid').textContent = '■ Stop and save the video'; rec.start(1000);
+  $('saveVid').textContent = '■ Stop and save the video'; rec.start(SAFARI ? undefined : 1000); // Safari makes a broken MP4 when it is given time slices
+  wakeOn();
   playing = true; setBtn();
   try { await aud.play(); } catch { queue = []; endRec(); return vInfo('The affirmations could not play, so no video was made.'); }
   if (mus.getAttribute('src') && mMode !== 'yt' || (mMode === 'yt' && beatOn())) mus.play().catch(() => {});
   recRaf = requestAnimationFrame(drawFrame);
 }
+// Phones (iPhone above all) can't save a video by a download link, and a share needs a fresh tap,
+// so finished videos wait as buttons: tap one to Save Video / share it. Computers download straight away.
+const PHONE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+const SAFARI = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent));
+function vidReady(blob, name) {
+  const url = URL.createObjectURL(blob), f = new File([blob], name, { type: blob.type });
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'go small vidout'; b.textContent = '⬇ Save “' + name.replace(/\.(mp4|webm)$/, '') + '”';
+  b.onclick = async () => {
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('vidOut').hidden = false; $('vidOut').appendChild(b);
+  if (!PHONE) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+}
+// keep the screen on while recording: if it sleeps, the phone stops drawing and the video freezes
+let wake = null;
+async function wakeOn() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
+function wakeOff() { try { wake?.release(); } catch {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (rec && document.hidden) vInfo('Recording paused while the page was hidden. Keep MemoPad open on screen until the video is done.'); else if (rec) wakeOn(); });
 function endRec() {
   if (!rec) return; cancelAnimationFrame(recRaf); const r = rec; rec = null;
-  stopAll(); aud.loop = recLoopA; $('saveVid').textContent = '🎬 Save as video'; vInfo('Finishing your video…');
+  stopAll(); aud.loop = recLoopA; $('saveVid').textContent = '🎬 Save as video'; vInfo('Finishing your video…'); if (!queue.length) wakeOff();
   try { r.stop(); } catch {}
 }
 /* ---------- Voice, beat and speed: the same pop-up as the Reader, from the small sliders icon ----------

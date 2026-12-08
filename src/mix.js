@@ -314,7 +314,7 @@ function partMenu() {
   $('vidPartL').hidden = ps.length < 2;
 }
 setInterval(partMenu, 1000);
-if ($('vidLook')) $('vidLook').value = localStorage.getItem('mp.vidLook') || 'cap';
+if ($('vidLook')) $('vidLook').value = localStorage.getItem('mp.vidLook2') || 'glass';
 // one caption line, with the word being spoken lit up
 function capLine(x, line, cx, y, nowT) {
   const sp = x.measureText(' ').width, tot = line.reduce((n, w, i) => n + x.measureText(w.text).width + (i ? sp : 0), 0); let px = cx - tot / 2;
@@ -362,8 +362,13 @@ function drawFrame() {
   x.fillStyle = '#ffffff22'; x.fillRect(bx, by, W - 2 * bx, tall ? 8 : 6);
   const pg = x.createLinearGradient(bx, 0, W - bx, 0); pg.addColorStop(0, '#E10195'); pg.addColorStop(1, '#EB7100'); x.fillStyle = pg; x.fillRect(bx, by, (W - 2 * bx) * Math.max(0, Math.min(1, (t - t0) / ((t1 - t0) || 1))), tall ? 8 : 6);
   x.fillStyle = '#ffffff70'; x.font = `700 ${tall ? 34 : 22}px Poppins, system-ui, sans-serif`; x.fillText('MemoPad · Did you get the message?', W / 2, by + (tall ? 80 : 42));
-  if (rec) { const left = queue.length ? ` (${queue.length} more after this)` : ''; vInfo(`Recording${part ? ` “${part.name}”` : ' your video'}… ${fmt(t - t0)} of ${fmt(t1 - t0)}${left}. Keep this page open and on screen. Tap again to stop.`); recRaf = requestAnimationFrame(drawFrame); }
+  if (rec) { const left = queue.length ? ` (${queue.length} more after this)` : ''; vInfo(`Recording${part ? ` “${part.name}”` : ' your video'}… ${fmt(t - t0)} of ${fmt(t1 - t0)}${left}. It records in real time, to the very end of the track. ${PHONE ? 'Keep this page open and on screen.' : 'You can switch tabs while it records.'} Tap again to stop early.`); }
 }
+// Frames are drawn from a tiny worker clock, not requestAnimationFrame: that one stops when the tab is hidden,
+// which froze the picture and left the video shorter than the track.
+let tickW = null;
+function tickOn() { tickOff(); try { tickW = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }))); tickW.onmessage = () => rec && drawFrame(); } catch { const loop = () => { if (rec) { drawFrame(); recRaf = requestAnimationFrame(loop); } }; recRaf = requestAnimationFrame(loop); } }
+function tickOff() { tickW?.terminate(); tickW = null; cancelAnimationFrame(recRaf); }
 $('saveVid').onclick = async () => {
   if (rec) { queue = []; return endRec(); }
   $('vidOut').innerHTML = ''; $('vidOut').hidden = true;
@@ -379,7 +384,7 @@ $('saveVid').onclick = async () => {
 async function recOne(type) {
   part = queue.shift() || null;
   const size = $('vidSize').value === 'tall' ? 'tall' : 'wide', [W, H] = SIZES[size];
-  recCv = Object.assign(document.createElement('canvas'), { width: W, height: H }); recCv.dataset.size = size; recCv.dataset.look = $('vidLook').value; localStorage.setItem('mp.vidLook', $('vidLook').value);
+  recCv = Object.assign(document.createElement('canvas'), { width: W, height: H }); recCv.dataset.size = size; recCv.dataset.look = $('vidLook').value; localStorage.setItem('mp.vidLook2', $('vidLook').value);
   const want = part ? part.t0 : 0; // jump to the start of this part and wait until the player is really there
   if (Math.abs(aud.currentTime - want) > 0.1) await new Promise(res => { const done = () => { clearTimeout(tm); aud.removeEventListener('seeked', done); res(); }, tm = setTimeout(done, 4000); aud.addEventListener('seeked', done); aud.currentTime = want; });
   if (part && Math.abs(aud.currentTime - want) > 1) { queue = []; part = null; return vInfo('This track cannot jump to a chapter here. Try "Whole track" instead.'); }
@@ -398,12 +403,12 @@ async function recOne(type) {
     vInfo(`Your video is ready ✓ (${ext.toUpperCase()}, ${Math.max(1, Math.round(blob.size / 1048576))} MB).${PHONE ? ' Tap the green button below, then choose Save Video.' : ' It was saved to your Downloads.'} Upload it in the YouTube app or at studio.youtube.com.${size === 'tall' ? ' YouTube Shorts can be up to 3 minutes; Reels and TikTok take longer ones too.' : ''}${recNote}`);
   };
   recLoopA = aud.loop; aud.loop = false; if (mus.getAttribute('src')) mus.currentTime = 0;
-  $('saveVid').textContent = '■ Stop and save the video'; rec.start(SAFARI ? undefined : 1000); // Safari makes a broken MP4 when it is given time slices
+  $('saveVid').textContent = '■ Stop and save the video'; rec.start(); // one piece at the end: sliced MP4s can play only part of the video in some players
   wakeOn();
   playing = true; setBtn();
   try { await aud.play(); } catch { queue = []; endRec(); return vInfo('The affirmations could not play, so no video was made.'); }
   if (mus.getAttribute('src') && mMode !== 'yt' || (mMode === 'yt' && beatOn())) mus.play().catch(() => {});
-  recRaf = requestAnimationFrame(drawFrame);
+  tickOn();
 }
 // Phones (iPhone above all) can't save a video by a download link, and a share needs a fresh tap,
 // so finished videos wait as buttons: tap one to Save Video / share it. Computers download straight away.
@@ -423,9 +428,9 @@ function vidReady(blob, name) {
 let wake = null;
 async function wakeOn() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
 function wakeOff() { try { wake?.release(); } catch {} wake = null; }
-document.addEventListener('visibilitychange', () => { if (rec && document.hidden) vInfo('Recording paused while the page was hidden. Keep MemoPad open on screen until the video is done.'); else if (rec) wakeOn(); });
+document.addEventListener('visibilitychange', () => { if (rec && !document.hidden) wakeOn(); });
 function endRec() {
-  if (!rec) return; cancelAnimationFrame(recRaf); const r = rec; rec = null;
+  if (!rec) return; tickOff(); const r = rec; rec = null;
   stopAll(); aud.loop = recLoopA; $('saveVid').textContent = '🎬 Save as video'; vInfo('Finishing your video…'); if (!queue.length) wakeOff();
   try { r.stop(); } catch {}
 }

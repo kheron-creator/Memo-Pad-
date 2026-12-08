@@ -327,6 +327,9 @@ body.sheeton{overflow:hidden}
 #bothNote .lnk{margin-left:4px}
 .step .fq{font-weight:600;font-size:15px;margin:12px 0 8px}
 #saveVid{width:100%;margin:0 0 6px}
+.vidopts{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;margin:0 0 6px;font-size:13px;color:#9a9aa0;font-weight:600}
+.vidopts label{display:flex;align-items:center;gap:6px}
+.vidopts select{background:#1b1b20;color:#fff;border:1px solid #2c2c31;border-radius:10px;padding:6px 8px;font:inherit;max-width:220px}
 /* Play page: the sliders icon opens Voice, beat and speed */
 .savebar:has(.setic){grid-template-columns:1.4fr 1fr 48px}
 .setic{border:1px solid #3a3a40;background:#1b1b20;border-radius:16px;display:grid;place-items:center;padding:0;min-height:44px}

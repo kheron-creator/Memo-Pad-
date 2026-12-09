@@ -1958,8 +1958,8 @@ async function quoteToPad(f, title) {
 
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
-const PAD_SECS = [['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['pillars', 'Pillars']];
-const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes' };
+const PAD_SECS = [['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['pillars', 'Pillars']];
+const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';
 let padFocus = false;
@@ -1976,15 +1976,16 @@ async function padLoad() {
   if (!user || padBusy) return; if (!navigator.onLine) { padRender('You are offline. Your pad will show when you are back online.'); return; }
   padBusy = true; const day = dayOf(), u = user.id;
   try {
-    const [as, st, ms, wr, qu, pi] = await Promise.all([
+    const [as, st, ms, wr, qu, pi, jn] = await Promise.all([
       supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day).order('position'),
       supabase.from('date_trigger_states').select('trigger_id,status,times_done').eq('user_id', u).eq('on_date', day),
       supabase.from('mind_sweep_items').select('id,title,status,on_date,sort_order,priority,updated_at').eq('user_id', u).or(`status.eq.todo,and(status.eq.achieved,updated_at.gte."${day}T00:00:00Z")`).order('on_date', { ascending: false }).limit(200),
       supabase.from('writing_entries').select('id,title,kind,created_at').eq('user_id', u).eq('on_date', day).in('kind', ['done', 'gratitude', 'reflections']).order('created_at', { ascending: false }),
       supabase.from('writing_entries').select('id,title,notes,on_date').eq('user_id', u).eq('kind', 'quotes').order('created_at', { ascending: false }).limit(30),
       supabase.from('pillar_entries').select('pillar_id,rating').eq('user_id', u).eq('on_date', day),
+      supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'journal').order('created_at', { ascending: false }).limit(15),
     ]);
-    const err = [as, st, ms, wr, qu, pi].find(r => r.error); if (err) throw err.error;
+    const err = [as, st, ms, wr, qu, pi, jn].find(r => r.error); if (err) throw err.error;
     // today's triggers: ones planned on their own, plus the ones inside any planned routine
     const ids = []; (as.data || []).filter(a => a.kind === 'trigger' && a.trigger_id).forEach(a => ids.push(a.trigger_id));
     const sc = (as.data || []).filter(a => a.scenario_id).map(a => a.scenario_id);
@@ -1995,7 +1996,7 @@ async function padLoad() {
     padData = {
       day, trig: trig.map(t => ({ id: t.id, name: t.name, done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
-      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
+      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
     };
     padAt = Date.now(); padRender();
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
@@ -2011,6 +2012,10 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const padAdd = (kind, ph) => `<form class="padadd" data-k="${kind}"><input type="text" maxlength="500" placeholder="${ph}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Add">Add</button></form>`;
 const padH = t => `<div class="ph">${t}</div>`;
+// Journal: a bigger box for longer writing. The first line becomes the title on the pad, the whole text goes in its notes.
+const padJournalBox = () => `<form class="padadd pjbox" data-k="journal"><textarea rows="5" maxlength="20000" placeholder="What’s on your mind today?" aria-label="Journal entry"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save to Journal</button></div></form>`;
+const padJournal = x => { const body = x.notes && x.notes.trim().startsWith((x.title || '').replace(/…$/, '').trim()) ? x.notes : [x.title, x.notes].filter(Boolean).join('\n\n');
+  return `<details class="pj${x.id === padNewQ ? ' new' : ''}"><summary><span class="pjd">${x.on_date === padData.day ? new Date(x.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : padDay(x.on_date)}</span><span class="pjt">${esc(body.trim())}</span></summary></details>`; };
 // Mind Sweep: a small date icon on each item moves it to another day (like Progress Pad). Later items wait under "Later".
 const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -2037,6 +2042,9 @@ function padPart(k) {
   }
   if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done today · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
   if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude today · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
+  if (k === 'journal') { const today = P.journal.filter(x => x.on_date === P.day), before = P.journal.filter(x => x.on_date !== P.day);
+    return padJournalBox() + padH(`Journal today · ${today.length}`) + (today.map(padJournal).join('') || '<div class="pempty">Write freely, or tap the mic and talk it out. It saves to Let’s Journal on your Progress Pad.</div>')
+      + (before.length ? padH('Earlier') + before.map(padJournal).join('') : ''); }
   if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections today · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
   if (k === 'quotes') return padAdd('quotes', 'Add a quote…') + padH('Quotes') + (P.quotes.map(x => padText('quotes', x, esc(x.title) + (x.notes ? `<small>${esc(x.notes.split('\n')[0])}</small>` : ''))).join('') || '<div class="pempty">Press ☆ FAVOURITE and the line lands here.</div>');
   if (k === 'pillars') return padH('Life Pillars today · slide to rate 1 to 10') + PILLARS.map(p => { const v = P.pillars[p]; return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating"><em>${v ?? '–'}</em></label>`; }).join('');
@@ -2048,7 +2056,7 @@ function padRender(msg) {
   const L = $('padList'), top = L.scrollTop;
   L.innerHTML = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
-  if (padFocus) { const i = L.querySelector('.padadd input'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
+  if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
@@ -2090,7 +2098,7 @@ function padMicStop() { if (padRec) { try { padRec.stop(); } catch { } } }
 $('padList').addEventListener('click', e => {
   const b = e.target.closest('.pmic'); if (!b || !SpeechRec) return; e.preventDefault();
   if (padRec) { padMicStop(); return; }
-  const f = b.closest('.padadd'), inp = f.querySelector('input'), start = inp.value.trim();
+  const f = b.closest('.padadd'), inp = f.querySelector('input, textarea'), start = inp.value.trim();
   const rec = new SpeechRec(); rec.lang = navigator.language || 'en-GB'; rec.interimResults = true; rec.continuous = true;
   rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; inp.value = ((start ? start + ' ' : '') + t.trim()).slice(0, 500); };
   rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Allow the microphone to talk your entry in.', true); };
@@ -2110,11 +2118,13 @@ $('padList').addEventListener('submit', async e => {
   }
   padMicStop();
   const f = e.target.closest('.padadd'); if (!f || !padData || !user) return;
-  const inp = f.querySelector('input'), text = inp.value.trim(); if (!text) return;
+  const inp = f.querySelector('input, textarea'), text = inp.value.trim(); if (!text) return;
   const kind = f.dataset.k, day = padData.day, u = user.id; inp.disabled = true;
   try {
     if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); toast('Added to your Mind Sweep ✓', false, 2200); }
-    else { const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title: text.slice(0, 500), notes: kind === 'quotes' ? 'Added in MemoPad' : null }).select('id,title,notes,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200); }
+    else { let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
+      if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
+      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200); }
     inp.value = ''; padFocus = true; padRender();
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); inp.disabled = false; }
 });

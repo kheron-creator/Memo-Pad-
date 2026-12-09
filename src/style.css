@@ -606,6 +606,18 @@ body.padmode #meta{display:none}
 .ppil input{width:100%;accent-color:#fff;height:28px;margin:0}
 .ppil.unset input{opacity:.35}
 .padadd{display:flex;gap:8px;margin:10px 0 2px}
+.pjbox{flex-direction:column}
+.pjbox textarea{width:100%;min-height:130px;border-radius:14px;border:1px solid #2e2e34;background:#1b1b20;padding:12px 14px;font:inherit;font-size:16px;line-height:1.5;resize:vertical;outline:none}
+.pjbox textarea:focus{border-color:#55555c}
+.pjbar{display:flex;gap:8px;justify-content:flex-end}
+.pjbox.listening textarea{border-color:#E1019588}
+.pj{border-bottom:1px solid #202026;padding:12px 4px}
+.pj summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.pj summary::-webkit-details-marker{display:none}
+.pjd{color:var(--dim);font-size:12.5px;font-weight:600}
+.pjt{white-space:pre-wrap;font-size:16.5px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.pj[open] .pjt{display:block}
+.pj.new{animation:pqhi 1.8s}
 .padadd input{flex:1;min-width:0;height:44px;border-radius:14px;border:1px solid #2e2e34;background:#1b1b20;padding:0 14px;font-size:16px;outline:none}
 .padadd input:focus{border-color:#55555c}
 .padadd .pmic{background:#1f1f24;color:#e8e8ea;padding:0;width:44px;display:grid;place-items:center}

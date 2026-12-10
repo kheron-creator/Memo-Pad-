@@ -2129,7 +2129,8 @@ $('padList').addEventListener('click', e => {
   const rec = new SpeechRec(); rec.lang = navigator.language || 'en-GB'; rec.interimResults = true; rec.continuous = true;
   rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; inp.value = ((start ? start + ' ' : '') + t.trim()).slice(0, 500); };
   rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Allow the microphone to talk your entry in.', true); };
-  rec.onend = () => { padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (inp.value.trim()) inp.focus({ preventScroll: true }); };
+  const aS = navigator.audioSession, was = aS?.type; try { if (aS) aS.type = 'play-and-record'; } catch {} // 'playback' (set for beats) blocks the iPhone mic
+  rec.onend = () => { try { if (aS) aS.type = was && was !== 'play-and-record' ? was : 'auto'; } catch {} padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (inp.value.trim()) inp.focus({ preventScroll: true }); };
   try { rec.start(); padRec = rec; b.classList.add('on'); f.classList.add('listening'); inp.placeholder = 'Listening… tap the mic again to stop'; } catch { toast('Could not start the microphone.', true); }
 });
 // save one line into a section (used by hold-to-talk). quiet = no toast (Save all shows its own)

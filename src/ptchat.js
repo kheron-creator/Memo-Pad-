@@ -5,6 +5,7 @@
 import { supabase } from './cloud.js';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 const KIND = { gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'] };
 const QUADS = [['do', 'Do'], ['schedule', 'Schedule'], ['delegate', 'Delegate'], ['drop', 'Drop']];
@@ -56,7 +57,7 @@ export function ptMount() {
 // PT and Today: PT sorts what you said across sections, then "Save all" puts it in your pad.
 // A section tab (Mind Sweep, Done, Gratitude, Journal, Reflect, Quotes): what you say goes straight into that section.
 const HINT = {
-  pt: 'Hold anywhere here and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
+  pt: (TOUCH ? 'Tap anywhere here' : 'Hold anywhere here') + ' and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
   sweep: 'Hold and say what’s on your mind to do.', done: 'Hold and say a win.', gratitude: 'Hold and say what you’re grateful for.',
   journal: 'Hold and talk it out. It saves to Let’s Journal.', reflections: 'Hold and say what went well, or what you’d change.', quotes: 'Hold and say a quote to keep.',
 };
@@ -74,7 +75,7 @@ function resHtml() {
 function sidePart(target, greet) {
   const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
-  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? 'Hold the mic and talk. PT files it everywhere.' : '';
+  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? (TOUCH ? 'Tap the mic and talk. PT files it everywhere.' : 'Hold the mic and talk. PT files it everywhere.') : '';
   const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
   return `<div class="pth ptside${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
@@ -89,7 +90,7 @@ export function ringPart(target, greet) {
   const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' && big ? `<span class="pthint">${HINT[target]}</span>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking';
   const bars = Array.from({ length: big ? 28 : 20 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
-  const caption = listening ? (tapMode ? 'Listening… tap the ring to finish' : 'Let go to log it') : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? 'Hold anywhere to talk · or tap to start and stop' : 'Voice needs Chrome or Safari. Type below instead';
+  const caption = listening ? (tapMode ? 'Listening… tap again to finish' : 'Let go to log it') : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? (TOUCH ? 'Tap anywhere to talk · tap again to finish' : 'Hold anywhere to talk · or tap to start and stop') : 'Voice needs Chrome or Safari. Type below instead';
   const res = resHtml();
   return `<div class="pth${!h.res && !h.typing ? ' hold' : ''}${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     ${big || words ? `<div class="ptsaid" aria-live="polite">${text}</div>` : ''}
@@ -106,8 +107,13 @@ export function ringMount() {
   const root = document.querySelector('#padList .pth'); if (!root) return;
   const ring = BIG(h.target) && !h.res && !h.typing ? root : root.querySelector('.ptring');
   if (ring && !h.res) {
-    ring.addEventListener('pointerdown', e => { if (ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a')) return; e.preventDefault(); if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
-    const up = () => { if (h.state !== 'listening' || tapMode) return; if (Date.now() - pressAt < 350) { tapMode = true; rerender(); return; } stopRec(); };
+    const skip = e => ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a');
+    // computer mouse: press and hold. Phone or tablet: tap to start, tap to finish. iPhone only lets the mic start
+    // when a tap ends (Safari's "user gesture" rule), so starting on finger-down made it fail there.
+    ring.addEventListener('pointerdown', e => { if (skip(e)) return; e.preventDefault(); if (e.pointerType !== 'mouse' || h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
+    const up = e => { if (skip(e)) return;
+      if (e.pointerType !== 'mouse') { if (e.type === 'pointercancel' || h.state === 'thinking') return; if (h.state === 'listening') stopRec(); else { tapMode = true; startRec(); } return; }
+      if (h.state !== 'listening' || tapMode) return; if (Date.now() - pressAt < 350) { tapMode = true; rerender(); return; } stopRec(); };
     ring.addEventListener('pointerup', up); ring.addEventListener('pointercancel', up);
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
@@ -123,22 +129,31 @@ export function ringMount() {
   root.querySelector('.pttype')?.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); const t = e.target.querySelector('textarea').value.trim(); if (t) { h.said = t; h.typing = false; sortIt(); } });
 }
 function bindHold() { ringMount(); }
+// the player sets the iPhone audio session to 'playback', which blocks the microphone: switch to play-and-record while listening
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let sessWas = null;
+function micSession(on) {
+  const a = navigator.audioSession; if (!a) return;
+  try { if (on) { if (sessWas == null) sessWas = a.type; a.type = 'play-and-record'; } else if (sessWas != null) { a.type = sessWas === 'play-and-record' ? 'auto' : sessWas; sessWas = null; } } catch {}
+}
 function startRec() {
   const target = h.target;
   if (!SR) { if (BIG(target)) { h.typing = true; rerender(); } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
   h = { ...fresh(target), state: 'listening' }; recWant = true;
   const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
   r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
-  r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('Allow the microphone to talk to PT.', true); recWant = false; } };
+  r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { recWant = false; if (!(h.said + h.live).trim()) toast(IOS ? 'PT can’t hear you yet. On your iPhone open Settings, then your browser (Chrome or Safari), and turn on Microphone and Speech Recognition.' : 'Allow the microphone to talk to PT.', true); } };
   r.onend = () => { rec = null; if (recWant && h.state === 'listening') { try { startRec2(); return; } catch {} } finish(); };
-  try { r.start(); navigator.vibrate?.(12); } catch { toast('Could not start the microphone.', true); h.state = 'idle'; }
+  micSession(true);
+  try { r.start(); navigator.vibrate?.(12); } catch { toast('Could not start the microphone.', true); h.state = 'idle'; micSession(false); }
   rerender();
 }
 function startRec2() { const keep = h.said; const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
   r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = (keep + ' ' + fin).trim(); h.live = live.trim(); paintSaid(); };
-  r.onend = () => { rec = null; finish(); }; r.start(); }
+  r.onerror = () => {}; r.onend = () => { rec = null; finish(); }; try { r.start(); } catch { rec = null; finish(); } }
 function stopRec() { recWant = false; if (rec) { try { rec.stop(); } catch { finish(); } } else if (h.state === 'listening') finish(); }
 async function finish() {
+  micSession(false);
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
   sortIt();

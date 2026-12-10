@@ -14,7 +14,7 @@ export const TIPS = [
   { id: 'speed', t: 'Speed, repeats and pauses', d: 'The sliders button opens Voice, beat and speed: slow it down, say each line 2 or 3 times, add a pause between lines, or loop.', el: '#setBtn', go: () => $('setBtn')?.click() },
   { id: 'sleep', t: 'Sleep timer', d: 'In the same Voice, beat and speed box, set a sleep timer so MemoPad stops on its own after 15, 30 or 60 minutes, or at the end of a chapter.', el: '#sleep', go: () => $('setBtn')?.click() },
   { id: 'beat', t: 'Put a beat under any voice', d: 'Tap ♪ Add a beat under the player to lay a calm beat under the voice. It never starts on its own; you choose.', el: '#beatBtn' },
-  { id: 'views', t: 'Change the view', d: 'Switch between Captions, Waves, Bars, Circle and Listen Time with the tabs above the player.', el: '#vizSw' },
+  { id: 'views', t: 'Change the view', d: 'Tap Visualiser above the player, and tap it again for the next look: Captions, Waves, Bars, Circle and Listen Time.', el: '#vizSw' },
   { id: 'lofi', t: 'Lofi rain scenes', d: 'The Lofi tab shows a quiet scene while you listen. Tap it again for the next scene; its emoji changes each time.', el: '#vizSw [data-v="lofi"]', go: () => view('lofi') },
   { id: 'pad', t: 'Your Pad', d: 'The Pad tab is a quick Mind Sweep: jot a task, tick it off, or tap the calendar icon to move it to a later day.', el: '#vizSw [data-v="pad"]', go: () => view('pad') },
   { id: 'full', t: 'Full-screen read-along', d: 'The corner button makes the words full screen, great for reading along on a laptop or TV.', el: '#vizFs' },
@@ -175,7 +175,7 @@ function startHints() {
     setTimeout(() => {
       if (v === 'lofi') hint('lofi', 'Tap Lofi again for a new scene. The emoji changes each time.', '#vizSw [data-v="lofi"]', 'lofi');
       else if (v === 'pad') hint('pad', 'Jot a task, tick it off, or tap the calendar to move it to another day.', '#padList', 'pad');
-      else if (v === 'cap') hint('full', 'Make the words full screen from here.', '#vizFs', 'full');
+      else if (v === 'viz') hint('full', 'Make the words full screen from here.', '#vizFs', 'full');
       else hint('views', 'Try Lofi for a quiet rain scene while you listen.', '#vizSw [data-v="lofi"]', 'views');
     }, 600);
   }, true); // capture: the tabs stop their own clicks from bubbling

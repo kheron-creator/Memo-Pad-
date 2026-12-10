@@ -45,38 +45,53 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  const sw = `<div class="ptlook" role="group" aria-label="Which look"><button type="button" data-look="3" class="${look === '3' ? 'on' : ''}">Look 3 · Hold to talk</button><button type="button" data-look="6" class="${look === '6' ? 'on' : ''}">Look 6 · Living cards</button></div>`;
-  return `<div class="pt" id="ptRoot">${sw}${look === '3' ? hold() : chat()}</div>`;
+  return `<div class="pt" id="ptRoot">${hold()}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
-  root.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { look = b.dataset.look; localStorage.setItem('mp.ptlook', look); stopRec(); rerender(); });
-  if (look === '3') bindHold(); else bindChat(root);
+  bindHold();
 }
 
 // ---------- Look 3: hold to talk (PT tab, Today and every section tab) ----------
 // PT and Today: PT sorts what you said across sections, then "Save all" puts it in your pad.
 // A section tab (Mind Sweep, Done, Gratitude, Journal, Reflect, Quotes): what you say goes straight into that section.
 const HINT = {
-  pt: 'Hold the ring and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
+  pt: 'Hold anywhere here and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
   sweep: 'Hold and say what’s on your mind to do.', done: 'Hold and say a win.', gratitude: 'Hold and say what you’re grateful for.',
   journal: 'Hold and talk it out. It saves to Let’s Journal.', reflections: 'Hold and say what went well, or what you’d change.', quotes: 'Hold and say a quote to keep.',
 };
-const SORTS = t => t === 'pt' || t === 'today';
+const BIG = t => t === 'pt'; // the PT tab is the big hold-anywhere mic; every other tab gets a small one at the side
 let h = { target: '', state: 'idle', said: '', live: '', res: null, typing: false, saved: false };
 let rec = null, recWant = false, pressAt = 0, tapMode = false;
 const fresh = target => ({ target, state: 'idle', said: '', live: '', res: null, typing: false, saved: false });
-export function ringPart(target) {
+function resHtml() {
+  if (!h.res) return '';
+  const items = h.res.items || [];
+  return `<div class="ptreply">${esc(h.res.reply)}</div>${items.length ? `<div class="ptfiled">${items.map((x, i) => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${h.saved ? '<span class="ptok">✓</span>' : `<button type="button" class="ptx" data-x="${i}" aria-label="Leave this one out">×</button>`}</div>`; }).join('')}</div>` : ''}
+    <div class="ptacts">${h.saved ? '<span class="ptsaved">Saved to your Progress Pad ✓</span>' : items.length ? '<button type="button" class="ptsave">Save all to my pad</button>' : ''}<button type="button" class="ptagain">${h.saved ? 'Say something else' : 'Start again'}</button></div>`;
+}
+// living cards tabs: PT's line with a small hold-to-talk ring beside it. PT sorts what you say into every section.
+function sidePart(target, greet) {
+  const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
+  const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
+  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? 'Hold the mic and talk. PT files it everywhere.' : '';
+  const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
+  return `<div class="pth ptside${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
+    <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
+    ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Hold to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
+    ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
+  </div>`;
+}
+export function ringPart(target, greet) {
   if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
-  const big = SORTS(target), words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
+  if (!BIG(target)) return sidePart(target, greet);
+  const big = true, words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' && big ? `<span class="pthint">${HINT[target]}</span>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking';
   const bars = Array.from({ length: big ? 28 : 20 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
-  const caption = listening ? (tapMode ? 'Listening… tap the ring to finish' : 'Let go to log it') : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? (big ? 'Hold to talk · or tap to start and stop' : HINT[target]) : 'Voice needs Chrome or Safari. Type below instead';
-  const items = h.res?.items || [];
-  const res = h.res ? `<div class="ptreply">${esc(h.res.reply)}</div>${items.length ? `<div class="ptfiled">${items.map((x, i) => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${h.saved ? '<span class="ptok">✓</span>' : `<button type="button" class="ptx" data-x="${i}" aria-label="Leave this one out">×</button>`}</div>`; }).join('')}</div>` : ''}
-    <div class="ptacts">${h.saved ? '<span class="ptsaved">Saved to your Progress Pad ✓</span>' : items.length ? '<button type="button" class="ptsave">Save all to my pad</button>' : ''}<button type="button" class="ptagain">${h.saved ? 'Say something else' : 'Start again'}</button></div>` : '';
-  return `<div class="pth${big ? '' : ' mini'}${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
+  const caption = listening ? (tapMode ? 'Listening… tap the ring to finish' : 'Let go to log it') : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? 'Hold anywhere to talk · or tap to start and stop' : 'Voice needs Chrome or Safari. Type below instead';
+  const res = resHtml();
+  return `<div class="pth${!h.res && !h.typing ? ' hold' : ''}${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     ${big || words ? `<div class="ptsaid" aria-live="polite">${text}</div>` : ''}
     ${h.res ? '' : `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button>
     ${big || listening ? `<div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
@@ -89,9 +104,9 @@ export function ringPart(target) {
 function hold() { return ringPart('pt'); }
 export function ringMount() {
   const root = document.querySelector('#padList .pth'); if (!root) return;
-  const ring = root.querySelector('.ptring');
-  if (ring) {
-    ring.addEventListener('pointerdown', e => { e.preventDefault(); if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
+  const ring = BIG(h.target) && !h.res && !h.typing ? root : root.querySelector('.ptring');
+  if (ring && !h.res) {
+    ring.addEventListener('pointerdown', e => { if (ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a')) return; e.preventDefault(); if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
     const up = () => { if (h.state !== 'listening' || tapMode) return; if (Date.now() - pressAt < 350) { tapMode = true; rerender(); return; } stopRec(); };
     ring.addEventListener('pointerup', up); ring.addEventListener('pointercancel', up);
     ring.addEventListener('contextmenu', e => e.preventDefault());
@@ -110,7 +125,7 @@ export function ringMount() {
 function bindHold() { ringMount(); }
 function startRec() {
   const target = h.target;
-  if (!SR) { if (SORTS(target)) { h.typing = true; rerender(); } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
+  if (!SR) { if (BIG(target)) { h.typing = true; rerender(); } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
   h = { ...fresh(target), state: 'listening' }; recWant = true;
   const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
   r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
@@ -126,12 +141,7 @@ function stopRec() { recWant = false; if (rec) { try { rec.stop(); } catch { fin
 async function finish() {
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
-  if (SORTS(h.target)) { sortIt(); return; }
-  // a section tab: straight in, like pressing Add
-  h.state = 'thinking'; rerender();
-  try { await saveEntry(h.target, h.said); navigator.vibrate?.(15); h = fresh(h.target); }
-  catch (e) { toast('Could not save to Progress Pad: ' + (e.message || e), true); h.state = 'idle'; }
-  rerender();
+  sortIt();
 }
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {

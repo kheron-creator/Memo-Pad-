@@ -46,15 +46,48 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  return `<div class="pt" id="ptRoot">${hold()}</div>`;
+  return `<div class="pt" id="ptRoot">${hist ? histPart() : `<div class="pthead"><button type="button" class="pthbtn" data-hist="open">🕘 History</button></div>${hold()}`}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
-  bindHold();
+  root.querySelectorAll('[data-hist]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.hist; if (v === 'open') openHist(); else if (v === 'close') { hist = null; rerender(); } else if (v === 'days') { hist = { days: hist.days }; rerender(); } else openDay(v); });
+  if (!hist) bindHold();
+}
+
+// ---------- PT chat history: one thread per day, synced through Supabase (memopad_pt_log) ----------
+let hist = null; // null | { days, loading?, err? } | { days, day, rows }
+const localDay = () => { const P = getPad(); if (P?.day) return P.day; const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const dayName = d => { const t = localDay(), y = new Date(new Date(t) - 864e5).toISOString().slice(0, 10); return d === t ? 'Today' : d === y ? 'Yesterday' : new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }); };
+const noTable = e => /memopad_pt_log|relation|schema cache|404/i.test(e?.message || e?.code || '');
+async function logTurn(said, res) {
+  try { await supabase.from('memopad_pt_log').insert({ day: localDay(), said, reply: res?.reply || null, items: res?.items || [] }); } catch {}
+}
+async function openHist() {
+  hist = { days: null, loading: true }; rerender();
+  const q = await supabase.from('memopad_pt_log').select('day,said,created_at').order('created_at', { ascending: false }).limit(1000);
+  if (q.error) { hist = { days: [], err: noTable(q.error) ? 'History is almost ready: it needs one setup step in Supabase.' : 'Could not load your history (' + q.error.message + ').' }; rerender(); return; }
+  const by = new Map(); for (const r of q.data) { const g = by.get(r.day) || { day: r.day, n: 0, first: r.said }; g.n++; g.first = r.said; by.set(r.day, g); }
+  hist = { days: [...by.values()] }; rerender();
+}
+async function openDay(day) {
+  const days = hist?.days || []; hist = { days, day, rows: null }; rerender();
+  const q = await supabase.from('memopad_pt_log').select('said,reply,items,created_at').eq('day', day).order('created_at');
+  hist = { days, day, rows: q.error ? [] : q.data, err: q.error ? 'Could not load this day.' : '' }; rerender();
+}
+function histPart() {
+  if (hist.day) {
+    const rows = hist.rows;
+    return `<div class="pthead"><button type="button" class="pthbtn" data-hist="days">‹ All days</button><b>${esc(dayName(hist.day))}</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
+      <div class="ptthread">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
+        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt">${esc(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span><span class="ptok">✓</span></div>`; }).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
+  }
+  const days = hist.days;
+  return `<div class="pthead"><b>Your PT threads</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
+    ${hist.loading ? '<div class="pempty">Loading…</div>' : hist.err ? `<div class="pempty">${esc(hist.err)}</div>` : days.length ? `<div class="ptdays">${days.map(d => `<button type="button" class="ptday" data-hist="${d.day}"><b>${esc(dayName(d.day))}</b><span>${esc(d.first.slice(0, 90))}</span><em>${d.n} ${d.n === 1 ? 'talk' : 'talks'}</em></button>`).join('')}</div>` : '<div class="pempty">No threads yet. Talk to PT and each day becomes a thread here.</div>'}`;
 }
 
 // ---------- Look 3: hold to talk (PT tab, Today and every section tab) ----------
-// PT and Today: PT sorts what you said across sections, then "Save all" puts it in your pad.
+// PT sorts what you said across sections and saves it straight away. Each talk is kept as chat history (one thread per day).
 // A section tab (Mind Sweep, Done, Gratitude, Journal, Reflect, Quotes): what you say goes straight into that section.
 const HINT = {
   pt: (TOUCH ? 'Tap anywhere here' : 'Hold anywhere here') + ' and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
@@ -161,7 +194,7 @@ async function finish() {
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {
   h.state = 'thinking'; rerender(); navigator.vibrate?.(8);
-  try { const r = await ask({ mode: 'sort', text: h.said }); h.res = r; h.state = 'done'; }
+  try { const r = await ask({ mode: 'sort', text: h.said }); h.res = r; h.state = 'done'; logTurn(h.said, r); }
   catch (e) { toast(e.message, true); h.state = 'idle'; rerender(); return; }
   // saves straight away: no Save button to press
   const items = h.res.items || []; let ok = 0;

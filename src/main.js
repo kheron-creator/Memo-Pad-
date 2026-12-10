@@ -781,7 +781,14 @@ function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofi
 // one Visualiser button: tap it again for the next look, like Lofi's scenes
 const VIZ_LOOKS = { cap: 'Captions', wave: 'Waves', bars: 'Bars', circle: 'Circle', time: 'Listen Time' };
 function nextViz() { const k = Object.keys(VIZ_LOOKS); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'cap'; }
-document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'viz') { setViz(nextViz()); return; } if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
+document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'viz') { setViz(nextViz()); return; } if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); const was = vizStyle; setViz(b.dataset.v); padFull(b.dataset.v === 'pad', was === 'pad'); });
+// Pad fills the whole screen when tapped; scroll down for play, pause and chapters. Leaving the Pad brings the player back into view.
+function padFull(into, wasPad) {
+  requestAnimationFrame(() => { try {
+    if (into) { if (matchMedia('(min-width:821px)').matches) $('card').scrollTo({ top: $('view').offsetTop, behavior: 'smooth' }); else $('view').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    else if (wasPad) { window.scrollTo({ top: 0, behavior: 'smooth' }); $('card').scrollTo({ top: 0, behavior: 'smooth' }); }
+  } catch {} });
+}
 setViz(vizStyle);
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
 function drawMiniWave(d, cv, wx, t, cols) {

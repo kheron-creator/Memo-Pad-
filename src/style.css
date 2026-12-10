@@ -912,3 +912,10 @@ body.padmode .ctrls{margin-top:4px}
 .ptf .ptx{margin-left:auto;border:0;background:none;color:#8d8d94;font-size:22px;line-height:1;padding:0 4px;min-width:32px;min-height:32px}
 .ptf .ptok{margin-left:auto;color:#25DD5F;font-weight:800}
 .ptf>span:nth-child(2){flex:1}
+
+/* Pad full screen: tapping Pad makes the panel fill the screen; play, pause and chapters sit below it (scroll down) */
+body.padmode .view{flex:0 0 auto;min-height:calc(100vh - env(safe-area-inset-top));min-height:calc(100dvh - env(safe-area-inset-top));scroll-margin-top:env(safe-area-inset-top)}
+@media (min-width:821px){
+  body.padmode .card{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  body.padmode .view{min-height:calc(100vh - 72px);min-height:calc(100dvh - 72px);scroll-margin-top:0}
+}

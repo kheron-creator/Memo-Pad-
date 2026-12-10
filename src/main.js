@@ -11,7 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
-import { ptInit, ptPart, ptMount, stopPt } from './ptchat.js';
+import { ptInit, ptPart, ptMount, stopPt, ringPart, ringMount } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 
@@ -777,8 +777,11 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
-document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
+function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (b.dataset.v === 'viz' && VIZ_LOOKS[v]))); if (VIZ_LOOKS[v]) { localStorage.setItem('mp.vizLast', v); const vb = $('vizSw')?.querySelector('[data-v="viz"]'); if (vb) vb.textContent = VIZ_LOOKS[v]; } requestAnimationFrame(() => { const sw = $('vizSw'), b = sw?.querySelector('button.on'); if (b && (b.offsetLeft < sw.scrollLeft || b.offsetLeft + b.offsetWidth > sw.scrollLeft + sw.clientWidth)) sw.scrollLeft = b.offsetLeft - sw.clientWidth / 2 + b.offsetWidth / 2; }); }
+// one Visualiser button: tap it again for the next look, like Lofi's scenes
+const VIZ_LOOKS = { cap: 'Captions', wave: 'Waves', bars: 'Bars', circle: 'Circle', time: 'Listen Time' };
+function nextViz() { const k = Object.keys(VIZ_LOOKS); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'cap'; }
+document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'viz') { setViz(nextViz()); return; } if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
 setViz(vizStyle);
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
 function drawMiniWave(d, cv, wx, t, cols) {
@@ -2030,13 +2033,31 @@ const sweepRow = (x, done) => {
   const cal = done ? '' : `<label class="pdate${later ? ' set' : past ? ' past' : ''}" title="${past ? 'From ' + padDay(d) + '. Tap to move it to another day' : 'Tap to move it to another day'}" aria-label="${lbl}. Move to another day">${PAD_CAL}<span>${lbl}</span><input type="date" class="pdi" data-id="${x.id}" value="${later ? d : padData.day}" min="${padData.day}"></label>`;
   return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
 };
+// living cards: every tab opens with a line from PT and a small hold-to-talk mic beside it, then the tab in a card
+function padGreet(k) {
+  const P = padData, n = a => a.length, td = P.trig.filter(t => t.done).length, open = P.sweep.filter(x => x.status === 'todo' && !isLater(x)).length;
+  const h = new Date().getHours(), part = h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening';
+  if (k === 'today') return P.trig.length ? `${part}! ${td} of ${P.trig.length} triggers done${open ? `, ${open} thing${open === 1 ? '' : 's'} open` : ''}.` : `${part}! Nothing planned yet. Tell me how today is going.`;
+  if (k === 'sweep') return open ? `${open} open loop${open === 1 ? '' : 's'}. Say anything else on your mind and I’ll add it.` : 'Your mind is clear. Say anything new and I’ll sweep it in.';
+  if (k === 'done') return n(P.done) ? `${n(P.done)} win${n(P.done) === 1 ? '' : 's'} today. Tell me the next one.` : 'No wins logged yet. What have you done today?';
+  if (k === 'gratitude') return n(P.gratitude) >= 3 ? `${n(P.gratitude)} gratitudes today. Lovely.` : `${n(P.gratitude)} of 3 today. What are you grateful for?`;
+  if (k === 'journal') return 'What felt heavy today, and what lifted it? Talk it out.';
+  if (k === 'reflections') return 'What went well today? What would you change?';
+  if (k === 'quotes') return 'Say a line worth keeping, or press ☆ FAVOURITE while you listen.';
+  if (k === 'pillars') return 'How are you today? Slide each pillar, or just tell me.';
+  return '';
+}
 function padPart(k) {
-  const P = padData;
   if (k === 'pt') return ptPart();
+  return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
+}
+function padPart1(k) {
+  const P = padData;
   if (k === 'today') {
     const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
-    return padH('Triggers') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
-      + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
+    const td = P.trig.filter(t => t.done).length;
+    return padH('Triggers') + (P.trig.length ? `<div class="ptbar lbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
+      + '</div><div class="lcard">' + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
   }
   if (k === 'sweep') {
     const todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
@@ -2060,10 +2081,10 @@ function padRender(msg) {
   const L = $('padList'), top = L.scrollTop;
   L.innerHTML = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
-  if (padSec === 'pt' && padData && !msg) ptMount();
+  if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
-ptInit({ toast, getPad: () => padData, rerender: () => padRender() });
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText });
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
 $('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
@@ -2111,6 +2132,17 @@ $('padList').addEventListener('click', e => {
   rec.onend = () => { padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (inp.value.trim()) inp.focus({ preventScroll: true }); };
   try { rec.start(); padRec = rec; b.classList.add('on'); f.classList.add('listening'); inp.placeholder = 'Listening… tap the mic again to stop'; } catch { toast('Could not start the microphone.', true); }
 });
+// save one line into a section (used by hold-to-talk). quiet = no toast (Save all shows its own)
+async function padSaveText(kind, text, quiet) {
+  if (!padData || !user) throw new Error('Sign in first');
+  text = String(text || '').trim(); if (!text) return; const day = padData.day, u = user.id;
+  if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return; }
+  if (!PAD_WRITE[kind]) throw new Error('Unknown section');
+  let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
+  if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
+  const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
+  padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (!quiet) toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
+}
 // add to Mind Sweep, Done, Gratitude, Reflections or Quotes, straight into the Progress Pad
 $('padList').addEventListener('submit', async e => {
   e.preventDefault(); e.stopPropagation();

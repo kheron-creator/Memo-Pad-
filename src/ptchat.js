@@ -1,7 +1,7 @@
 // PT in the Pad panel (preview, practice mode). Two looks to try side by side:
 //  Look 3 "Hold to talk": hold the ring, speak, let go; PT sorts what you said into Gratitude, Done, Mind Sweep and more.
 //  Look 6 "Living cards": chat with PT; it answers with small cards you can use (pillar sliders, triggers, Eisenhower grid).
-// Open with ?look=3 or ?look=6. Practice mode: nothing is written to the Progress Pad, the page only shows what it would save.
+// Open with ?look=3 or ?look=6. Look 6 is practice mode (nothing saved). Look 3's ring also sits on every Pad tab and saves for real.
 import { supabase } from './cloud.js';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -19,8 +19,8 @@ const fromUrl = new URLSearchParams(location.search).get('look');
 let look = fromUrl === '3' || fromUrl === '6' ? fromUrl : localStorage.getItem('mp.ptlook') || '6';
 localStorage.setItem('mp.ptlook', look);
 
-let toast = () => {}, getPad = () => null, rerender = () => {};
-export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; }
+let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {};
+export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; }
 
 // practice copies of today's pad, so the cards can be used without saving anything
 let prac = null;
@@ -45,50 +45,88 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  const sw = `<div class="ptlook" role="group" aria-label="Which look"><button type="button" data-look="3" class="${look === '3' ? 'on' : ''}">Look 3 · Hold to talk</button><button type="button" data-look="6" class="${look === '6' ? 'on' : ''}">Look 6 · Living cards</button></div>`;
-  return `<div class="pt" id="ptRoot">${sw}${look === '3' ? hold() : chat()}</div>`;
+  return `<div class="pt" id="ptRoot">${hold()}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
-  root.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { look = b.dataset.look; localStorage.setItem('mp.ptlook', look); stopRec(); rerender(); });
-  if (look === '3') bindHold(root); else bindChat(root);
+  bindHold();
 }
 
-// ---------- Look 3: hold to talk ----------
-let h = { state: 'idle', said: '', live: '', res: null, typing: false };
+// ---------- Look 3: hold to talk (PT tab, Today and every section tab) ----------
+// PT and Today: PT sorts what you said across sections, then "Save all" puts it in your pad.
+// A section tab (Mind Sweep, Done, Gratitude, Journal, Reflect, Quotes): what you say goes straight into that section.
+const HINT = {
+  pt: 'Hold anywhere here and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
+  sweep: 'Hold and say what’s on your mind to do.', done: 'Hold and say a win.', gratitude: 'Hold and say what you’re grateful for.',
+  journal: 'Hold and talk it out. It saves to Let’s Journal.', reflections: 'Hold and say what went well, or what you’d change.', quotes: 'Hold and say a quote to keep.',
+};
+const BIG = t => t === 'pt'; // the PT tab is the big hold-anywhere mic; every other tab gets a small one at the side
+let h = { target: '', state: 'idle', said: '', live: '', res: null, typing: false, saved: false };
 let rec = null, recWant = false, pressAt = 0, tapMode = false;
-function hold() {
-  const words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
-  const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' ? '<span class="pthint">Hold the ring and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.</span>' : '';
-  const listening = h.state === 'listening';
-  const bars = Array.from({ length: 28 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
-  const caption = listening ? (tapMode ? 'Listening… tap the ring to finish' : 'Let go to log it') : h.state === 'thinking' ? 'PT is sorting it…' : SR ? 'Hold to talk · or tap to start and stop' : 'Type below. Voice needs Chrome or Safari';
-  const res = h.res ? `<div class="ptreply">${esc(h.res.reply)}</div>${filed(h.res.items)}<button type="button" class="ptagain">Say something else</button>` : '';
-  return `<div class="pth${listening ? ' on' : ''}${h.state === 'thinking' ? ' busy' : ''}">
-    <div class="ptsaid" aria-live="polite">${text}</div>
-    ${h.res ? '' : `<button type="button" class="ptring" aria-label="Hold to talk to PT"><span class="ptmic">${MIC}</span></button>
-    <div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>
-    <div class="ptchips"><span class="ptchip g">Gratitude</span><span class="ptchip m">Done list</span><span class="ptchip a">Mind Sweep</span></div>
-    <div class="ptcap">${caption}</div>`}
-    ${res}
-    ${h.typing ? `<form class="pttype"><textarea rows="3" maxlength="3000" placeholder="Type what you'd say…"></textarea><button type="submit">Sort it</button></form>` : h.res || h.state !== 'idle' ? '' : '<button type="button" class="pttypebtn">Type instead</button>'}
+const fresh = target => ({ target, state: 'idle', said: '', live: '', res: null, typing: false, saved: false });
+function resHtml() {
+  if (!h.res) return '';
+  const items = h.res.items || [];
+  return `<div class="ptreply">${esc(h.res.reply)}</div>${items.length ? `<div class="ptfiled">${items.map((x, i) => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${h.saved ? '<span class="ptok">✓</span>' : `<button type="button" class="ptx" data-x="${i}" aria-label="Leave this one out">×</button>`}</div>`; }).join('')}</div>` : ''}
+    <div class="ptacts">${h.saved ? '<span class="ptsaved">Saved to your Progress Pad ✓</span>' : items.length ? '<button type="button" class="ptsave">Save all to my pad</button>' : ''}<button type="button" class="ptagain">${h.saved ? 'Say something else' : 'Start again'}</button></div>`;
+}
+// living cards tabs: PT's line with a small hold-to-talk ring beside it. PT sorts what you say into every section.
+function sidePart(target, greet) {
+  const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
+  const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
+  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? 'Hold the mic and talk. PT files it everywhere.' : '';
+  const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
+  return `<div class="pth ptside${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
+    <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
+    ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Hold to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
+    ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
   </div>`;
 }
-function bindHold(root) {
-  const ring = root.querySelector('.ptring');
-  if (ring) {
-    ring.addEventListener('pointerdown', e => { e.preventDefault(); if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
+export function ringPart(target, greet) {
+  if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
+  if (!BIG(target)) return sidePart(target, greet);
+  const big = true, words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
+  const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' && big ? `<span class="pthint">${HINT[target]}</span>` : '';
+  const listening = h.state === 'listening', busy = h.state === 'thinking';
+  const bars = Array.from({ length: big ? 28 : 20 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
+  const caption = listening ? (tapMode ? 'Listening… tap the ring to finish' : 'Let go to log it') : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? 'Hold anywhere to talk · or tap to start and stop' : 'Voice needs Chrome or Safari. Type below instead';
+  const res = resHtml();
+  return `<div class="pth${!h.res && !h.typing ? ' hold' : ''}${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
+    ${big || words ? `<div class="ptsaid" aria-live="polite">${text}</div>` : ''}
+    ${h.res ? '' : `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button>
+    ${big || listening ? `<div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
+    ${big ? '<div class="ptchips"><span class="ptchip g">Gratitude</span><span class="ptchip m">Done list</span><span class="ptchip a">Mind Sweep</span></div>' : ''}
+    <div class="ptcap">${caption}</div>`}
+    ${res}
+    ${big ? (h.typing ? `<form class="pttype"><textarea rows="3" maxlength="3000" placeholder="Type what you'd say…"></textarea><button type="submit">Sort it</button></form>` : h.res || h.state !== 'idle' ? '' : '<button type="button" class="pttypebtn">Type instead</button>') : ''}
+  </div>`;
+}
+function hold() { return ringPart('pt'); }
+export function ringMount() {
+  const root = document.querySelector('#padList .pth'); if (!root) return;
+  const ring = BIG(h.target) && !h.res && !h.typing ? root : root.querySelector('.ptring');
+  if (ring && !h.res) {
+    ring.addEventListener('pointerdown', e => { if (ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a')) return; e.preventDefault(); if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
     const up = () => { if (h.state !== 'listening' || tapMode) return; if (Date.now() - pressAt < 350) { tapMode = true; rerender(); return; } stopRec(); };
     ring.addEventListener('pointerup', up); ring.addEventListener('pointercancel', up);
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
-  root.querySelector('.ptagain')?.addEventListener('click', () => { h = { state: 'idle', said: '', live: '', res: null, typing: false }; rerender(); });
-  root.querySelector('.pttypebtn')?.addEventListener('click', () => { h.typing = true; rerender(); root.ownerDocument.querySelector('.pttype textarea')?.focus(); });
+  root.querySelector('.ptagain')?.addEventListener('click', () => { h = fresh(h.target); rerender(); });
+  root.querySelectorAll('.ptx').forEach(b => b.onclick = () => { h.res.items.splice(+b.dataset.x, 1); rerender(); });
+  root.querySelector('.ptsave')?.addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…'; let ok = 0;
+    for (const x of h.res.items) { try { await saveEntry(x.kind, x.text, true); ok++; } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
+    if (ok) { h.saved = true; navigator.vibrate?.(15); toast(`Saved ${ok} to your Progress Pad ✓`, false, 2500); }
+    rerender();
+  });
+  root.querySelector('.pttypebtn')?.addEventListener('click', () => { h.typing = true; rerender(); document.querySelector('.pttype textarea')?.focus(); });
   root.querySelector('.pttype')?.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); const t = e.target.querySelector('textarea').value.trim(); if (t) { h.said = t; h.typing = false; sortIt(); } });
 }
+function bindHold() { ringMount(); }
 function startRec() {
-  if (!SR) { h.typing = true; rerender(); return; }
-  h = { state: 'listening', said: '', live: '', res: null, typing: false }; recWant = true;
+  const target = h.target;
+  if (!SR) { if (BIG(target)) { h.typing = true; rerender(); } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
+  h = { ...fresh(target), state: 'listening' }; recWant = true;
   const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
   r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
   r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { toast('Allow the microphone to talk to PT.', true); recWant = false; } };
@@ -100,8 +138,12 @@ function startRec2() { const keep = h.said; const r = new SR(); rec = r; r.lang 
   r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = (keep + ' ' + fin).trim(); h.live = live.trim(); paintSaid(); };
   r.onend = () => { rec = null; finish(); }; r.start(); }
 function stopRec() { recWant = false; if (rec) { try { rec.stop(); } catch { finish(); } } else if (h.state === 'listening') finish(); }
-function finish() { if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = ''; if (!h.said) { h.state = 'idle'; rerender(); return; } sortIt(); }
-function paintSaid() { const el = document.querySelector('#ptRoot .ptsaid'); if (!el) return; const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
+async function finish() {
+  if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
+  if (!h.said) { h.state = 'idle'; rerender(); return; }
+  sortIt();
+}
+function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {
   h.state = 'thinking'; rerender(); navigator.vibrate?.(8);
   try { const r = await ask({ mode: 'sort', text: h.said }); h.res = r; h.state = 'done'; }

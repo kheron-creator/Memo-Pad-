@@ -785,13 +785,23 @@ function vizSubUi() { const r = $('vizSub'); if (!r) return; const on = !!VIZ_LO
 function nextViz() { const k = Object.keys(VIZ_LOOKS); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'wave'; }
 document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'viz') { setViz(nextViz()); return; } if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); const was = vizStyle; setViz(b.dataset.v); padFull(b.dataset.v === 'pad', was === 'pad'); });
 // Pad fills the whole screen when tapped; scroll down for play, pause and chapters. Leaving the Pad brings the player back into view.
+// Pad fills the screen only down to the play/skip row and Favourite, so those stay in view (Kheron)
+function padFit() {
+  try {
+    const card = $('card'), view = $('view'); if (!card || !view) return;
+    const below = Math.max(0, card.getBoundingClientRect().bottom - view.getBoundingClientRect().bottom);
+    document.body.style.setProperty('--padBelow', Math.round(Math.min(below, 260)) + 'px');
+  } catch {}
+}
+addEventListener('resize', () => { if (document.body.classList.contains('padmode')) padFit(); });
 function padFull(into, wasPad) {
   requestAnimationFrame(() => { try {
-    if (into) { if (matchMedia('(min-width:821px)').matches) $('card').scrollTo({ top: $('view').offsetTop, behavior: 'smooth' }); else $('view').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    if (into) { padFit(); if (matchMedia('(min-width:821px)').matches) $('card').scrollTo({ top: $('view').offsetTop, behavior: 'smooth' }); else $('view').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     else if (wasPad) { window.scrollTo({ top: 0, behavior: 'smooth' }); $('card').scrollTo({ top: 0, behavior: 'smooth' }); }
   } catch {} });
 }
 setViz(vizStyle);
+requestAnimationFrame(() => { if (vizStyle === 'pad') padFit(); });
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
 function drawMiniWave(d, cv, wx, t, cols) {
   if (!cur || !cur.peaks) return; const W = cv.width, H = cv.height, p = cur.peaks, pps = W / 9, bw = pps / BPS, mid = H / 2;

@@ -919,3 +919,10 @@ body.padmode .view{flex:0 0 auto;min-height:calc(100vh - env(safe-area-inset-top
   body.padmode .card{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
   body.padmode .view{min-height:calc(100vh - 72px);min-height:calc(100dvh - 72px);scroll-margin-top:0}
 }
+
+/* looks under Visualiser: Waves, Listen Time, Captions, Bars, Circle */
+.vizsub{position:absolute;left:50%;top:44px;transform:translateX(-50%);display:flex;gap:2px;background:#111113cc;border:1px solid #2c2c31;border-radius:16px;padding:3px;z-index:2;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none;transition:opacity .4s}
+.vizsub::-webkit-scrollbar{display:none}
+.vizsub button{border:0;background:none;color:#9a9aa0;font-weight:700;font-size:12px;padding:6px 10px;border-radius:13px;white-space:nowrap;min-height:30px}
+.vizsub button.on{background:#fff;color:#000}
+#waveWrap.idle .vizsub{opacity:0;pointer-events:none}

@@ -162,7 +162,11 @@ function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'
 async function sortIt() {
   h.state = 'thinking'; rerender(); navigator.vibrate?.(8);
   try { const r = await ask({ mode: 'sort', text: h.said }); h.res = r; h.state = 'done'; }
-  catch (e) { toast(e.message, true); h.state = 'idle'; }
+  catch (e) { toast(e.message, true); h.state = 'idle'; rerender(); return; }
+  // saves straight away: no Save button to press
+  const items = h.res.items || []; let ok = 0;
+  for (const x of items) { try { await saveEntry(x.kind, x.text, true); ok++; } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
+  if (ok) { h.saved = true; navigator.vibrate?.(15); toast(`Saved ${ok} to your Progress Pad ✓`, false, 2500); }
   rerender();
 }
 

@@ -887,3 +887,19 @@ body.padmode .ctrls{margin-top:4px}
 .ptsend{background:#fff}.ptsend:disabled{opacity:.4}
 .ptmicb.on{background:#E10195;color:#fff;animation:ptpulse 1.4s infinite}
 @media (prefers-reduced-motion:reduce){.pth.on .ptring,.ptbars.on i,.ptmicb.on,.ptdots i{animation:none}}
+/* hold-to-talk on every Pad tab */
+.pth.mini{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:10px 14px;padding:6px 4px 4px}
+.pth.mini .ptring{width:62px;height:62px}
+.pth.mini .ptring::before{inset:4px}
+.pth.mini .ptring .ptmic{transform:scale(1.1)}
+.pth.mini .ptcap{flex:1 1 160px;text-align:left;font-size:15px}
+.pth.mini .ptsaid{flex:1 0 100%;min-height:0;font-size:18px;order:-1}
+.pth.mini .ptbars{flex:1 0 100%;height:26px;justify-content:center}
+.pth.mini.on .ptcap,.pth.mini.busy .ptcap{flex:0 0 auto}
+.ptacts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center}
+.ptsave{border:0;background:#25DD5F;color:#000;font-weight:800;border-radius:999px;padding:11px 20px;min-height:44px}
+.ptsave:disabled{opacity:.6}
+.ptsaved{color:#25DD5F;font-weight:800}
+.ptf .ptx{margin-left:auto;border:0;background:none;color:#8d8d94;font-size:22px;line-height:1;padding:0 4px;min-width:32px;min-height:32px}
+.ptf .ptok{margin-left:auto;color:#25DD5F;font-weight:800}
+.ptf>span:nth-child(2){flex:1}

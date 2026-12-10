@@ -11,7 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
-import { ptInit, ptPart, ptMount, stopPt } from './ptchat.js';
+import { ptInit, ptPart, ptMount, stopPt, ringPart, ringMount } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 
@@ -2031,8 +2031,11 @@ const sweepRow = (x, done) => {
   return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
 };
 function padPart(k) {
-  const P = padData;
   if (k === 'pt') return ptPart();
+  return k === 'pillars' ? padPart1(k) : ringPart(k) + padPart1(k);
+}
+function padPart1(k) {
+  const P = padData;
   if (k === 'today') {
     const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
     return padH('Triggers') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
@@ -2060,10 +2063,10 @@ function padRender(msg) {
   const L = $('padList'), top = L.scrollTop;
   L.innerHTML = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
-  if (padSec === 'pt' && padData && !msg) ptMount();
+  if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
-ptInit({ toast, getPad: () => padData, rerender: () => padRender() });
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText });
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
 $('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
@@ -2111,6 +2114,17 @@ $('padList').addEventListener('click', e => {
   rec.onend = () => { padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (inp.value.trim()) inp.focus({ preventScroll: true }); };
   try { rec.start(); padRec = rec; b.classList.add('on'); f.classList.add('listening'); inp.placeholder = 'Listening… tap the mic again to stop'; } catch { toast('Could not start the microphone.', true); }
 });
+// save one line into a section (used by hold-to-talk). quiet = no toast (Save all shows its own)
+async function padSaveText(kind, text, quiet) {
+  if (!padData || !user) throw new Error('Sign in first');
+  text = String(text || '').trim(); if (!text) return; const day = padData.day, u = user.id;
+  if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return; }
+  if (!PAD_WRITE[kind]) throw new Error('Unknown section');
+  let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
+  if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
+  const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
+  padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (!quiet) toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
+}
 // add to Mind Sweep, Done, Gratitude, Reflections or Quotes, straight into the Progress Pad
 $('padList').addEventListener('submit', async e => {
   e.preventDefault(); e.stopPropagation();

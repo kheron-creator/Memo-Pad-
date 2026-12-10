@@ -936,3 +936,11 @@ body.padmode .padsec{padding-top:4px}
   body.padmode .view{margin-top:0}
   body.padmode .padsec button{min-height:38px;font-size:15px}
 }
+/* Pad tabs: pages of four, swipe left/right, dots underneath */
+.padsec{display:flex;gap:0;padding:4px 0 2px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}
+.padpg{flex:0 0 100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:0 12px;scroll-snap-align:start;box-sizing:border-box}
+.padsec .padpg button{min-width:0;padding:7px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+body.padmode .padsec .padpg button{font-size:14px}
+.paddots{display:flex;justify-content:center;gap:6px;padding:4px 0 6px;flex:0 0 auto}
+.paddots button{width:6px;height:6px;padding:0;border:0;border-radius:50%;background:#3a3a40}
+.paddots button.on{background:#fff}

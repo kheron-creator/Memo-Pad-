@@ -1974,6 +1974,9 @@ async function quoteToPad(f, title) {
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
 const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['pillars', 'Pillars']];
+// Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['journal', 'reflections', 'pillars', 'gratitude'], ['quotes']];
+const PAD_TAB = { pillars: 'Six Pillars' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';
@@ -2086,7 +2089,7 @@ function padPart1(k) {
 }
 function padRender(msg) {
   if (!$('padView') || $('padView').hidden) return;
-  $('padSec').innerHTML = PAD_SECS.map(([k, n]) => `<button type="button" class="${k === padSec ? 'on' : ''}" data-s="${k}">${n}</button>`).join('');
+  padTabs();
   const L = $('padList'), top = L.scrollTop;
   L.innerHTML = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
@@ -2094,6 +2097,24 @@ function padRender(msg) {
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
 ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText });
+function padTabs() {
+  const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
+  if (!box.firstElementChild) {
+    box.innerHTML = PAD_PAGES.map((pg, i) => `<div class="padpg" data-pg="${i}">${pg.map(k => `<button type="button" data-s="${k}">${PAD_TAB[k] || name[k]}</button>`).join('')}</div>`).join('');
+    const dots = document.createElement('div'); dots.className = 'paddots'; dots.id = 'padDots';
+    dots.innerHTML = PAD_PAGES.map((_, i) => `<button type="button" data-pg="${i}" aria-label="Tab page ${i + 1}"></button>`).join('');
+    box.after(dots);
+    dots.addEventListener('click', e => { const d = e.target.closest('button[data-pg]'); if (!d) return; e.stopPropagation(); padPage(+d.dataset.pg, true); });
+    box.addEventListener('scroll', () => padDots(Math.round(box.scrollLeft / Math.max(1, box.clientWidth))), { passive: true });
+    requestAnimationFrame(() => padPage(PAD_PAGES.findIndex(pg => pg.includes(padSec)), false));
+  }
+  box.querySelectorAll('button[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === padSec));
+  if (padTabsSec && padTabsSec !== padSec) { const i = PAD_PAGES.findIndex(pg => pg.includes(padSec)), cur = Math.round(box.scrollLeft / Math.max(1, box.clientWidth)); if (i !== cur) padPage(i, true); }
+  padTabsSec = padSec;
+}
+let padTabsSec = '';
+function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0; box.scrollTo({ left: i * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); padDots(i); }
+function padDots(i) { document.querySelectorAll('#padDots button').forEach((d, j) => d.classList.toggle('on', j === i)); }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
 $('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });

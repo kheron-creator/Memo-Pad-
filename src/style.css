@@ -951,3 +951,10 @@ body.padmode .padsec .padpg button{font-size:14px}
 body.padmode .padlist{overscroll-behavior:contain}
 .ppil input{touch-action:none}
 .padsec{touch-action:pan-x}
+/* favourite chapters */
+.chap .cfav{background:none;border:0;color:var(--dim);font-size:18px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;line-height:1}
+.chap .cfav.on{color:#FFB000}
+@media (hover:hover){.chap .cfav:hover{background:#ffffff12;color:#fff}.chap .cfav.on:hover{color:#FFB000}}
+.favh{display:flex;align-items:center;justify-content:space-between;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);font-weight:700;margin:6px 2px 8px}
+.favmini{border:0;background:#25DD5F;color:#000;font-weight:800;font-size:12px;letter-spacing:0;text-transform:none;border-radius:999px;padding:5px 11px}
+#favChaps{margin-bottom:14px}

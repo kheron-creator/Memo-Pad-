@@ -112,7 +112,7 @@ async function start(u) {
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => t.user_id === u.id || t.is_shared);
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
-  loadPlaylists(); loadFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
+  loadPlaylists(); loadFavs(); loadChFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
   renderCats(); renderLib(); if (!openDeep()) { if (tracks[0]) select(tracks[0]); else showEmpty(); }
   requestAnimationFrame(loop);
   await refresh();
@@ -1079,8 +1079,9 @@ function renderChapters() {
   cur.chapters.sort((a, b) => a.t - b.t);
   cur.chapters.forEach((c, k) => {
     const d = document.createElement('div'); d.className = 'chap'; d.style.setProperty('--c', CHAP_COLS[k % CHAP_COLS.length]); d.dataset.k = k;
-    d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm">${short(c.t)}</div></div><button class="del add" title="Add to a playlist">+</button>${own ? '<button class="del" title="Delete">✕</button>' : ''}`;
+    d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm">${short(c.t)}</div></div><button class="cfav${chFavIdx(cur.id, c.t) >= 0 ? ' on' : ''}" type="button" title="Favourite this chapter" aria-label="Favourite this chapter" aria-pressed="${chFavIdx(cur.id, c.t) >= 0}">${chFavIdx(cur.id, c.t) >= 0 ? '★' : '☆'}</button><button class="del add" title="Add to a playlist">+</button>${own ? '<button class="del" title="Delete">✕</button>' : ''}`;
     const tt = d.querySelector('.t'); tt.textContent = c.title;
+    d.querySelector('.cfav').onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; toggleChFav({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, title: c.title }); };
     d.querySelector('.add').onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; openAddPl({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, label: `${cur.title} · ${c.title}` }); };
     d.onclick = () => { if (tt.isContentEditable) return; playFrom(c.t); };
     if (own) {
@@ -1716,8 +1717,10 @@ async function copyText(t) {
 function playFav(f) { const t = tracks.find(x => x.id === f.m); if (!t) return; stopPlaylist(); closeLib(); $('favDlg').classList.remove('open'); const go = () => { audio.currentTime = f.t0; audio.play().catch(() => {}); }; if (cur === t) go(); else { select(t); audio.addEventListener('loadedmetadata', go, { once: true }); } }
 const favList = () => favs.filter(f => tracks.some(t => t.id === f.m));
 function renderFavDlg() {
+  try { renderChFavs(); } catch {}
   const list = favList(), L = $('favList'); L.innerHTML = '';
-  $('favLead').textContent = list.length ? `${list.length} favourite line${list.length > 1 ? 's' : ''}, newest first.` : 'No favourites yet. While a memo plays, press ☆ FAVOURITE to save the line you hear.';
+  const nCh = chFavList().length;
+  $('favLead').textContent = !list.length && nCh ? `${nCh} favourite chapter${nCh > 1 ? 's' : ''}. Tap ☆ on a chapter to add more.` : list.length ? `${list.length} favourite line${list.length > 1 ? 's' : ''}, newest first.` : 'No favourites yet. While a memo plays, press ☆ FAVOURITE to save the line you hear.';
   document.querySelector('#favDlg .favtools').hidden = !list.length;
   list.forEach(f => {
     const t = tracks.find(x => x.id === f.m), d = document.createElement('div'); d.className = 'fvrow';
@@ -1729,6 +1732,30 @@ function renderFavDlg() {
     L.appendChild(d);
   });
 }
+// Favourite chapters (Kheron): a star on each chapter row; they show at the top of Your favourites
+var chFavs = [];
+const chFavKey = () => 'mp.favch.' + (user ? user.id : 'x');
+function loadChFavs() { try { chFavs = JSON.parse(localStorage.getItem(chFavKey())) || []; } catch { chFavs = []; } }
+function chFavIdx(m, t0) { return (chFavs || []).findIndex(f => f.m === m && Math.abs(f.t0 - t0) < 0.5); }
+function toggleChFav(f) {
+  const x = chFavIdx(f.m, f.t0);
+  if (x >= 0) { chFavs.splice(x, 1); toast('Chapter removed from favourites.', false, 2000); }
+  else { chFavs.unshift({ ...f, at: Date.now() }); navigator.vibrate?.(10); toast('Chapter saved to favourites ★', false, 4000, { label: 'See all', run: openFavs }); }
+  localStorage.setItem(chFavKey(), JSON.stringify(chFavs)); renderChapters(); if ($('favDlg').classList.contains('open')) renderFavDlg();
+}
+const chFavList = () => chFavs.filter(f => tracks.some(t => t.id === f.m));
+function renderChFavs() {
+  const list = chFavList(), L = $('favChaps'); $('favChapBox').hidden = !list.length; L.innerHTML = '';
+  list.forEach(f => {
+    const t = tracks.find(x => x.id === f.m), d = document.createElement('div'); d.className = 'fvrow';
+    d.innerHTML = `<div class="fvtx"></div><div class="fvft"><span class="fvmt">${esc(t.title)} · ${short(f.t0)}</span><button type="button" class="fvb" data-a="play" title="Play" aria-label="Play this chapter"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button><button type="button" class="fvb" data-a="del" title="Remove" aria-label="Remove from favourites">★</button></div>`;
+    d.querySelector('.fvtx').textContent = f.title;
+    d.querySelector('[data-a=play]').onclick = () => playFav(f);
+    d.querySelector('[data-a=del]').onclick = () => toggleChFav(f);
+    L.appendChild(d);
+  });
+}
+$('favChapAll').onclick = () => { const list = chFavList(); if (!list.length) return; $('favDlg').classList.remove('open'); startPlaylist({ name: 'Favourite chapters', items: list.map(f => ({ m: f.m, t0: f.t0, t1: f.t1, label: f.title })) }, 0); closeLib(); };
 function openFavs() { renderFavDlg(); $('favDlg').classList.add('open'); }
 $('favBtn').onclick = openFavs;
 $('favClose').onclick = () => $('favDlg').classList.remove('open');

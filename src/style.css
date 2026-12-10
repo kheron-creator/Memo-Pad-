@@ -944,3 +944,10 @@ body.padmode .padsec .padpg button{font-size:14px}
 .paddots{display:flex;justify-content:center;gap:6px;padding:4px 0 6px;flex:0 0 auto}
 .paddots button{width:6px;height:6px;padding:0;border:0;border-radius:50%;background:#3a3a40}
 .paddots button.on{background:#fff}
+/* Phone: Pad stops above play/skip + Favourite, so they stay on screen; sliders don't drag the page */
+@media (max-width:820px){
+  body.padmode .view{min-height:0;height:calc(100vh - var(--padBelow,160px) - env(safe-area-inset-top));height:calc(100dvh - var(--padBelow,160px) - env(safe-area-inset-top))}
+}
+body.padmode .padlist{overscroll-behavior:contain}
+.ppil input{touch-action:none}
+.padsec{touch-action:pan-x}

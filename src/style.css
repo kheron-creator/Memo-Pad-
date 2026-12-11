@@ -958,3 +958,20 @@ body.padmode .padlist{overscroll-behavior:contain}
 .favh{display:flex;align-items:center;justify-content:space-between;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);font-weight:700;margin:6px 2px 8px}
 .favmini{border:0;background:#25DD5F;color:#000;font-weight:800;font-size:12px;letter-spacing:0;text-transform:none;border-radius:999px;padding:5px 11px}
 #favChaps{margin-bottom:14px}
+
+/* caption styles */
+.capst{bottom:8px;opacity:.55;transition:opacity .2s}.capst:hover,.capst:focus-within{opacity:1}
+.cappv{font-size:clamp(13px,3.2vw,17px);color:#77777d;margin-bottom:12px;max-width:90%;filter:blur(1.2px);opacity:.7}
+.cappv:empty{display:none}
+.capcnt{position:absolute;top:66px;left:18px;right:18px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;color:#9a9aa0;font-weight:600;letter-spacing:.3px}
+.capcnt[hidden]{display:none}
+.capcnt i{display:block;width:min(180px,50%);height:3px;border-radius:2px;background:#ffffff1c;overflow:hidden}.capcnt b{display:block;height:100%;background:#25DD5F;border-radius:2px;transition:width .4s}
+.capv.cs-sweep .capline,.capv.cs-marker .capline,.capv.cs-lyric .capline{text-shadow:none}
+.capv.cs-sweep .capline span{color:#ffffff59;transition:color .18s}
+.capv.cs-sweep .capline span.sd{color:#fff}
+.capv.cs-sweep .capline span.on{color:#25DD5F}
+.capv.cs-marker .capline span{padding:0 .08em;border-radius:.2em;background:linear-gradient(#ffb00000,#ffb00000) no-repeat 0 85%/0 40%;transition:background-size .3s ease}
+.capv.cs-marker .capline span.on{background-image:linear-gradient(#FFB000aa,#FFB000aa);background-size:100% 40%}
+.capv.cs-lyric .capline{font-size:clamp(22px,5.6vw,38px);font-weight:700}
+.capv.cs-lyric .capline span{opacity:.55;transition:opacity .2s}.capv.cs-lyric .capline span.sd,.capv.cs-lyric .capline span.on{opacity:1}
+.capv.cs-lyric .capnx{filter:blur(1.2px);font-size:clamp(13px,3.2vw,17px)}

@@ -1,5 +1,6 @@
 // Lofi scenes: four calm rain scenes and a breathing circle in the Progress Today colours, all drawn in code (nothing to download).
 // Shared by the app and the public listen page.
+import { ART_SVG } from './lofiart.js';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lofiLogo = new Image(); lofiLogo.src = '/logo.png';
 const lofiRnd = (i, n) => { const x = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -40,6 +41,32 @@ export function breathAt(now) {
   if (t < 6) return { v: 1, word: 'Hold' };
   if (t < 12) return { v: 1 - ease((t - 6) / 6), word: 'Breathe out' };
   return { v: 0, word: 'Rest' };
+}
+
+// art scenes: the painting is an SVG made into an image once per size; returns null until it has loaded
+const artCache = {};
+function artImg(key, W, H) {
+  const id = key + ':' + W + 'x' + H; let c = artCache[key];
+  if (!c || c.id !== id) {
+    const im = new Image(); c = artCache[key] = { id, im, ok: false };
+    im.onload = () => { c.ok = true; };
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 400 330" preserveAspectRatio="xMidYMid slice">${ART_SVG[key]()}</svg>`;
+    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  return c.ok ? c.im : null;
+}
+// map the painting's 400x330 grid onto the screen (it fills the screen, cropping the edges like a cover photo)
+function artMap(W, H) { const k = Math.max(W / 400, H / 330); return { k, ox: (W - 400 * k) / 2, oy: (H - 330 * k) / 2 }; }
+function artScene(key, bg, o) {
+  return (x, W, H, M, e, now) => {
+    const im = artImg(key, W, H); x.fillStyle = bg; x.fillRect(0, 0, W, H); if (im) x.drawImage(im, 0, 0, W, H);
+    const { k, ox, oy } = artMap(W, H), X = v => ox + v * k, Y = v => oy + v * k;
+    (o.lights || []).forEach(([lx, ly, r, col], i) => lofiSoft(x, X(lx + Math.sin(now * 0.2 + i) * 6), Y(ly + Math.cos(now * 0.17 + i * 2) * 4), r * k, col, 0.14 + 0.08 * Math.sin(now * 0.5 + i) + e * 0.1));
+    if (o.lamp) { const [lx, ly, r] = o.lamp; lofiSoft(x, X(lx), Y(ly), r * k, '#ffd27a', 0.16 + 0.05 * Math.sin(now * 0.8) + e * 0.12); }
+    if (o.rain) { const [rx, ry, rw, rh, col, n] = o.rain; x.save(); x.beginPath(); x.rect(X(rx), Y(ry), rw * k, rh * k); x.clip(); lofiRain(x, W, H, now, n, Math.max(6, 14 * k), col, 0.55, X(rx), Y(ry), rw * k, rh * k); x.restore(); }
+    if (o.steam) { const [sx, sy] = o.steam; x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = Math.max(1, 2.2 * k); x.lineCap = 'round';
+      for (let j = 0; j < 2; j++) { const p = (now / 2.8 + j / 2) % 1, bx = X(sx + j * 8), by = Y(sy) - p * 26 * k; x.globalAlpha = 1 - p; x.beginPath(); x.moveTo(bx, by); x.bezierCurveTo(bx - 6 * k, by - 8 * k, bx + 6 * k, by - 12 * k, bx, by - 22 * k); x.stroke(); } x.globalAlpha = 1; }
+  };
 }
 export const LOFI_DRAW = {
   glass(x, W, H, M, e, now) { // 1. a rainy window at night, city lights blurred behind it, drops running down the glass
@@ -132,6 +159,21 @@ export const LOFI_DRAW = {
     x.strokeStyle = '#00000018'; x.lineWidth = 2; x.beginPath(); x.moveTo(-150, 0); x.lineTo(150, 0); x.stroke();
     const ink = lofiInk(); if (ink) { const lw = 180, lh = lw * ink.height / ink.width; x.globalAlpha = 0.85; x.drawImage(ink, -lw / 2, 30 - lh / 2, lw, lh); x.globalAlpha = 1; } // the logo, printed on the paper
     x.restore();
+  },
+  anime: artScene('anime', '#1a1630', { rain: [40, 26, 320, 196, 'rgba(207,216,255,.45)', 60], lamp: [300, 205, 95], steam: [158, 204], lights: [[262, 124, 22, '#25DD5F'], [102, 142, 20, '#E10195']] }),
+  water: artScene('water', '#e9e1d2', { rain: [30, 20, 340, 215, 'rgba(59,74,138,.35)', 40], lamp: [320, 215, 90], steam: [158, 200] }),
+  minimal: artScene('minimal', '#1a1840', { rain: [0, 0, 400, 276, 'rgba(255,255,255,.28)', 26], lamp: [300, 250, 70], steam: [92, 248], lights: [[90, 150, 34, '#25DD5F'], [180, 190, 38, '#FFB000'], [285, 130, 40, '#E10195']] }),
+  paper: artScene('paper', '#1a2350', { rain: [36, 22, 328, 226, 'rgba(158,201,255,.5)', 36], lamp: [318, 235, 85], steam: [160, 230] }),
+  candle(x, W, H, M, e, now) { // one candle in the dark; the flame sways and the glow breathes with the voice
+    x.fillStyle = '#070605'; x.fillRect(0, 0, W, H);
+    const cx = W / 2, top = H * 0.5, s = M / 330;
+    lofiSoft(x, cx, top - 30 * s, 150 * s, '#ffb347', 0.13 + 0.04 * Math.sin(now * 1.3) + e * 0.12);
+    x.fillStyle = '#efe6d4'; x.beginPath(); x.roundRect ? x.roundRect(cx - 20 * s, top, 40 * s, 110 * s, 6 * s) : x.rect(cx - 20 * s, top, 40 * s, 110 * s); x.fill();
+    x.fillStyle = '#00000022'; x.fillRect(cx + 6 * s, top, 14 * s, 110 * s);
+    x.strokeStyle = '#3a2a1a'; x.lineWidth = Math.max(1, 2 * s); x.beginPath(); x.moveTo(cx, top); x.lineTo(cx, top - 8 * s); x.stroke();
+    const sw = Math.sin(now * 2.1) * 3 * s + Math.sin(now * 5.3) * 1.2 * s, fh = (56 + Math.sin(now * 3.7) * 4) * s;
+    const flame = (w, h, col) => { x.fillStyle = col; x.beginPath(); x.moveTo(cx, top - 4 * s); x.bezierCurveTo(cx - w, top - 4 * s - h * 0.35, cx + sw * 0.5 - w * 0.4, top - h * 0.8, cx + sw, top - 4 * s - h); x.bezierCurveTo(cx + sw * 0.5 + w * 0.4, top - h * 0.8, cx + w, top - 4 * s - h * 0.35, cx, top - 4 * s); x.fill(); };
+    flame(14 * s, fh, '#ffcf6a'); flame(6 * s, fh * 0.5, '#fff6d8');
   },
   breathe(x, W, H, M, e, now) { // 5. a calm breathing circle; it grows as you breathe in and settles as you breathe out, and lifts a little with the voice
     x.drawImage(lofiLayer('breathe', W, H, g => {

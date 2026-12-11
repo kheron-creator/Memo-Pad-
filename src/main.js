@@ -898,7 +898,7 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.textBaseline = 'alphabetic';
 }
 // ---------- Lofi view: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download) ----------
-const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' } };
+const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' }, anime: { name: 'Anime night', e: '🌙' }, water: { name: 'Watercolour', e: '🎨' }, minimal: { name: 'Calm gradient', e: '🌌' }, paper: { name: 'Paper city', e: '🏙' }, candle: { name: 'Candle', e: '🕯' } };
 // the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
 function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if (b.dataset.e === e) return; const first = !b.dataset.e; b.dataset.e = e; b.textContent = e + ' Lofi'; b.title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void b.offsetWidth; b.classList.add('lofipop'); } }); }
 let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
@@ -998,16 +998,45 @@ function drawVizFull() {
 }
 // Captions view: the line being said, big, with the next one small underneath (like the Reader)
 var capShown = null; // var: setViz runs before this line
+// caption styles (from Kheron's picker likes F, H, J, N): plain, karaoke sweep, lyric scroll, highlighter; "# Count" adds "affirmation 5 of 50"
+const CAP_STYLES = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight' };
+let capSt = CAP_STYLES[localStorage.getItem('mp.capst')] ? localStorage.getItem('mp.capst') : 'plain', capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
+function capStUi() {
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="count" class="${capCount ? 'on' : ''}" title="Show which affirmation you are on"># Count</button>`;
+  const v = $('capView'); Object.keys(CAP_STYLES).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCount; capShown = null; capCntKey = '';
+}
+$('capSt').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button[data-k]'); if (!b) return;
+  if (b.dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = b.dataset.k; localStorage.setItem('mp.capst', capSt); } capStUi(); });
+['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
+capStUi();
+const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// which affirmation (sentence) of the chapter is playing: counts sentence starts from the chapter's first word
+function capCounter(t, j) {
+  const k = chapterAt(t), ch = k >= 0 ? cur.chapters[k] : null, t0 = ch ? ch.t : 0, t1 = k >= 0 && cur.chapters[k + 1] ? cur.chapters[k + 1].t : Infinity;
+  const W = cur.words; let n = 0, tot = 0, i = 0;
+  while (i < W.length && dispSt[i] < t0 - 0.05) i++;
+  while (i < W.length && dispSt[i] < t1 - 0.05) { const [, e] = sentenceAt(i); tot++; if (i <= j) n = tot; i = e + 1; }
+  $('capCntT').textContent = tot ? `Affirmation ${Math.max(1, n)} of ${tot}` : ''; $('capCntB').style.width = (tot ? Math.max(1, n) / tot * 100 : 0) + '%';
+}
 function drawCap() {
   if (!cur) return;
   const t = audio.currentTime || 0, k = chapterAt(t);
   $('capCh').textContent = k >= 0 && cur.chapters.length > 1 ? cur.chapters[k].title : cur.title || '';
-  if (!cur.words?.length) { if (capShown !== 'none') { capShown = 'none'; $('capLine').textContent = cur.title || ''; $('capNx').textContent = 'No captions yet: ⋯ → Transcribe adds them.'; } return; }
+  if (!cur.words?.length) { if (capShown !== 'none') { capShown = 'none'; $('capLine').textContent = cur.title || ''; $('capPv').textContent = ''; $('capNx').textContent = 'No captions yet: ⋯ → Transcribe adds them.'; } return; }
   const a = Math.max(0, activeWord(t)), [j, e] = sentenceAt(a), key = cur.id + ':' + j;
-  if (capShown === key) return; capShown = key;
-  const L = $('capLine'); L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' '); L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
-  const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
-  $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
+  const L = $('capLine');
+  if (capShown !== key) {
+    capShown = key; capAct = -1;
+    if (capSt === 'plain') L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' ');
+    else L.innerHTML = cur.words.slice(j, e + 1).map((w, n) => `<span data-i="${j + n}">${capEsc(w.text)}</span>`).join(' ');
+    L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
+    const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
+    $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
+    const [pj, pe] = j > 0 ? sentenceAt(j - 1) : [0, -1];
+    $('capPv').textContent = capSt === 'lyric' && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
+    if (capCount) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+  }
+  if (capSt !== 'plain' && a !== capAct) { capAct = a; L.querySelectorAll('span[data-i]').forEach(s => { const i = +s.dataset.i; s.className = i < a ? 'sd' : i === a ? 'on' : ''; }); }
 }
 function drawWave() {
   drawVizFull(); if (!$('vFull').hidden) return;

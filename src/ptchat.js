@@ -174,17 +174,19 @@ function startRec() {
   if (!SR) { if (BIG(target)) { h.typing = true; rerender(); } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
   h = { ...fresh(target), state: 'listening' }; recWant = true;
   const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
-  r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
+  r.onresult = ev => { if (rec !== r) return; let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
   r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { recWant = false; if (!(h.said + h.live).trim()) toast(IOS ? 'PT can’t hear you yet. On your iPhone open Settings, then your browser (Chrome or Safari), and turn on Microphone and Speech Recognition.' : 'Allow the microphone to talk to PT.', true); } };
-  r.onend = () => { rec = null; if (recWant && h.state === 'listening') { try { startRec2(); return; } catch {} } finish(); };
+  r.onend = () => { if (rec !== r) return; rec = null; if (recWant && h.state === 'listening') { try { startRec2(); return; } catch {} } finish(); };
   micSession(true);
   try { r.start(); navigator.vibrate?.(12); } catch { toast('Could not start the microphone.', true); h.state = 'idle'; micSession(false); }
   rerender();
 }
 function startRec2() { const keep = h.said; const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
-  r.onresult = ev => { let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = (keep + ' ' + fin).trim(); h.live = live.trim(); paintSaid(); };
-  r.onerror = () => {}; r.onend = () => { rec = null; finish(); }; try { r.start(); } catch { rec = null; finish(); } }
-function stopRec() { recWant = false; if (rec) { try { rec.stop(); } catch { finish(); } } else if (h.state === 'listening') finish(); }
+  r.onresult = ev => { if (rec !== r) return; let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = (keep + ' ' + fin).trim(); h.live = live.trim(); paintSaid(); };
+  r.onerror = () => {}; r.onend = () => { if (rec !== r) return; rec = null; finish(); }; try { r.start(); } catch { rec = null; finish(); } }
+// Tap again = stop at once. iPhone speech recognition often ignores stop() in continuous mode, so don't wait for it:
+// keep what was heard (final + live words), drop the recogniser, and move on.
+function stopRec() { recWant = false; const r = rec; rec = null; if (r) { try { r.abort(); } catch { try { r.stop(); } catch {} } } if (h.state === 'listening') finish(); }
 async function finish() {
   micSession(false);
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
@@ -227,7 +229,7 @@ function bindChat(root) {
   f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); send(inp.value); });
   root.querySelectorAll('[data-say]').forEach(b => b.onclick = () => send(b.dataset.say));
   root.querySelector('.ptmicb')?.addEventListener('click', () => {
-    if (chatRec) { chatRec.stop(); return; }
+    if (chatRec) { const c = chatRec; chatRec = null; c.onend = null; c.onresult = null; try { c.abort(); } catch { try { c.stop(); } catch {} } rerender(); if (draft.trim()) send(draft); return; }
     const r = new SR(), start = inp.value.trim(); chatRec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
     r.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; const el = document.querySelector('#ptRoot .ptin input'); draft = ((start ? start + ' ' : '') + t.trim()).slice(0, 1000); if (el) el.value = draft; };
     r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Allow the microphone to talk to PT.', true); };

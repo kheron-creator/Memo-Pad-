@@ -112,7 +112,7 @@ async function start(u) {
   // instant: show the offline cache, then refresh from Supabase
   const cached = (await cacheAll()).filter(t => t.user_id === u.id || t.is_shared);
   tracks = cached.map(t => ({ ...t, peaks: t.peaks ? Float32Array.from(t.peaks) : null })).sort((a, b) => b.added - a.added);
-  loadPlaylists(); loadFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
+  loadPlaylists(); loadFavs(); loadChFavs(); loadStats(); loadPP(); offline = new Set(await audioKeys());
   renderCats(); renderLib(); if (!openDeep()) { if (tracks[0]) select(tracks[0]); else showEmpty(); }
   requestAnimationFrame(loop);
   await refresh();
@@ -777,12 +777,31 @@ const PX_PER_SEC = () => wv.width / 7.5; // about 7.5 seconds visible, like a vo
 function rrect(ctx, x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
 // ---------- visualiser styles (driven by the memo's own sound levels, so it works with the screen locked or in the car) ----------
 let vizStyle = (v => v === 'black' ? 'time' : ['cap', 'wave', 'bars', 'circle', 'time', 'lofi', 'pad'].includes(v) ? v : 'cap')(localStorage.getItem('mp.viz')), vizEnv = 0, vizHist = new Array(64).fill(0);
-function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (b.dataset.v === 'viz' && VIZ_LOOKS[v]))); if (VIZ_LOOKS[v]) { localStorage.setItem('mp.vizLast', v); const vb = $('vizSw')?.querySelector('[data-v="viz"]'); if (vb) vb.textContent = VIZ_LOOKS[v]; } requestAnimationFrame(() => { const sw = $('vizSw'), b = sw?.querySelector('button.on'); if (b && (b.offsetLeft < sw.scrollLeft || b.offsetLeft + b.offsetWidth > sw.scrollLeft + sw.clientWidth)) sw.scrollLeft = b.offsetLeft - sw.clientWidth / 2 + b.offsetWidth / 2; }); }
+function setViz(v) { vizStyle = v; localStorage.setItem('mp.viz', v); try { lofiUi(); lofiTab(); } catch {} try { lofiMark(); } catch {} try { padShow(v === 'pad'); } catch {} $('waveWrap').classList.toggle('viz', v !== 'wave'); $('waveWrap').classList.toggle('cap', v === 'cap'); $('capView').hidden = v !== 'cap'; capShown = null; document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.classList.toggle('on', b.dataset.v === v || (b.dataset.v === 'viz' && VIZ_LOOKS[v]))); try { vizSubUi(); } catch {} if (VIZ_LOOKS[v]) { localStorage.setItem('mp.vizLast', v); const vb = $('vizSw')?.querySelector('[data-v="viz"]'); if (vb) vb.textContent = VIZ_LOOKS[v]; } requestAnimationFrame(() => { const sw = $('vizSw'), b = sw?.querySelector('button.on'); if (b && (b.offsetLeft < sw.scrollLeft || b.offsetLeft + b.offsetWidth > sw.scrollLeft + sw.clientWidth)) sw.scrollLeft = b.offsetLeft - sw.clientWidth / 2 + b.offsetWidth / 2; }); }
 // one Visualiser button: tap it again for the next look, like Lofi's scenes
-const VIZ_LOOKS = { cap: 'Captions', wave: 'Waves', bars: 'Bars', circle: 'Circle', time: 'Listen Time' };
-function nextViz() { const k = Object.keys(VIZ_LOOKS); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'cap'; }
-document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'viz') { setViz(nextViz()); return; } if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); setViz(b.dataset.v); });
+const VIZ_LOOKS = { wave: 'Waves', time: 'Listen Time', cap: 'Captions', bars: 'Bars', circle: 'Circle' };
+// The looks under Visualiser, shown as a small row so each one is one tap away
+function vizSubUi() { const r = $('vizSub'); if (!r) return; const on = !!VIZ_LOOKS[vizStyle]; r.hidden = !on; if (!on) return; if (!r.childElementCount) { r.innerHTML = Object.entries(VIZ_LOOKS).map(([k, n]) => `<button type="button" data-sv="${k}">${n}</button>`).join(''); r.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); setViz(b.dataset.sv); }); } r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.sv === vizStyle)); }
+function nextViz() { const k = Object.keys(VIZ_LOOKS); if (VIZ_LOOKS[vizStyle]) return k[(k.indexOf(vizStyle) + 1) % k.length]; const last = localStorage.getItem('mp.vizLast'); return VIZ_LOOKS[last] ? last : 'wave'; }
+document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.v === 'viz') { setViz(nextViz()); return; } if (b.dataset.v === 'lofi' && vizStyle === 'lofi') nextLofiScene(); const was = vizStyle; setViz(b.dataset.v); padFull(b.dataset.v === 'pad', was === 'pad'); });
+// Pad fills the whole screen when tapped; scroll down for play, pause and chapters. Leaving the Pad brings the player back into view.
+// Pad fills the screen only down to the play/skip row and Favourite, so those stay in view (Kheron)
+function padFit() {
+  try {
+    const card = $('card'), view = $('view'); if (!card || !view) return;
+    const below = Math.max(0, card.getBoundingClientRect().bottom - view.getBoundingClientRect().bottom);
+    document.body.style.setProperty('--padBelow', Math.round(Math.min(below, 260)) + 'px');
+  } catch {}
+}
+addEventListener('resize', () => { if (document.body.classList.contains('padmode')) padFit(); });
+function padFull(into, wasPad) {
+  requestAnimationFrame(() => { try {
+    if (into) { padFit(); if (matchMedia('(min-width:821px)').matches) $('card').scrollTo({ top: $('view').offsetTop, behavior: 'smooth' }); else $('view').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    else if (wasPad) { window.scrollTo({ top: 0, behavior: 'smooth' }); $('card').scrollTo({ top: 0, behavior: 'smooth' }); }
+  } catch {} });
+}
 setViz(vizStyle);
+requestAnimationFrame(() => { if (vizStyle === 'pad') padFit(); });
 function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
 function drawMiniWave(d, cv, wx, t, cols) {
   if (!cur || !cur.peaks) return; const W = cv.width, H = cv.height, p = cur.peaks, pps = W / 9, bw = pps / BPS, mid = H / 2;
@@ -879,7 +898,7 @@ function drawListenTime(cv, wx, d, band, e, now) {
   wx.textBaseline = 'alphabetic';
 }
 // ---------- Lofi view: four calm rain scenes in the Progress Today colours, all drawn in code (nothing to download) ----------
-const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' } };
+const LOFI_SCENES = { glass: { name: 'Rain on glass', e: '🌧' }, neon: { name: 'Neon message', e: '🌃' }, path: { name: 'The forward path', e: '🌄' }, boat: { name: 'Paper boat', e: '⛵' }, breathe: { name: 'Breathe', e: '🫧' }, anime: { name: 'Anime night', e: '🌙' }, water: { name: 'Watercolour', e: '🎨' }, minimal: { name: 'Calm gradient', e: '🌌' }, paper: { name: 'Paper city', e: '🏙' }, candle: { name: 'Candle', e: '🕯' } };
 // the Lofi tab wears the scene's emoji; pressing it again moves to the next scene, so the emoji changes each press
 function lofiTab() { const e = LOFI_SCENES[lofiScene].e; document.querySelectorAll('#vizSw [data-v="lofi"], #vfSw [data-v="lofi"]').forEach(b => { if (b.dataset.e === e) return; const first = !b.dataset.e; b.dataset.e = e; b.textContent = e + ' Lofi'; b.title = vizStyle === 'lofi' ? 'Next scene' : LOFI_SCENES[lofiScene].name; if (!first) { b.classList.remove('lofipop'); void b.offsetWidth; b.classList.add('lofipop'); } }); }
 let lofiScene = LOFI_SCENES[localStorage.getItem('mp.lofi')] ? localStorage.getItem('mp.lofi') : 'glass';
@@ -979,16 +998,45 @@ function drawVizFull() {
 }
 // Captions view: the line being said, big, with the next one small underneath (like the Reader)
 var capShown = null; // var: setViz runs before this line
+// caption styles (from Kheron's picker likes F, H, J, N): plain, karaoke sweep, lyric scroll, highlighter; "# Count" adds "affirmation 5 of 50"
+const CAP_STYLES = { plain: 'Plain', sweep: 'Sweep', lyric: 'Lyric', marker: 'Highlight' };
+let capSt = CAP_STYLES[localStorage.getItem('mp.capst')] ? localStorage.getItem('mp.capst') : 'plain', capCount = localStorage.getItem('mp.capcount') === '1', capAct = -1, capCntKey = '';
+function capStUi() {
+  $('capSt').innerHTML = Object.entries(CAP_STYLES).map(([k, n]) => `<button type="button" data-k="${k}" class="${k === capSt ? 'on' : ''}">${n}</button>`).join('') + `<button type="button" data-k="count" class="${capCount ? 'on' : ''}" title="Show which affirmation you are on"># Count</button>`;
+  const v = $('capView'); Object.keys(CAP_STYLES).forEach(k => v.classList.toggle('cs-' + k, k === capSt)); $('capCnt').hidden = !capCount; capShown = null; capCntKey = '';
+}
+$('capSt').addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button[data-k]'); if (!b) return;
+  if (b.dataset.k === 'count') { capCount = !capCount; localStorage.setItem('mp.capcount', capCount ? '1' : '0'); } else { capSt = b.dataset.k; localStorage.setItem('mp.capst', capSt); } capStUi(); });
+['pointerdown', 'pointerup', 'dblclick'].forEach(t => $('capSt').addEventListener(t, e => e.stopPropagation()));
+capStUi();
+const capEsc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// which affirmation (sentence) of the chapter is playing: counts sentence starts from the chapter's first word
+function capCounter(t, j) {
+  const k = chapterAt(t), ch = k >= 0 ? cur.chapters[k] : null, t0 = ch ? ch.t : 0, t1 = k >= 0 && cur.chapters[k + 1] ? cur.chapters[k + 1].t : Infinity;
+  const W = cur.words; let n = 0, tot = 0, i = 0;
+  while (i < W.length && dispSt[i] < t0 - 0.05) i++;
+  while (i < W.length && dispSt[i] < t1 - 0.05) { const [, e] = sentenceAt(i); tot++; if (i <= j) n = tot; i = e + 1; }
+  $('capCntT').textContent = tot ? `Affirmation ${Math.max(1, n)} of ${tot}` : ''; $('capCntB').style.width = (tot ? Math.max(1, n) / tot * 100 : 0) + '%';
+}
 function drawCap() {
   if (!cur) return;
   const t = audio.currentTime || 0, k = chapterAt(t);
   $('capCh').textContent = k >= 0 && cur.chapters.length > 1 ? cur.chapters[k].title : cur.title || '';
-  if (!cur.words?.length) { if (capShown !== 'none') { capShown = 'none'; $('capLine').textContent = cur.title || ''; $('capNx').textContent = 'No captions yet: ⋯ → Transcribe adds them.'; } return; }
+  if (!cur.words?.length) { if (capShown !== 'none') { capShown = 'none'; $('capLine').textContent = cur.title || ''; $('capPv').textContent = ''; $('capNx').textContent = 'No captions yet: ⋯ → Transcribe adds them.'; } return; }
   const a = Math.max(0, activeWord(t)), [j, e] = sentenceAt(a), key = cur.id + ':' + j;
-  if (capShown === key) return; capShown = key;
-  const L = $('capLine'); L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' '); L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
-  const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
-  $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
+  const L = $('capLine');
+  if (capShown !== key) {
+    capShown = key; capAct = -1;
+    if (capSt === 'plain') L.textContent = cur.words.slice(j, e + 1).map(w => w.text).join(' ');
+    else L.innerHTML = cur.words.slice(j, e + 1).map((w, n) => `<span data-i="${j + n}">${capEsc(w.text)}</span>`).join(' ');
+    L.classList.remove('in'); void L.offsetWidth; L.classList.add('in');
+    const [nj, ne] = e + 1 < cur.words.length ? sentenceAt(e + 1) : [0, -1];
+    $('capNx').textContent = ne >= nj ? cur.words.slice(nj, ne + 1).map(w => w.text).join(' ') : '';
+    const [pj, pe] = j > 0 ? sentenceAt(j - 1) : [0, -1];
+    $('capPv').textContent = capSt === 'lyric' && pe >= pj ? cur.words.slice(pj, pe + 1).map(w => w.text).join(' ') : '';
+    if (capCount) { const ck = cur.id + ':' + j + ':' + k; if (ck !== capCntKey) { capCntKey = ck; capCounter(t, j); } }
+  }
+  if (capSt !== 'plain' && a !== capAct) { capAct = a; L.querySelectorAll('span[data-i]').forEach(s => { const i = +s.dataset.i; s.className = i < a ? 'sd' : i === a ? 'on' : ''; }); }
 }
 function drawWave() {
   drawVizFull(); if (!$('vFull').hidden) return;
@@ -1060,8 +1108,9 @@ function renderChapters() {
   cur.chapters.sort((a, b) => a.t - b.t);
   cur.chapters.forEach((c, k) => {
     const d = document.createElement('div'); d.className = 'chap'; d.style.setProperty('--c', CHAP_COLS[k % CHAP_COLS.length]); d.dataset.k = k;
-    d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm">${short(c.t)}</div></div><button class="del add" title="Add to a playlist">+</button>${own ? '<button class="del" title="Delete">✕</button>' : ''}`;
+    d.innerHTML = `<div class="n">${k + 1}</div><div style="flex:1;min-width:0"><div class="t"></div><div class="tm">${short(c.t)}</div></div><button class="cfav${chFavIdx(cur.id, c.t) >= 0 ? ' on' : ''}" type="button" title="Favourite this chapter" aria-label="Favourite this chapter" aria-pressed="${chFavIdx(cur.id, c.t) >= 0}">${chFavIdx(cur.id, c.t) >= 0 ? '★' : '☆'}</button><button class="del add" title="Add to a playlist">+</button>${own ? '<button class="del" title="Delete">✕</button>' : ''}`;
     const tt = d.querySelector('.t'); tt.textContent = c.title;
+    d.querySelector('.cfav').onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; toggleChFav({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, title: c.title }); };
     d.querySelector('.add').onclick = e => { e.stopPropagation(); const nx = cur.chapters[k + 1]; openAddPl({ m: cur.id, t0: c.t, t1: nx ? nx.t : null, label: `${cur.title} · ${c.title}` }); };
     d.onclick = () => { if (tt.isContentEditable) return; playFrom(c.t); };
     if (own) {
@@ -1697,8 +1746,10 @@ async function copyText(t) {
 function playFav(f) { const t = tracks.find(x => x.id === f.m); if (!t) return; stopPlaylist(); closeLib(); $('favDlg').classList.remove('open'); const go = () => { audio.currentTime = f.t0; audio.play().catch(() => {}); }; if (cur === t) go(); else { select(t); audio.addEventListener('loadedmetadata', go, { once: true }); } }
 const favList = () => favs.filter(f => tracks.some(t => t.id === f.m));
 function renderFavDlg() {
+  try { renderChFavs(); } catch {}
   const list = favList(), L = $('favList'); L.innerHTML = '';
-  $('favLead').textContent = list.length ? `${list.length} favourite line${list.length > 1 ? 's' : ''}, newest first.` : 'No favourites yet. While a memo plays, press ☆ FAVOURITE to save the line you hear.';
+  const nCh = chFavList().length;
+  $('favLead').textContent = !list.length && nCh ? `${nCh} favourite chapter${nCh > 1 ? 's' : ''}. Tap ☆ on a chapter to add more.` : list.length ? `${list.length} favourite line${list.length > 1 ? 's' : ''}, newest first.` : 'No favourites yet. While a memo plays, press ☆ FAVOURITE to save the line you hear.';
   document.querySelector('#favDlg .favtools').hidden = !list.length;
   list.forEach(f => {
     const t = tracks.find(x => x.id === f.m), d = document.createElement('div'); d.className = 'fvrow';
@@ -1710,6 +1761,30 @@ function renderFavDlg() {
     L.appendChild(d);
   });
 }
+// Favourite chapters (Kheron): a star on each chapter row; they show at the top of Your favourites
+var chFavs = [];
+const chFavKey = () => 'mp.favch.' + (user ? user.id : 'x');
+function loadChFavs() { try { chFavs = JSON.parse(localStorage.getItem(chFavKey())) || []; } catch { chFavs = []; } }
+function chFavIdx(m, t0) { return (chFavs || []).findIndex(f => f.m === m && Math.abs(f.t0 - t0) < 0.5); }
+function toggleChFav(f) {
+  const x = chFavIdx(f.m, f.t0);
+  if (x >= 0) { chFavs.splice(x, 1); toast('Chapter removed from favourites.', false, 2000); }
+  else { chFavs.unshift({ ...f, at: Date.now() }); navigator.vibrate?.(10); toast('Chapter saved to favourites ★', false, 4000, { label: 'See all', run: openFavs }); }
+  localStorage.setItem(chFavKey(), JSON.stringify(chFavs)); renderChapters(); if ($('favDlg').classList.contains('open')) renderFavDlg();
+}
+const chFavList = () => chFavs.filter(f => tracks.some(t => t.id === f.m));
+function renderChFavs() {
+  const list = chFavList(), L = $('favChaps'); $('favChapBox').hidden = !list.length; L.innerHTML = '';
+  list.forEach(f => {
+    const t = tracks.find(x => x.id === f.m), d = document.createElement('div'); d.className = 'fvrow';
+    d.innerHTML = `<div class="fvtx"></div><div class="fvft"><span class="fvmt">${esc(t.title)} · ${short(f.t0)}</span><button type="button" class="fvb" data-a="play" title="Play" aria-label="Play this chapter"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button><button type="button" class="fvb" data-a="del" title="Remove" aria-label="Remove from favourites">★</button></div>`;
+    d.querySelector('.fvtx').textContent = f.title;
+    d.querySelector('[data-a=play]').onclick = () => playFav(f);
+    d.querySelector('[data-a=del]').onclick = () => toggleChFav(f);
+    L.appendChild(d);
+  });
+}
+$('favChapAll').onclick = () => { const list = chFavList(); if (!list.length) return; $('favDlg').classList.remove('open'); startPlaylist({ name: 'Favourite chapters', items: list.map(f => ({ m: f.m, t0: f.t0, t1: f.t1, label: f.title })) }, 0); closeLib(); };
 function openFavs() { renderFavDlg(); $('favDlg').classList.add('open'); }
 $('favBtn').onclick = openFavs;
 $('favClose').onclick = () => $('favDlg').classList.remove('open');
@@ -1965,6 +2040,9 @@ async function quoteToPad(f, title) {
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
 const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['pillars', 'Pillars']];
+// Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['journal', 'reflections', 'pillars', 'gratitude'], ['quotes']];
+const PAD_TAB = { pillars: 'Six Pillars' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';
@@ -2077,7 +2155,7 @@ function padPart1(k) {
 }
 function padRender(msg) {
   if (!$('padView') || $('padView').hidden) return;
-  $('padSec').innerHTML = PAD_SECS.map(([k, n]) => `<button type="button" class="${k === padSec ? 'on' : ''}" data-s="${k}">${n}</button>`).join('');
+  padTabs();
   const L = $('padList'), top = L.scrollTop;
   L.innerHTML = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
@@ -2085,6 +2163,24 @@ function padRender(msg) {
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
 ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText });
+function padTabs() {
+  const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
+  if (!box.firstElementChild) {
+    box.innerHTML = PAD_PAGES.map((pg, i) => `<div class="padpg" data-pg="${i}">${pg.map(k => `<button type="button" data-s="${k}">${PAD_TAB[k] || name[k]}</button>`).join('')}</div>`).join('');
+    const dots = document.createElement('div'); dots.className = 'paddots'; dots.id = 'padDots';
+    dots.innerHTML = PAD_PAGES.map((_, i) => `<button type="button" data-pg="${i}" aria-label="Tab page ${i + 1}"></button>`).join('');
+    box.after(dots);
+    dots.addEventListener('click', e => { const d = e.target.closest('button[data-pg]'); if (!d) return; e.stopPropagation(); padPage(+d.dataset.pg, true); });
+    box.addEventListener('scroll', () => padDots(Math.round(box.scrollLeft / Math.max(1, box.clientWidth))), { passive: true });
+    requestAnimationFrame(() => padPage(PAD_PAGES.findIndex(pg => pg.includes(padSec)), false));
+  }
+  box.querySelectorAll('button[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === padSec));
+  if (padTabsSec && padTabsSec !== padSec) { const i = PAD_PAGES.findIndex(pg => pg.includes(padSec)), cur = Math.round(box.scrollLeft / Math.max(1, box.clientWidth)); if (i !== cur) padPage(i, true); }
+  padTabsSec = padSec;
+}
+let padTabsSec = '';
+function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0; box.scrollTo({ left: i * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); padDots(i); }
+function padDots(i) { document.querySelectorAll('#padDots button').forEach((d, j) => d.classList.toggle('on', j === i)); }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
 $('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });

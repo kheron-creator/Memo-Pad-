@@ -749,13 +749,15 @@ if (ms) {
 }
 addEventListener('keydown', e => {
   if (!user || $('app').hidden) return;
-  if (e.target.closest('input,[contenteditable=true]')) { if (e.key === 'Escape') e.target.blur(); return; }
+  // typing in any box (PT, Pad, search…) is just typing: no play/pause, jumps or chapters
+  const tg = e.target; if (tg.isContentEditable || tg.closest?.('input,textarea,select,[contenteditable]')) { if (e.key === 'Escape') tg.blur(); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) { if (e.key === 'f' && !e.altKey) { e.preventDefault(); setMode('tx'); $('q').focus(); } return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'ArrowLeft') jump(e.shiftKey ? -5 : -15);
   else if (e.key === 'ArrowRight') jump(e.shiftKey ? 5 : 15);
   else if (e.key === 't' || e.key === 'T') setMode(mode === 'wave' ? 'tx' : 'wave');
   else if (e.key === 'c' || e.key === 'C') addChapter();
-  else if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'f')) { e.preventDefault(); setMode('tx'); $('q').focus(); }
+  else if (e.key === '/') { e.preventDefault(); setMode('tx'); $('q').focus(); }
 });
 document.querySelectorAll('#theme button').forEach(b => { b.classList.toggle('on', b.dataset.v === theme); b.onclick = () => { theme = b.dataset.v; localStorage.setItem('vma.theme', theme); document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b)); drawOverview(); }; });
 document.querySelectorAll('#model button').forEach(b => { b.classList.toggle('on', b.dataset.v === model); b.onclick = () => { model = b.dataset.v; localStorage.setItem('vma.model', model); document.querySelectorAll('#model button').forEach(x => x.classList.toggle('on', x === b)); }; });

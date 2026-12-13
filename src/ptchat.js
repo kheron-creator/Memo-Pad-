@@ -7,7 +7,7 @@ import { supabase } from './cloud.js';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
-const KIND = { gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'] };
+const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'] };
 const QUADS = [['do', 'Do'], ['schedule', 'Schedule'], ['delegate', 'Delegate'], ['drop', 'Drop']];
 const STARTERS = ['Evening check-in', 'Sweep my mind', 'Log a win', 'How am I doing today?'];
 const MIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -20,8 +20,8 @@ const fromUrl = new URLSearchParams(location.search).get('look');
 let look = fromUrl === '3' || fromUrl === '6' ? fromUrl : localStorage.getItem('mp.ptlook') || '6';
 localStorage.setItem('mp.ptlook', look);
 
-let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {};
-export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; }
+let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {}, openPt = () => {}, reload = () => {};
+export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; }
 
 // practice copies of today's pad, so the cards can be used without saving anything
 let prac = null;
@@ -37,7 +37,7 @@ function snapshot() {
 async function ask(body) {
   const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token;
   if (!tok) throw new Error('Sign in to talk to PT.');
-  const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: snapshot(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
+  const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: snapshot(), today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error === 'not_configured' || j.error === 'bad_key' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
   return j;
@@ -97,8 +97,60 @@ async function loadConv() {
   const day = localDay(); if (convDay === day && conv) return; convDay = day; conv = [];
   const q = await supabase.from('memopad_pt_log').select('said,reply,items,created_at').eq('day', day).order('created_at').limit(60);
   if (q.error || !q.data?.length || convFresh) return;
-  conv = q.data.flatMap(r => [{ role: 'user', text: r.said }, ...(r.reply || (r.items || []).length ? [{ role: 'assistant', text: r.reply || '', items: r.items || [], saved: true }] : [])]);
+  // keep anything said while this was loading after the saved talk
+  conv = [...q.data.flatMap(r => [{ role: 'user', text: r.said }, ...(r.reply || (r.items || []).length ? [{ role: 'assistant', text: r.reply || '', items: r.items || [], saved: true }] : [])]), ...conv];
   rerender();
+}
+// PT can act on the pad, not just file entries: add or plan triggers, tick them, rate pillars, tick Mind Sweep items
+let lib = null, libAt = 0;
+async function triggerLib() {
+  if (lib && Date.now() - libAt < 12e4) return lib;
+  const q = await supabase.from('triggers').select('id,name').is('deleted_at', null).order('name').limit(400);
+  lib = q.error ? [] : q.data; libAt = Date.now(); return lib;
+}
+const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const addDays = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+function dayFrom(v, today) {
+  v = String(v || '').trim().toLowerCase();
+  if (!v || v === 'today') return today; if (v === 'tomorrow') return addDays(today, 1);
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= today && v <= addDays(today, 60) ? v : null;
+}
+const PILL = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
+async function doActions(acts) {
+  const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u || !acts?.length) return [];
+  const today = localDay(), done = [];
+  for (const a of acts.slice(0, 8)) {
+    try {
+      if (a.type === 'add_trigger') {
+        const name = String(a.name || '').trim().slice(0, 120); if (!name) continue;
+        const L = await triggerLib(); let t = L.find(x => norm(x.name) === norm(name));
+        if (!t) { const r = await supabase.from('triggers').insert({ user_id: u, name, emoji: null }).select('id,name').single(); if (r.error) throw r.error; t = r.data; L.push(t); }
+        const days = [...new Set((a.dates?.length ? a.dates : ['today']).map(d => dayFrom(d, today)).filter(Boolean))].slice(0, 31);
+        for (const day of days) {
+          const q = await supabase.from('date_assignments').select('position,trigger_id').eq('user_id', u).eq('on_date', day);
+          if ((q.data || []).some(x => x.trigger_id === t.id)) continue;
+          const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: day, kind: 'trigger', trigger_id: t.id, position: (q.data || []).reduce((m, x) => Math.max(m, x.position), -1) + 1 }); if (r.error) throw r.error;
+        }
+        done.push({ kind: 'trigger', text: `${t.name} · ${days.length === 1 ? (days[0] === today ? 'today' : days[0] === addDays(today, 1) ? 'tomorrow' : new Date(days[0] + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })) : days.length + ' days'}` });
+      } else if (a.type === 'tick_trigger') {
+        const L = await triggerLib(), t = L.find(x => norm(x.name) === norm(a.name)) || L.find(x => norm(x.name).includes(norm(a.name)) || norm(a.name).includes(norm(x.name))); if (!t) continue;
+        const times = Math.max(1, Math.min(20, +a.value || 1));
+        const r = await supabase.from('date_trigger_states').upsert({ user_id: u, on_date: today, trigger_id: t.id, status: 'achieved', times_done: times, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,trigger_id' }); if (r.error) throw r.error;
+        done.push({ kind: 'tick', text: t.name + (times > 1 ? ` ×${times}` : '') });
+      } else if (a.type === 'rate_pillar') {
+        const p = norm(a.name).split(' ')[0], v = Math.round(+a.value); if (!PILL.includes(p) || !(v >= 1 && v <= 10)) continue;
+        const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
+        done.push({ kind: 'pillar', text: `${cap(p)} ${v}/10` });
+      } else if (a.type === 'tick_sweep') {
+        const P = getPad(), x = (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title) === norm(a.name)) || (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title).includes(norm(a.name))); if (!x) continue;
+        const r = await supabase.from('mind_sweep_items').update({ status: 'achieved', updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
+        await supabase.from('writing_entries').insert({ user_id: u, on_date: today, kind: 'done', title: x.title.slice(0, 500), notes: 'Ticked off in MemoPad' });
+        done.push({ kind: 'tick', text: x.title });
+      }
+    } catch (e) { toast('PT could not do that: ' + (e.message || e), true); }
+  }
+  if (done.length) reload();
+  return done;
 }
 // the last two weeks of entries, so PT can talk about them (not just today's)
 async function recentEntries() {
@@ -120,6 +172,7 @@ function convPart() {
   const live = (h.said + ' ' + h.live).trim(), parts = live.split(/\s+/), last = parts.pop() || '';
   const liveHtml = listening ? `<div class="ptu ptlive"><span class="ptsaid">${live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : 'Listening…'}</span></div>` : '';
   const cap = listening ? (tapMode ? 'Listening… tap the mic to send' : 'Let go to send') : convBusy ? 'PT is thinking…' : '';
+  const touchCap = holdBlocked ? 'Double tap the mic to talk · tap once to send' : 'Hold the mic to talk · double tap to keep it on';
   const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Or type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
   if (!list.length) {
     const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : `<span class="pthint">${HINT.pt}</span>`;
@@ -127,7 +180,7 @@ function convPart() {
     return `<div class="pth hold${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
       <div class="ptsaid" aria-live="polite">${convBusy ? esc(conv?.[0]?.text || '') : words}</div>
       ${SR ? `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button><div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
-      <div class="ptcap">${cap || (SR ? (TOUCH ? 'Tap anywhere to talk · tap again to send' : 'Hold anywhere to talk · or tap to start and stop') : '')}</div>
+      <div class="ptcap">${cap || (SR ? (TOUCH ? touchCap : 'Hold anywhere to talk · or tap to start and stop') : '')}</div>
       <div class="ptstart">${TALK_STARTERS.map(t => `<button type="button" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>
       ${box}</div>`;
   }
@@ -155,7 +208,8 @@ async function talk(text) {
   let r;
   try {
     const entries = await recentEntries().catch(() => []);
-    r = await ask({ mode: 'talk', entries, history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    const trigLib = (await triggerLib().catch(() => [])).map(t => t.name).slice(0, 200);
+    r = await ask({ mode: 'talk', entries, library: trigLib, history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();
@@ -164,8 +218,9 @@ async function talk(text) {
   m.typing = false; m.shown = null;
   const saved = [];
   for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
-  m.items = saved; if (saved.length) { navigator.vibrate?.(15); toast(`Saved ${saved.length} to your Progress Pad ✓`, false, 2200); }
-  logTurn(text, { reply: m.text, items: saved });
+  const acted = await doActions(r.actions || []);
+  m.items = [...saved, ...acted]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }
 
@@ -173,7 +228,7 @@ async function talk(text) {
 // PT sorts what you said across sections and saves it straight away. Each talk is kept as chat history (one thread per day).
 // A section tab (Mind Sweep, Done, Gratitude, Journal, Reflect, Quotes): what you say goes straight into that section.
 const HINT = {
-  pt: (TOUCH ? 'Tap anywhere here' : 'Hold anywhere here') + ' and tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
+  pt: 'Tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
   sweep: 'Hold and say what’s on your mind to do.', done: 'Hold and say a win.', gratitude: 'Hold and say what you’re grateful for.',
   journal: 'Hold and talk it out. It saves to Let’s Journal.', reflections: 'Hold and say what went well, or what you’d change.', quotes: 'Hold and say a quote to keep.',
 };
@@ -189,14 +244,16 @@ function resHtml() {
 }
 // living cards tabs: PT's line with a small hold-to-talk ring beside it. PT sorts what you say into every section.
 function sidePart(target, greet) {
+  if (conv == null) loadConv();
   const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
-  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? (TOUCH ? 'Tap the mic and talk. PT files it everywhere.' : 'Hold the mic and talk. PT files it everywhere.') : '';
+  const cap = listening ? (tapMode ? 'Listening… tap the mic to send' : 'Let go to send') : busy ? 'PT is sorting it…' : SR ? (TOUCH ? (holdBlocked ? 'Double tap the mic and talk to PT.' : 'Hold the mic and talk to PT, or double tap to keep it on.') : 'Hold the mic and talk to PT. It files things and the chat carries on.') : '';
   const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
   return `<div class="pth ptside${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
     ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Hold to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
     ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
+    ${conv && conv.length ? '<button type="button" class="ptcont">Carry on your chat with PT ›</button>' : ''}
   </div>`;
 }
 export function ringPart(target, greet) {
@@ -221,19 +278,20 @@ export function ringPart(target, greet) {
 function hold() { return ringPart('pt'); }
 export function ringMount() {
   const root = document.querySelector('#padList .pth'); if (!root) return;
-  const ring = BIG(h.target) ? (conv && conv.length ? root.querySelector('.ptring') : root) : root.querySelector('.ptring');
+  // computer: hold anywhere on the empty PT panel, or hold the mic. Phone: only the mic button listens, so swiping never starts it.
+  const ring = !TOUCH && BIG(h.target) && !(conv && conv.length) ? root : root.querySelector('.ptring');
   if (ring && (!h.res || BIG(h.target))) {
     const skip = e => ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a,.ptthread');
-    // computer mouse: press and hold. Phone or tablet: tap to start, tap to finish. iPhone only lets the mic start
-    // when a tap ends (Safari's "user gesture" rule), so starting on finger-down made it fail there.
-    ring.addEventListener('pointerdown', e => { if (skip(e)) return; e.preventDefault(); if (e.pointerType !== 'mouse' || h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
-    const up = e => { if (skip(e)) return;
-      if (e.pointerType !== 'mouse') { if (e.type === 'pointercancel' || h.state === 'thinking') return; if (h.state === 'listening') stopRec(); else { tapMode = true; startRec(); } return; }
+    ring.addEventListener('pointerdown', e => { if (skip(e)) return; e.preventDefault();
+      if (e.pointerType !== 'mouse') { touchDown(e); return; }
+      if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
+    const up = e => { if (skip(e) || e.pointerType !== 'mouse') return;
       if (h.state !== 'listening' || tapMode) return; if (Date.now() - pressAt < 350) { tapMode = true; rerender(); return; } stopRec(); };
     ring.addEventListener('pointerup', up); ring.addEventListener('pointercancel', up);
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
   root.querySelector('.ptagain')?.addEventListener('click', () => { h = fresh(h.target); rerender(); });
+  root.querySelector('.ptcont')?.addEventListener('click', e => { e.stopPropagation(); convStick = true; openPt(); });
   root.querySelectorAll('.ptx').forEach(b => b.onclick = () => { h.res.items.splice(+b.dataset.x, 1); rerender(); });
   root.querySelector('.ptsave')?.addEventListener('click', async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…'; let ok = 0;
@@ -245,6 +303,28 @@ export function ringMount() {
   root.querySelector('.pttype')?.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); const t = e.target.querySelector('textarea').value.trim(); if (t) { h.said = t; h.typing = false; sortIt(); } });
 }
 function bindHold() { ringMount(); }
+// Phone mic: hold it and talk, let go to send. Double tap to keep it on (tap once more to send).
+// Moving your finger (a swipe) cancels, so scrolling never starts it. Some iPhones only allow the mic to start when a
+// tap ends; there a hold can't start it, so we remember that and use double tap.
+let press = null, lastTap = 0, holdBlocked = localStorage.getItem('mp.pthold') === '0', fromHold = false, hintT = 0;
+function touchDown(e) {
+  if (h.state === 'thinking') return;
+  press = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), hold: false };
+  if (h.state === 'listening' && tapMode) return; // latched: the tap that ends it is handled on finger-up
+  if (!holdBlocked) press.t = setTimeout(() => { if (!press) return; press.hold = true; fromHold = true; tapMode = false; startRec(); }, 200);
+}
+addEventListener('pointermove', e => { if (!press || e.pointerId !== press.id) return;
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) { clearTimeout(press.t); const was = press.hold; press = null; if (was) { recWant = false; const r = rec; rec = null; try { r?.abort(); } catch {} h = fresh(h.target); micSession(false); rerender(); } } }, true);
+addEventListener('pointercancel', e => { if (press && e.pointerId === press.id) { clearTimeout(press.t); const was = press.hold; press = null; if (was && h.state === 'listening' && !tapMode) stopRec(); } }, true);
+addEventListener('pointerup', e => {
+  if (!press || e.pointerId !== press.id) return; clearTimeout(press.t); const p = press; press = null;
+  if (p.hold) { if (h.state === 'listening' && !tapMode) stopRec(); return; }
+  if (h.state === 'listening' && tapMode) { stopRec(); return; } // tap ends a kept-on talk and sends it
+  const now = Date.now();
+  if (now - lastTap < 380) { lastTap = 0; clearTimeout(hintT); fromHold = false; tapMode = true; startRec(); return; } // double tap: stays on
+  lastTap = now; clearTimeout(hintT); hintT = setTimeout(() => { if (h.state !== 'listening') toast(holdBlocked ? 'Double tap the mic to talk, then tap once to send.' : 'Hold the mic and talk, or double tap to keep it on.', false, 2200); }, 420);
+}, true);
+
 // the player sets the iPhone audio session to 'playback', which blocks the microphone: switch to play-and-record while listening
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let sessWas = null;
@@ -258,7 +338,8 @@ function startRec() {
   h = { ...fresh(target), state: 'listening' }; recWant = true;
   const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
   r.onresult = ev => { if (rec !== r) return; let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
-  r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { recWant = false; if (!(h.said + h.live).trim()) toast(IOS ? 'PT can’t hear you yet. On your iPhone open Settings, then your browser (Chrome or Safari), and turn on Microphone and Speech Recognition.' : 'Allow the microphone to talk to PT.', true); } };
+  r.onerror = ev => { if ((ev.error === 'not-allowed' || ev.error === 'service-not-allowed') && fromHold && TOUCH && !holdBlocked) { holdBlocked = true; localStorage.setItem('mp.pthold', '0'); recWant = false; fromHold = false; toast('On this phone, double tap the mic to talk, then tap once to send.', false, 3500); return; }
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { recWant = false; if (!(h.said + h.live).trim()) toast(IOS ? 'PT can’t hear you yet. On your iPhone open Settings, then your browser (Chrome or Safari), and turn on Microphone and Speech Recognition.' : 'Allow the microphone to talk to PT.', true); } };
   r.onend = () => { if (rec !== r) return; rec = null; if (recWant && h.state === 'listening') { try { startRec2(); return; } catch {} } finish(); };
   micSession(true);
   try { r.start(); navigator.vibrate?.(12); } catch { toast('Could not start the microphone.', true); h.state = 'idle'; micSession(false); }
@@ -274,8 +355,9 @@ async function finish() {
   micSession(false);
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
-  if (BIG(h.target)) { const t = h.said; h = fresh('pt'); talk(t); return; }
-  sortIt();
+  // talking on any Pad tab carries on as one chat with PT, in the PT tab
+  const t = h.said, big = BIG(h.target); h = fresh(big ? 'pt' : h.target);
+  if (!big) openPt(); talk(t);
 }
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {

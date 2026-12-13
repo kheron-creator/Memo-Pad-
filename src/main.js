@@ -2164,7 +2164,7 @@ function padRender(msg) {
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
-ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText });
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {

@@ -20,8 +20,8 @@ const fromUrl = new URLSearchParams(location.search).get('look');
 let look = fromUrl === '3' || fromUrl === '6' ? fromUrl : localStorage.getItem('mp.ptlook') || '6';
 localStorage.setItem('mp.ptlook', look);
 
-let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {};
-export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; }
+let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {}, openPt = () => {};
+export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; }
 
 // practice copies of today's pad, so the cards can be used without saving anything
 let prac = null;
@@ -97,7 +97,8 @@ async function loadConv() {
   const day = localDay(); if (convDay === day && conv) return; convDay = day; conv = [];
   const q = await supabase.from('memopad_pt_log').select('said,reply,items,created_at').eq('day', day).order('created_at').limit(60);
   if (q.error || !q.data?.length || convFresh) return;
-  conv = q.data.flatMap(r => [{ role: 'user', text: r.said }, ...(r.reply || (r.items || []).length ? [{ role: 'assistant', text: r.reply || '', items: r.items || [], saved: true }] : [])]);
+  // keep anything said while this was loading after the saved talk
+  conv = [...q.data.flatMap(r => [{ role: 'user', text: r.said }, ...(r.reply || (r.items || []).length ? [{ role: 'assistant', text: r.reply || '', items: r.items || [], saved: true }] : [])]), ...conv];
   rerender();
 }
 // the last two weeks of entries, so PT can talk about them (not just today's)
@@ -189,14 +190,16 @@ function resHtml() {
 }
 // living cards tabs: PT's line with a small hold-to-talk ring beside it. PT sorts what you say into every section.
 function sidePart(target, greet) {
+  if (conv == null) loadConv();
   const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
-  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? (TOUCH ? 'Tap the mic and talk. PT files it everywhere.' : 'Hold the mic and talk. PT files it everywhere.') : '';
+  const cap = listening ? (tapMode ? 'Listening… tap the mic to finish' : 'Let go and PT files it') : busy ? 'PT is sorting it…' : SR ? (TOUCH ? 'Tap the mic and talk to PT. It files things and the chat carries on.' : 'Hold the mic and talk to PT. It files things and the chat carries on.') : '';
   const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
   return `<div class="pth ptside${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
     ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Hold to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
     ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
+    ${conv && conv.length ? '<button type="button" class="ptcont">Carry on your chat with PT ›</button>' : ''}
   </div>`;
 }
 export function ringPart(target, greet) {
@@ -234,6 +237,7 @@ export function ringMount() {
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
   root.querySelector('.ptagain')?.addEventListener('click', () => { h = fresh(h.target); rerender(); });
+  root.querySelector('.ptcont')?.addEventListener('click', e => { e.stopPropagation(); convStick = true; openPt(); });
   root.querySelectorAll('.ptx').forEach(b => b.onclick = () => { h.res.items.splice(+b.dataset.x, 1); rerender(); });
   root.querySelector('.ptsave')?.addEventListener('click', async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…'; let ok = 0;
@@ -274,8 +278,9 @@ async function finish() {
   micSession(false);
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
-  if (BIG(h.target)) { const t = h.said; h = fresh('pt'); talk(t); return; }
-  sortIt();
+  // talking on any Pad tab carries on as one chat with PT, in the PT tab
+  const t = h.said, big = BIG(h.target); h = fresh(big ? 'pt' : h.target);
+  if (!big) openPt(); talk(t);
 }
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {

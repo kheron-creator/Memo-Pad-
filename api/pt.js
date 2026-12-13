@@ -23,6 +23,12 @@ const SORT = { type: 'object', additionalProperties: false, required: ['items', 
   reply: { type: 'string' },
   items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['kind', 'text'], properties: { kind: { type: 'string', enum: KINDS }, text: { type: 'string' } } } },
 } };
+const ACTS = ['add_trigger', 'tick_trigger', 'rate_pillar', 'tick_sweep'];
+const TALK = { type: 'object', additionalProperties: false, required: ['items', 'reply', 'actions'], properties: {
+  reply: { type: 'string' },
+  items: SORT.properties.items,
+  actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'name', 'dates', 'value'], properties: { type: { type: 'string', enum: ACTS }, name: { type: 'string' }, dates: { type: 'array', items: { type: 'string' } }, value: { type: 'integer' } } } },
+} };
 const CHAT = { type: 'object', additionalProperties: false, required: ['reply', 'cards', 'items'], properties: {
   reply: { type: 'string' },
   cards: { type: 'array', items: { type: 'string', enum: CARDS } },
@@ -50,7 +56,8 @@ export default async function handler(req, res) {
     while (hist.length && hist[0].role !== 'user') hist.shift();
     const merged = []; for (const m of hist) { const l = merged[merged.length - 1]; if (l && l.role === m.role) l.content += '\n\n' + m.content; else merged.push({ ...m }); }
     if (!merged.length || merged[merged.length - 1].role !== 'user') return res.status(400).json({ error: 'no_message' });
-    merged[0].content = `Time now: ${now}.\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
+    const library = s(JSON.stringify(Array.isArray(b?.library) ? b.library.slice(0, 200) : []), 5000);
+    merged[0].content = `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
     messages = merged;
   } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (longer feelings or thoughts), reflections (lessons, what went well or what to change), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
@@ -66,6 +73,12 @@ export default async function handler(req, res) {
 - Reflect back what you hear, then ask ONE gentle, open follow-up question at a time. Help them upcycle frustrations into useful insights and a small next step.
 - Be warm and human, like a good coach. Up to 4 short sentences. No lists unless they ask. No emojis.
 - If they ask about something not in their entries, say so honestly rather than inventing it.
+- You CAN act on their pad with actions (the app does them straight away, so say plainly that it's done):
+  add_trigger: add a trigger and plan it. name = short trigger name in their words (reuse the exact library name if one matches). dates = list of days: "today", "tomorrow" or YYYY-MM-DD (up to 31; for "every day this week" list each date). If they don't say when, use ["today"]. value = 0.
+  tick_trigger: mark a trigger done today. name = the trigger. value = how many times (1 if not said).
+  rate_pillar: name = one of mentally, emotionally, professionally, physically, socially, romantically. value = 1 to 10.
+  tick_sweep: tick off an open Mind Sweep item. name = the item as written in mind_sweep_open.
+  Only act when they ask for it or clearly say they did it. Never claim you can't add triggers.
 - items: only when they clearly share something new worth logging (a win, a gratitude, a to-do, a reflection, a journal thought, a quote). Use their own words, one idea each. Never re-file anything already in their pad or entries, never file questions or chit-chat. Most turns have no items.`;
   const extra = mode === 'talk' ? talkExtra : mode === 'chat' ? `\nYou reply in a chat. Alongside your short reply you can show small working cards the person can use right in the chat:
 pillars (six sliders to rate today), triggers (today's triggers to tick), sweep (open Mind Sweep items in an Eisenhower grid), done (today's wins), gratitude (today's gratitude).
@@ -78,14 +91,15 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
       max_tokens: 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: mode === 'talk' ? 'medium' : 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : SORT } },
+      output_config: { effort: mode === 'talk' ? 'medium' : 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : SORT } },
       system: SYSTEM + extra,
       messages,
     });
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
     const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
-    return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3) });
+    const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 120), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0) })).filter(a => a.name).slice(0, 8) : [];
+    return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'busy' });
     if (e instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: 'bad_key' });

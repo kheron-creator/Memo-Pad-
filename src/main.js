@@ -2230,13 +2230,8 @@ $('padList').addEventListener('click', e => {
   try { rec.start(); padRec = rec; b.classList.add('on'); f.classList.add('listening'); inp.placeholder = 'Listening… tap the mic again to stop'; } catch { toast('Could not start the microphone.', true); }
 });
 // reward: the whole screen goes green with "Done" for a moment whenever something gets done (tap to close early)
-let doneT = 0;
-function doneFlash() {
-  let el = $('doneFlash');
-  if (!el) { el = document.createElement('div'); el.id = 'doneFlash'; el.setAttribute('role', 'status'); el.innerHTML = '<b>Done</b>'; el.onclick = () => el.classList.remove('on'); document.body.appendChild(el); }
-  clearTimeout(doneT); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); navigator.vibrate?.(20);
-  doneT = setTimeout(() => el.classList.remove('on'), 1300);
-}
+// a quiet note, no full-screen flash (Kheron found the green flash too much)
+function doneFlash() { toast('Done ✓', false, 1500); }
 // save one line into a section (used by hold-to-talk). quiet = no toast (Save all shows its own)
 async function padSaveText(kind, text, quiet) {
   if (!padData || !user) throw new Error('Sign in first');

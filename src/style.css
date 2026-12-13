@@ -989,8 +989,3 @@ body.padmode .padlist{overscroll-behavior:contain}
 .capv.cs-lyric .capnx{filter:blur(1.2px);font-size:clamp(13px,3.2vw,17px)}
 
 /* Done reward: full screen green with "Done" */
-#doneFlash{position:fixed;inset:0;z-index:9999;background:#25DD5F;display:grid;place-items:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s ease,visibility 0s .35s}
-#doneFlash.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .18s ease}
-#doneFlash b{font:900 clamp(64px,22vw,200px)/1 Poppins,system-ui,sans-serif;color:#000;letter-spacing:-.03em;transform:scale(.9);transition:transform .5s cubic-bezier(.2,.9,.2,1.2)}
-#doneFlash.on b{transform:none}
-@media (prefers-reduced-motion:reduce){#doneFlash b{transition:none;transform:none}}

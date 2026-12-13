@@ -40,11 +40,19 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
-  const mode = b?.mode === 'sort' ? 'sort' : 'chat';
+  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : 'chat';
   const pad = s(JSON.stringify(b?.pad || {}), 6000);
   const now = s(b?.now, 40);
   let messages;
-  if (mode === 'sort') {
+  const entries = s(JSON.stringify(Array.isArray(b?.entries) ? b.entries.slice(0, 120) : []), 14000);
+  if (mode === 'talk') {
+    const hist = (Array.isArray(b?.history) ? b.history : []).slice(-16).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: s(m.text, 3000) || '…' }));
+    while (hist.length && hist[0].role !== 'user') hist.shift();
+    const merged = []; for (const m of hist) { const l = merged[merged.length - 1]; if (l && l.role === m.role) l.content += '\n\n' + m.content; else merged.push({ ...m }); }
+    if (!merged.length || merged[merged.length - 1].role !== 'user') return res.status(400).json({ error: 'no_message' });
+    merged[0].content = `Time now: ${now}.\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
+    messages = merged;
+  } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (longer feelings or thoughts), reflections (lessons, what went well or what to change), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
   } else {
     const hist = (Array.isArray(b?.history) ? b.history : []).slice(-12).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: s(m.text, 2000) || '…' }));
@@ -53,7 +61,13 @@ export default async function handler(req, res) {
     hist[hist.length - 1].content = `Time now: ${now}. Today's pad (JSON): ${pad}\n\n${hist[hist.length - 1].content}`;
     messages = hist;
   }
-  const extra = mode === 'chat' ? `\nYou reply in a chat. Alongside your short reply you can show small working cards the person can use right in the chat:
+  const talkExtra = `\nYou are having a real back-and-forth conversation with the person, often about their own entries.
+- Read their pad and recent entries closely. When it helps, mention specific things they wrote (their words, briefly quoted), notice patterns across days, and celebrate wins.
+- Reflect back what you hear, then ask ONE gentle, open follow-up question at a time. Help them upcycle frustrations into useful insights and a small next step.
+- Be warm and human, like a good coach. Up to 4 short sentences. No lists unless they ask. No emojis.
+- If they ask about something not in their entries, say so honestly rather than inventing it.
+- items: only when they clearly share something new worth logging (a win, a gratitude, a to-do, a reflection, a journal thought, a quote). Use their own words, one idea each. Never re-file anything already in their pad or entries, never file questions or chit-chat. Most turns have no items.`;
+  const extra = mode === 'talk' ? talkExtra : mode === 'chat' ? `\nYou reply in a chat. Alongside your short reply you can show small working cards the person can use right in the chat:
 pillars (six sliders to rate today), triggers (today's triggers to tick), sweep (open Mind Sweep items in an Eisenhower grid), done (today's wins), gratitude (today's gratitude).
 Pick 0 to 3 cards that help with what they asked. For an evening or daily check-in, show pillars and triggers. For planning or feeling overwhelmed, show sweep.
 If their message contains something to log (a win, a gratitude, a to-do, a reflection), also return it in items so the app can file it.` : '';
@@ -64,14 +78,14 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
       max_tokens: 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'sort' ? SORT : CHAT } },
+      output_config: { effort: mode === 'talk' ? 'medium' : 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : SORT } },
       system: SYSTEM + extra,
       messages,
     });
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
     const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
-    return res.status(200).json({ reply: s(out.reply, 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3) });
+    return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3) });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'busy' });
     if (e instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: 'bad_key' });

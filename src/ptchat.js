@@ -46,12 +46,13 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  return `<div class="pt" id="ptRoot">${hist ? histPart() : `<div class="pthead"><button type="button" class="pthbtn" data-hist="open">🕘 History</button></div>${hold()}`}</div>`;
+  return `<div class="pt" id="ptRoot">${hist ? histPart() : `<div class="pthead">${conv && conv.length ? '<button type="button" class="pthbtn" data-new="1">＋ New talk</button>' : ''}<button type="button" class="pthbtn" data-hist="open">🕘 History</button></div>${convPart()}`}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
   root.querySelectorAll('[data-hist]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.hist; if (v === 'open') openHist(); else if (v === 'close') { hist = null; rerender(); } else if (v === 'days') { hist = { days: hist.days }; rerender(); } else openDay(v); });
-  if (!hist) bindHold();
+  root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
+  if (!hist) bindConv(root);
 }
 
 // ---------- PT chat history: one thread per day, synced through Supabase (memopad_pt_log) ----------
@@ -84,6 +85,88 @@ function histPart() {
   const days = hist.days;
   return `<div class="pthead"><b>Your PT threads</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
     ${hist.loading ? '<div class="pempty">Loading…</div>' : hist.err ? `<div class="pempty">${esc(hist.err)}</div>` : days.length ? `<div class="ptdays">${days.map(d => `<button type="button" class="ptday" data-hist="${d.day}"><b>${esc(dayName(d.day))}</b><span>${esc(d.first.slice(0, 90))}</span><em>${d.n} ${d.n === 1 ? 'talk' : 'talks'}</em></button>`).join('')}</div>` : '<div class="pempty">No threads yet. Talk to PT and each day becomes a thread here.</div>'}`;
+}
+
+// ---------- PT tab: a real conversation, especially about your entries ----------
+// Talk or type; PT answers, reflects back what it notices in your pad and asks one follow-up at a time.
+// Anything clearly worth logging (a win, gratitude, a to-do, a reflection) is still filed straight away and shown under PT's reply.
+// Today's talk is kept in memopad_pt_log, so it carries on across devices and shows in History.
+let conv = null, convDay = '', convBusy = false, convFresh = false, convDraft = '', recent = null, recentAt = 0;
+const TALK_STARTERS = ['Talk through today’s entries', 'Help me reflect on my week', 'Something’s on my mind', 'Plan tomorrow with me'];
+async function loadConv() {
+  const day = localDay(); if (convDay === day && conv) return; convDay = day; conv = [];
+  const q = await supabase.from('memopad_pt_log').select('said,reply,items,created_at').eq('day', day).order('created_at').limit(60);
+  if (q.error || !q.data?.length || convFresh) return;
+  conv = q.data.flatMap(r => [{ role: 'user', text: r.said }, ...(r.reply || (r.items || []).length ? [{ role: 'assistant', text: r.reply || '', items: r.items || [], saved: true }] : [])]);
+  rerender();
+}
+// the last two weeks of entries, so PT can talk about them (not just today's)
+async function recentEntries() {
+  if (recent && Date.now() - recentAt < 3e5) return recent;
+  const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const q = await supabase.from('writing_entries').select('on_date,kind,title,notes').gte('on_date', since).order('on_date', { ascending: false }).limit(120);
+  recent = q.error ? [] : q.data.map(x => ({ d: x.on_date, k: x.kind, t: x.title, n: x.notes && x.notes !== x.title && !/^(MemoPad|Ticked off in MemoPad|Added in MemoPad)$/.test(x.notes) ? String(x.notes).slice(0, 400) : undefined }));
+  recentAt = Date.now(); return recent;
+}
+function bubble(m, i) {
+  if (m.role === 'user') return `<div class="ptu">${esc(m.text)}</div>`;
+  const items = m.items || [];
+  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : ''}${m.err ? ' err' : ''}" data-ci="${i}">${esc(m.shown ?? m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span><span class="ptok">✓</span></div>`; }).join('')}</div>` : ''}</div></div>`;
+}
+function convPart() {
+  if (h.target !== 'pt') { if (h.state === 'listening') stopRec(); h = fresh('pt'); }
+  if (conv == null) loadConv();
+  const list = conv || [], listening = h.state === 'listening';
+  const live = (h.said + ' ' + h.live).trim(), parts = live.split(/\s+/), last = parts.pop() || '';
+  const liveHtml = listening ? `<div class="ptu ptlive"><span class="ptsaid">${live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : 'Listening…'}</span></div>` : '';
+  const cap = listening ? (tapMode ? 'Listening… tap the mic to send' : 'Let go to send') : convBusy ? 'PT is thinking…' : '';
+  const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Or type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
+  if (!list.length) {
+    const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : `<span class="pthint">${HINT.pt}</span>`;
+    const bars = Array.from({ length: 28 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
+    return `<div class="pth hold${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
+      <div class="ptsaid" aria-live="polite">${convBusy ? esc(conv?.[0]?.text || '') : words}</div>
+      ${SR ? `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button><div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
+      <div class="ptcap">${cap || (SR ? (TOUCH ? 'Tap anywhere to talk · tap again to send' : 'Hold anywhere to talk · or tap to start and stop') : '')}</div>
+      <div class="ptstart">${TALK_STARTERS.map(t => `<button type="button" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      ${box}</div>`;
+  }
+  return `<div class="pth ptconv${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
+    <div class="ptthread" aria-live="polite">${list.map(bubble).join('')}${liveHtml}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>
+    ${cap ? `<div class="ptcap">${cap}</div>` : ''}${box}</div>`;
+}
+let convStick = false;
+function bindConv(root) {
+  ringMount();
+  const f = root.querySelector('.ptconvin'); if (!f) return;
+  const ta = f.querySelector('textarea');
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; }; grow();
+  ta.addEventListener('input', () => { convDraft = ta.value; grow(); });
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !TOUCH) { e.preventDefault(); f.requestSubmit(); } });
+  f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); talk(ta.value); });
+  root.querySelectorAll('[data-say]').forEach(b => b.onclick = e => { e.stopPropagation(); talk(b.dataset.say); });
+  const list = document.getElementById('padList');
+  if (convStick && list) { list.scrollTop = list.scrollHeight; convStick = false; }
+}
+async function talk(text) {
+  text = String(text || '').trim(); if (!text || convBusy) return;
+  if (!conv) conv = [];
+  conv.push({ role: 'user', text }); convDraft = ''; convBusy = true; convStick = true; rerender();
+  let r;
+  try {
+    const entries = await recentEntries().catch(() => []);
+    r = await ask({ mode: 'talk', entries, history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+  } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
+  const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
+  convBusy = false; conv.push(m); convStick = true; rerender();
+  const words = m.text.split(/(\s+)/); let i = 0;
+  await new Promise(res => { const t = setInterval(() => { i += 2; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#ptRoot .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
+  m.typing = false; m.shown = null;
+  const saved = [];
+  for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
+  m.items = saved; if (saved.length) { navigator.vibrate?.(15); toast(`Saved ${saved.length} to your Progress Pad ✓`, false, 2200); }
+  logTurn(text, { reply: m.text, items: saved });
+  recent = null; convStick = true; rerender();
 }
 
 // ---------- Look 3: hold to talk (PT tab, Today and every section tab) ----------
@@ -138,9 +221,9 @@ export function ringPart(target, greet) {
 function hold() { return ringPart('pt'); }
 export function ringMount() {
   const root = document.querySelector('#padList .pth'); if (!root) return;
-  const ring = BIG(h.target) && !h.res && !h.typing ? root : root.querySelector('.ptring');
-  if (ring && !h.res) {
-    const skip = e => ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a');
+  const ring = BIG(h.target) ? (conv && conv.length ? root.querySelector('.ptring') : root) : root.querySelector('.ptring');
+  if (ring && (!h.res || BIG(h.target))) {
+    const skip = e => ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a,.ptthread');
     // computer mouse: press and hold. Phone or tablet: tap to start, tap to finish. iPhone only lets the mic start
     // when a tap ends (Safari's "user gesture" rule), so starting on finger-down made it fail there.
     ring.addEventListener('pointerdown', e => { if (skip(e)) return; e.preventDefault(); if (e.pointerType !== 'mouse' || h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
@@ -171,7 +254,7 @@ function micSession(on) {
 }
 function startRec() {
   const target = h.target;
-  if (!SR) { if (BIG(target)) { h.typing = true; rerender(); } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
+  if (!SR) { if (BIG(target)) { document.querySelector('#ptRoot .ptconvin textarea')?.focus(); return; } else document.querySelector('#padList .padadd input, #padList .padadd textarea')?.focus(); return; }
   h = { ...fresh(target), state: 'listening' }; recWant = true;
   const r = new SR(); rec = r; r.lang = navigator.language || 'en-GB'; r.interimResults = true; r.continuous = true;
   r.onresult = ev => { if (rec !== r) return; let fin = '', live = ''; for (let i = 0; i < ev.results.length; i++) { const t = ev.results[i][0].transcript; if (ev.results[i].isFinal) fin += ' ' + t; else live += ' ' + t; } h.said = fin.trim(); h.live = live.trim(); paintSaid(); };
@@ -191,6 +274,7 @@ async function finish() {
   micSession(false);
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
+  if (BIG(h.target)) { const t = h.said; h = fresh('pt'); talk(t); return; }
   sortIt();
 }
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }

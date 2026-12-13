@@ -12,6 +12,9 @@ const QUADS = [['do', 'Do'], ['schedule', 'Schedule'], ['delegate', 'Delegate'],
 const STARTERS = ['Evening check-in', 'Sweep my mind', 'Log a win', 'How am I doing today?'];
 const MIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const SEND = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const BACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
+const CLOCK = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const PEN = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -20,8 +23,8 @@ const fromUrl = new URLSearchParams(location.search).get('look');
 let look = fromUrl === '3' || fromUrl === '6' ? fromUrl : localStorage.getItem('mp.ptlook') || '6';
 localStorage.setItem('mp.ptlook', look);
 
-let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {}, openPt = () => {}, reload = () => {};
-export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; }
+let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {}, openPt = () => {}, reload = () => {}, goBack = () => {};
+export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; goBack = o.back || goBack; }
 
 // practice copies of today's pad, so the cards can be used without saving anything
 let prac = null;
@@ -46,12 +49,16 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  return `<div class="pt" id="ptRoot">${hist ? histPart() : `<div class="pthead">${conv && conv.length ? '<button type="button" class="pthbtn" data-new="1">＋ New talk</button>' : ''}<button type="button" class="pthbtn" data-hist="open">🕘 History</button></div>${convPart()}`}</div>`;
+  const title = hist ? (hist.day ? esc(dayName(hist.day)) : 'Your talks') : 'PT';
+  const back = hist ? `data-hist="${hist.day ? 'days' : 'close'}" aria-label="Back"` : 'data-ptback="1" aria-label="Back to your Pad"';
+  const right = hist ? '<span class="ptib" aria-hidden="true"></span>' : `<button type="button" class="ptib" data-hist="open" aria-label="Past talks">${CLOCK}</button>${conv && conv.length ? `<button type="button" class="ptib" data-new="1" aria-label="New talk">${PEN}</button>` : ''}`;
+  return `<div class="pt" id="ptRoot"><header class="pttop"><button type="button" class="ptib" ${back}>${BACK}</button><div class="ptttl"><span class="ptav">PT</span><b>${title}</b></div><div class="ptright">${right}</div></header>${hist ? histPart() : convPart()}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
   root.querySelectorAll('[data-hist]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.hist; if (v === 'open') openHist(); else if (v === 'close') { hist = null; rerender(); } else if (v === 'days') { hist = { days: hist.days }; rerender(); } else openDay(v); });
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
+  root.querySelector('[data-ptback]')?.addEventListener('click', e => { e.stopPropagation(); stopPt(); goBack(); });
   if (!hist) bindConv(root);
 }
 
@@ -78,13 +85,11 @@ async function openDay(day) {
 function histPart() {
   if (hist.day) {
     const rows = hist.rows;
-    return `<div class="pthead"><button type="button" class="pthbtn" data-hist="days">‹ All days</button><b>${esc(dayName(hist.day))}</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
-      <div class="ptthread">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
+    return `<div class="ptthread pthist">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
         <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt">${esc(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span><span class="ptok">✓</span></div>`; }).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
   }
   const days = hist.days;
-  return `<div class="pthead"><b>Your PT threads</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
-    ${hist.loading ? '<div class="pempty">Loading…</div>' : hist.err ? `<div class="pempty">${esc(hist.err)}</div>` : days.length ? `<div class="ptdays">${days.map(d => `<button type="button" class="ptday" data-hist="${d.day}"><b>${esc(dayName(d.day))}</b><span>${esc(d.first.slice(0, 90))}</span><em>${d.n} ${d.n === 1 ? 'talk' : 'talks'}</em></button>`).join('')}</div>` : '<div class="pempty">No threads yet. Talk to PT and each day becomes a thread here.</div>'}`;
+  return `<div class="pthist">${hist.loading ? '<div class="pempty">Loading…</div>' : hist.err ? `<div class="pempty">${esc(hist.err)}</div>` : days.length ? `<div class="ptdays">${days.map(d => `<button type="button" class="ptday" data-hist="${d.day}"><b>${esc(dayName(d.day))}</b><span>${esc(d.first.slice(0, 90))}</span><em>${d.n} ${d.n === 1 ? 'talk' : 'talks'}</em></button>`).join('')}</div>` : '<div class="pempty">No threads yet. Talk to PT and each day becomes a thread here.</div>'}</div>`;
 }
 
 // ---------- PT tab: a real conversation, especially about your entries ----------
@@ -135,6 +140,7 @@ async function loadConv() {
   const q = await supabase.from('memopad_pt_log').select('said,reply,items,created_at').eq('day', day).order('created_at').limit(60);
   if (q.error || !q.data?.length || convFresh) return;
   // keep anything said while this was loading after the saved talk
+  convStick = true;
   conv = [...q.data.flatMap(r => [{ role: 'user', text: r.said }, ...(r.reply || (r.items || []).length ? [{ role: 'assistant', text: r.reply || '', items: r.items || [], saved: true }] : [])]), ...conv];
   rerender();
 }
@@ -210,21 +216,20 @@ function convPart() {
   const liveHtml = listening ? `<div class="ptu ptlive"><span class="ptsaid">${live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : 'Listening…'}</span></div>` : '';
   const cap = listening ? (tapMode ? 'Listening… tap the mic to send' : 'Let go to send') : convBusy ? 'PT is thinking…' : '';
   const touchCap = holdBlocked ? 'Double tap the mic to talk · tap once to send' : 'Hold the mic to talk · double tap to keep it on';
-  const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Or type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
+  const box = `<form class="ptconvin"><div class="ptbox"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Talk to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><div class="ptboxrow"><span class="ptboxcap">${esc(cap)}</span>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend${convDraft.trim() ? ' has' : ''}" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></div></div></form>`;
   if (!list.length) {
-    const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : `<span class="pthint">${esc(dayHello())}</span>`;
-    const gp = padGaps(), chips = [...gp.slice(0, 3).map(x => [x.label, x.say]), ...(gp.length > 1 ? [['Fill my pad with me', 'Help me fill out my pad, one gentle question at a time']] : TALK_STARTERS.slice(0, 2).map(t => [t, t]))];
-    const bars = Array.from({ length: 28 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
-    return `<div class="pth hold${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
-      <div class="ptsaid" aria-live="polite">${convBusy ? esc(conv?.[0]?.text || '') : words}</div>
-      ${SR ? `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button><div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
-      <div class="ptcap">${cap || (SR ? (TOUCH ? touchCap : 'Hold anywhere to talk · or tap to start and stop') : '')}</div>
+    const hr = new Date().getHours(), hello = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+    const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : listening ? 'Listening…' : '';
+    const gp = padGaps(), chips = [...gp.slice(0, 3).map(x => [x.label, x.say]), ...(gp.length > 1 ? [['Fill my pad with me', 'Help me fill out my pad, one gentle question at a time']] : TALK_STARTERS.slice(0, 2).map(t => [t, t]))].slice(0, 4);
+    const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
+    return `<div class="pth ptconv ptempty${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
+      <div class="ptwel"><div class="ptorb" aria-hidden="true"></div><h2>${hello}</h2><p>${esc(dayHello())}</p><div class="ptsaid" aria-live="polite">${words}</div>${bars}</div>
       <div class="ptstart">${chips.map(([l, t]) => `<button type="button" data-say="${esc(t)}">${esc(l)}</button>`).join('')}</div>
-      ${box}</div>`;
+      ${box}${SR && !listening && !convBusy ? `<div class="ptfoot">${TOUCH ? touchCap : 'Hold the mic to talk, or just type'}</div>` : ''}</div>`;
   }
   return `<div class="pth ptconv${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
     <div class="ptthread" aria-live="polite">${list.map(bubble).join('')}${liveHtml}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>
-    ${cap ? `<div class="ptcap">${cap}</div>` : ''}${box}</div>`;
+    ${box}</div>`;
 }
 let convStick = false;
 function bindConv(root) {
@@ -234,7 +239,9 @@ function bindConv(root) {
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; }; grow();
   if (!f.dataset.bound) { // the box is kept (not rebuilt) while you type, so bind it once
     f.dataset.bound = '1';
-    ta.addEventListener('input', () => { convDraft = ta.value; grow(); });
+    const send = f.querySelector('.ptsend');
+    ta.addEventListener('input', () => { convDraft = ta.value; grow(); send?.classList.toggle('has', !!ta.value.trim()); });
+    ta.addEventListener('focus', () => setTimeout(() => { const l = document.getElementById('padList'); if (l && conv && conv.length) l.scrollTop = l.scrollHeight; }, 350));
     ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !TOUCH) { e.preventDefault(); f.requestSubmit(); } });
     f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); talk(ta.value); });
     ['pointerdown', 'pointerup', 'click'].forEach(t => ta.addEventListener(t, e => e.stopPropagation()));
@@ -469,3 +476,13 @@ async function send(text) {
 export function stopPt() { stopRec(); if (chatRec) try { chatRec.stop(); } catch {} }
 // "Plan your day with PT": jump into the PT chat and let PT lead three short questions.
 export function ptPlan(text) { stopRec(); openPt(); talk(text); }
+
+// Full-screen PT: size the panel to the part of the screen you can see, so the keyboard never covers the box
+const VV = window.visualViewport;
+export function ptFit() {
+  const v = document.getElementById('padView'); if (!v) return;
+  if (!document.body.classList.contains('ptfull') || !VV) { v.style.removeProperty('--vvh'); v.style.removeProperty('--vvt'); document.body.classList.remove('ptkb'); return; }
+  v.style.setProperty('--vvh', VV.height + 'px'); v.style.setProperty('--vvt', VV.offsetTop + 'px');
+  document.body.classList.toggle('ptkb', innerHeight - VV.height > 120);
+}
+VV?.addEventListener('resize', ptFit); VV?.addEventListener('scroll', ptFit);

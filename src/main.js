@@ -11,7 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
-import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount } from './ptchat.js';
+import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptFit } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 
@@ -2065,7 +2065,7 @@ function drawPadWave(cv, wx, d, band) {
   for (let i = 0; i < n; i++) { const v = band(i % 32), bh = Math.max(2 * d, v * h); wx.fillStyle = i < n / 2 ? '#ffffff' : '#ffffff55'; wx.fillRect(i * 6 * d + d, y - bh / 2, 3 * d, bh); }
 }
 function padShow(on) {
-  const v = $('padView'); if (!v) return; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
+  const v = $('padView'); if (!v) return; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on); if (!on) { document.body.classList.remove('ptfull'); ptFit(); }
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
 }
 async function padLoad() {
@@ -2175,7 +2175,8 @@ function padKeep(L, html, keep) {
   // sync the box's small parts (send button, mic, placeholder, text cleared after sending)
   const ot = keep.querySelector('textarea'), nt = nf.querySelector('textarea');
   if (ot && nt) { ot.placeholder = nt.placeholder; if (ot.value !== nt.value) ot.value = nt.value; }
-  const os = keep.querySelector('.ptsend'), ns = nf.querySelector('.ptsend'); if (os && ns) os.disabled = ns.disabled;
+  const os = keep.querySelector('.ptsend'), ns = nf.querySelector('.ptsend'); if (os && ns) os.disabled = ns.disabled; if (os && ns) os.classList.toggle('has', ns.classList.contains('has'));
+  const oc = keep.querySelector('.ptboxcap'), nc = nf.querySelector('.ptboxcap'); if (oc && nc) oc.textContent = nc.textContent;
   const om = keep.querySelector('.ptmini'), nm = nf.querySelector('.ptmini'); if (om && nm) om.className = nm.className;
   // from the top down, swap every sibling around the kept box for the new ones
   for (let i = oldPath.length - 1; i >= 0; i--) {
@@ -2190,6 +2191,8 @@ function padKeep(L, html, keep) {
 function padRender(msg) {
   if (!$('padView') || $('padView').hidden) return;
   padTabs();
+  const enterPt = padSec === 'pt' && !document.body.classList.contains('ptfull');
+  document.body.classList.toggle('ptfull', padSec === 'pt'); ptFit();
   const L = $('padList'), top = L.scrollTop;
   const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   // typing to PT: never rebuild the box you're typing in (that dropped the keyboard and your words). Update everything around it.
@@ -2197,9 +2200,10 @@ function padRender(msg) {
   if (!keep || !padKeep(L, html, keep)) L.innerHTML = html;
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
+  if (enterPt) L.scrollTop = L.scrollHeight;
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
-ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, reload: () => { padAt = 0; padLoad(); }, back: () => { padEdit = null; padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); $('padList').scrollTop = 0; padRender(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {

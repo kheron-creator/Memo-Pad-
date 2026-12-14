@@ -1140,3 +1140,19 @@ body.padmode .padlist{overscroll-behavior:contain}
 .spfinished summary{list-style:none;cursor:pointer}.spfinished summary::-webkit-details-marker{display:none}
 .spfn{display:flex;justify-content:space-between;align-items:center;color:#9a9aa2;font-size:14.5px;padding:6px 0}
 .spfn button{border:0;background:none;color:#6f6f76;font:inherit;font-size:12.5px}
+
+/* sprint milestones, PT sprint ideas from the Mind Sweep */
+.spms{width:13px;height:13px;transform:rotate(45deg);border:2px solid #EB7100;background:#0b0b0d;flex:0 0 auto;margin:0 2px;border-radius:2px}
+.spms.d{background:#EB7100}.spms.dr{border-style:dashed;border-color:#E10195}
+.spst.spm{font-weight:700;color:#f3c79c;padding-top:10px}.spst.spm .spk{width:18px;text-align:center;color:#EB7100;flex:0 0 auto}
+.spst.spm.done .spk{color:#25DD5F}.spst.spm.done{color:#cfe9d6}.spst.spm.dr{color:#ff8fcf}.spst.spm.dr .spk{color:#E10195}
+.spst.spm small{color:#8a7a6a;font-weight:600}
+.spst.in{padding-left:14px}
+.spplan{display:flex;flex-direction:column;gap:10px;margin-bottom:6px}
+.spp{border:1px solid #E1019555;border-radius:16px;padding:12px;background:#120d11;display:flex;flex-direction:column;gap:8px}
+.spp>b{font-size:16px}.spp>small{color:#a9a9b2;font-size:13px;line-height:1.35}
+.spp .spsteps{display:flex;flex-direction:column}.spp .spst{padding:4px 0;font-size:14px}
+.sppfrom{font-size:12.5px;color:#8b8b94;line-height:1.35}
+.sppt .spbtns{margin-top:10px}
+.swspr{display:block;margin:8px 0 2px;height:34px;padding:0 14px;border-radius:999px;border:1px solid #E1019577;background:none;color:#ff8fcf;font:inherit;font-size:13.5px;font-weight:700}
+.spms.d{background:#25DD5F;border-color:#25DD5F}.spst.spm.done .spx{text-decoration:none;color:#cfe9d6}

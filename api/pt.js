@@ -31,8 +31,17 @@ const TALK = { type: 'object', additionalProperties: false, required: ['items', 
 } };
 const STEPS = { type: 'object', additionalProperties: false, required: ['reply', 'steps'], properties: {
   reply: { type: 'string' },
-  steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'mins'], properties: { text: { type: 'string' }, mins: { type: 'integer' } } } },
+  steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'mins', 'milestone'], properties: { text: { type: 'string' }, mins: { type: 'integer' }, milestone: { type: 'boolean' } } } },
 } };
+const PLAN = { type: 'object', additionalProperties: false, required: ['reply', 'sprints'], properties: {
+  reply: { type: 'string' },
+  sprints: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'why', 'from', 'steps'], properties: {
+    name: { type: 'string' }, why: { type: 'string' }, from: { type: 'array', items: { type: 'integer' } }, steps: STEPS.properties.steps,
+  } } },
+} };
+const LINE = `Micro sprint thinking: a sprint is a short burst of focused work drawn as a line hanging from "the T" (their home base). Along the line sit 2 to 4 milestones (checkpoints that show visible progress, e.g. "Draft ready", "Sent to client", "Paid"), and under each milestone 1 to 4 tasks of 5 to 90 minutes that get them there. The last milestone is the finish line.
+Each step: one short line, British English, no numbering, specific to this sprint. Tasks start with a verb and carry a realistic estimate in minutes (5 to 90). Milestones are short outcome phrases (2 to 5 words, not verbs), milestone = true, mins = 0. A milestone comes BEFORE the tasks that lead to it.
+Include the easily missed tasks (prep, follow-up, sending a recap, logging it, booking the next thing, invoicing, telling the right person).`;
 const CHAT = { type: 'object', additionalProperties: false, required: ['reply', 'cards', 'items'], properties: {
   reply: { type: 'string' },
   cards: { type: 'array', items: { type: 'string', enum: CARDS } },
@@ -50,7 +59,7 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
-  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : 'chat';
+  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : 'chat';
   const pad = s(JSON.stringify(b?.pad || {}), 6000);
   const now = s(b?.now, 40);
   let messages;
@@ -64,11 +73,19 @@ export default async function handler(req, res) {
     const gaps = s((Array.isArray(b?.gaps) ? b.gaps.slice(0, 8) : []).join('; '), 900);
     merged[0].content = `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nStill to fill on today's pad, most fitting first: ${gaps || 'nothing, it is full'}\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
     messages = merged;
+  } else if (mode === 'plan') {
+    const sw = (Array.isArray(b?.sweep) ? b.sweep : []).slice(0, 60).map((x, i) => `${i}. ${s(x.title, 200)}${x.priority ? ` [${s(x.priority, 10)}]` : ''}${x.on_date ? ` (for ${s(x.on_date, 10)})` : ''}`).join('\n');
+    const names = (Array.isArray(b?.sprints) ? b.sprints : []).slice(0, 30).map(x => s(x, 120)).join('; ');
+    messages = [{ role: 'user', content: `Time now: ${now}.\n${LINE}\n\nTheir open Mind Sweep items (index. text [Eisenhower box] (date)):\n${sw || '(empty)'}\nSprints already on the T (don't duplicate): ${names || '(none)'}\n\nTurn the Mind Sweep into 1 to 4 micro sprints. Group items that belong to the same outcome; a single big item can be its own sprint; skip quick one-off chores that don't need a sprint (they can stay on the sweep). Favour items marked do or schedule. For each sprint: name = the outcome in a few words; why = one short sentence on why these belong together; from = the indexes of the sweep items it covers; steps = the whole line, milestones each followed by their tasks (5 to 12 steps). reply = one or two warm sentences encouraging them to think in sprints, saying what you grouped.` }];
   } else if (mode === 'steps') {
     // micro sprint: anticipate the steps this kind of sprint usually needs that aren't listed yet
-    const sp = b?.sprint || {}, have = (Array.isArray(sp.steps) ? sp.steps : []).slice(0, 40).map(x => `${x.done ? '[done] ' : ''}${s(x.text, 160)}`);
+    const sp = b?.sprint || {}, have = (Array.isArray(sp.steps) ? sp.steps : []).slice(0, 40).map(x => `${x.milestone ? '◆ MILESTONE: ' : x.done ? '[done] ' : '- '}${s(x.text, 160)}`);
     const past = (Array.isArray(b?.past) ? b.past : []).slice(0, 20).map(x => `${s(x.name, 120)}: ${(Array.isArray(x.steps) ? x.steps : []).slice(0, 12).map(t => s(t, 100)).join('; ')}`).join('\n');
-    messages = [{ role: 'user', content: `Time now: ${now}.\nA micro sprint is a short burst of focused work, made of steps of 5 to 90 minutes, hanging from "the T" (their home base).\nSprint: "${s(sp.name, 200)}"${sp.note ? `\nTheir note: ${s(sp.note, 600)}` : ''}\nSteps they already have, in order:\n${have.join('\n') || '(none yet)'}\nTheir other sprints, for their style and the follow-ups they usually need:\n${past || '(none)'}\n\nAnticipate the steps this kind of sprint usually needs that are NOT already listed, so nothing gets forgotten: the obvious next actions, plus the easily missed ones (prep, follow-up, sending a recap, logging it, booking the next thing, invoicing, telling the right person). Give ${have.length ? '2 to 4' : '3 to 5'} steps in the order they'd do them. Each step: one short line starting with a verb, specific to this sprint, British English, no numbering, and a realistic estimate in minutes (5 to 90). Never repeat or reword a step they already have. reply = one short sentence saying what you added and why, e.g. the step people usually forget.` }];
+    const hasMs = (sp.steps || []).some(x => x.milestone);
+    messages = [{ role: 'user', content: `Time now: ${now}.\n${LINE}\n\nSprint: "${s(sp.name, 200)}"${sp.note ? `\nTheir note: ${s(sp.note, 600)}` : ''}\nSteps they already have, in order:\n${have.join('\n') || '(none yet)'}\nTheir other sprints, for their style and the follow-ups they usually need:\n${past || '(none)'}\n\n${!have.length
+      ? 'Lay out the whole line: 2 to 4 milestones, each followed by its tasks, in order (6 to 14 steps in all).'
+      : hasMs ? 'Anticipate 2 to 4 steps this sprint still needs that are NOT already listed, in the order they would do them. Usually tasks; add a milestone only if a clear checkpoint is missing.'
+      : 'Their line has tasks but no milestones yet. Return the FULL line: every task they already have, copied word for word and kept in their order, with 2 to 3 milestones inserted to group them, plus 1 to 3 easily missed new tasks where they belong.'} Never reword a step they already have. reply = one short sentence saying what you laid out or added and why.` }];
   } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (feelings, what's on their mind, worries, hopes, longer thoughts), reflections (looking back: what went well, what didn't, a lesson or insight, what they'd do differently), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
   } else {
@@ -111,16 +128,18 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
     const client = new Anthropic();
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
-      max_tokens: 1500,
+      max_tokens: mode === 'plan' ? 3000 : 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : SORT } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : SORT } },
       system: SYSTEM + extra,
       messages,
     });
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
     const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
-    if (mode === 'steps') return res.status(200).json({ reply: s(out.reply, 300), steps: (out.steps || []).map(x => ({ text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) })).filter(x => x.text).slice(0, 6) });
+    const stp = a => (a || []).map(x => x.milestone ? { text: s(x.text, 80), milestone: true } : { text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) }).filter(x => x.text).slice(0, 24);
+    if (mode === 'steps') return res.status(200).json({ reply: s(out.reply, 300), steps: stp(out.steps) });
+    if (mode === 'plan') return res.status(200).json({ reply: s(out.reply, 500), sprints: (out.sprints || []).map(x => ({ name: s(x.name, 120), why: s(x.why, 240), from: (x.from || []).filter(n => Number.isInteger(n) && n >= 0 && n < 60).slice(0, 20), steps: stp(x.steps) })).filter(x => x.name && x.steps.length).slice(0, 4) });
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
     const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 120), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0) })).filter(a => a.name).slice(0, 8) : [];
     return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });

@@ -105,13 +105,14 @@ export function padGaps() {
     sweep: { key: 'sweep', label: hr < 15 ? 'What needs doing today' : 'Clear my head', say: hr < 15 ? 'Help me sort what needs doing today' : 'Help me clear my head', why: `a Mind Sweep of things to do (${open} open)` },
     done: P.done.length < 1 && { key: 'done', label: 'Log my wins', say: 'Help me log my wins today', why: 'the Done list (no wins logged yet today)' },
     pillars: rated < 6 && { key: 'pillars', label: 'Check in on my pillars', say: 'Check in on my six pillars with me', why: `the Six Pillars (${rated} of 6 rated today)` },
-    reflect: hr >= 16 && !P.reflections.length && { key: 'reflect', label: 'Reflect on today', say: 'Help me reflect on today', why: 'a reflection on today' },
-    journal: !(P.journal || []).some(x => x.on_date === P.day) && { key: 'journal', label: 'Journal for a minute', say: 'Give me something to journal about', why: 'a journal entry (none today)' },
+    reflect: hr >= 12 && !P.reflections.length && { key: 'reflect', label: hr < 17 ? 'How’s today going?' : 'Reflect on today', say: hr < 17 ? 'Help me take stock of how today is going' : 'Help me reflect on today', why: 'a reflection (none today): ask it indirectly, e.g. what went well, what they would do differently, what they learned, and file their answer as reflections' },
+    journal: !(P.journal || []).some(x => x.on_date === P.day) && { key: 'journal', label: hr < 12 ? 'How am I feeling?' : 'Journal for a minute', say: hr < 12 ? 'Ask me how I’m feeling today' : 'Give me something to journal about', why: 'a journal entry about their feelings and thoughts (none today): invite it indirectly, e.g. how something left them feeling, what is on their mind, and file the answer as journal' },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
   };
-  const order = hr < 12 ? ['week', 'gratitude', 'sweep', 'pillars', 'journal']
-    : hr < 17 ? ['week', 'done', 'sweep', 'pillars', 'gratitude', 'journal']
-    : ['reflect', 'week', 'journal', 'pillars', 'gratitude', 'done', 'tomorrow'];
+  // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
+  const order = hr < 12 ? ['week', 'gratitude', 'journal', 'sweep', 'pillars']
+    : hr < 17 ? ['week', 'done', 'journal', 'sweep', 'reflect', 'pillars', 'gratitude']
+    : ['reflect', 'journal', 'week', 'done', 'pillars', 'gratitude', 'tomorrow'];
   return order.map(k => g[k]).filter(Boolean);
 }
 function dayHello() {

@@ -1608,9 +1608,11 @@ async function playItem() {
   const { p, i } = pl, it = p.items[i]; const t = tracks.find(x => x.id === it.m);
   updatePlNow(); renderLib();
   if (!t) { nextInPlaylist(); return; }
+  plJump = Infinity; // loading the next memo seeks too; that isn't you
   if (cur !== t) await select(t);
+  plJump = Date.now();
   if (!pl || pl.p !== p || pl.i !== i) return;
-  const go = () => { audio.currentTime = it.t0 || 0; audio.play().catch(() => {}); };
+  const go = () => { plJump = Date.now(); audio.currentTime = it.t0 || 0; audio.play().catch(() => {}); };
   audio.readyState >= 1 ? go() : audio.addEventListener('loadedmetadata', go, { once: true });
 }
 function nextInPlaylist() {
@@ -1618,6 +1620,14 @@ function nextInPlaylist() {
   if (pl.i >= pl.p.items.length) { if (repeatMode !== 'off') pl.i = 0; else { const n = pl.p.name; stopPlaylist(); audio.pause(); toast(`"${n}" finished.`); logListen(`Listened to the "${n}" playlist on MemoPad`, 'pl:' + n); return; } }
   playItem();
 }
+// You jumped somewhere else in this memo (a chapter, a line, the scrub bar) while a playlist clip was playing:
+// that's you taking over, so leave the playlist and stay here. Before, jumping past the clip's end skipped to the next memo.
+let plJump = 0;
+audio.addEventListener('seeking', () => {
+  if (!pl || Date.now() - plJump < 1500) return; const it = pl.p.items[pl.i], t = audio.currentTime;
+  if (!it || !cur || cur.id !== it.m || it.t1 == null) return;
+  if (t >= it.t1 - 0.05 || t < (it.t0 || 0) - 1) { const n = pl.p.name; stopPlaylist(); toast(`Left "${n}" to play from here.`, false, 2500); }
+});
 function tickPlaylist(t) { if (!pl || audio.paused) return; const it = pl.p.items[pl.i]; if (it && it.t1 != null && cur && cur.id === it.m && t >= it.t1 - 0.05) nextInPlaylist(); }
 function updatePlNow() {
   const el = $('plnow'); if (!pl) { el.hidden = true; return; }

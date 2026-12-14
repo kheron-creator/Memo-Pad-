@@ -208,8 +208,8 @@ function convPart() {
   const list = conv || [], listening = h.state === 'listening';
   const live = (h.said + ' ' + h.live).trim(), parts = live.split(/\s+/), last = parts.pop() || '';
   const liveHtml = listening ? `<div class="ptu ptlive"><span class="ptsaid">${live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : 'Listening…'}</span></div>` : '';
-  const cap = listening ? (tapMode ? 'Listening… tap the mic to send' : 'Let go to send') : convBusy ? 'PT is thinking…' : '';
-  const touchCap = holdBlocked ? 'Double tap the mic to talk · tap once to send' : 'Hold the mic to talk · double tap to keep it on';
+  const cap = listening ? 'Listening… tap the mic to send' : convBusy ? 'PT is thinking…' : '';
+  const touchCap = 'Tap the mic to talk · tap again to send';
   const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Or type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
   if (!list.length) {
     const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : `<span class="pthint">${esc(dayHello())}</span>`;
@@ -217,8 +217,8 @@ function convPart() {
     const bars = Array.from({ length: 28 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
     return `<div class="pth hold${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
       <div class="ptsaid" aria-live="polite">${convBusy ? esc(conv?.[0]?.text || '') : words}</div>
-      ${SR ? `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button><div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
-      <div class="ptcap">${cap || (SR ? (TOUCH ? touchCap : 'Hold anywhere to talk · or tap to start and stop') : '')}</div>
+      ${SR ? `<button type="button" class="ptring" aria-label="Tap to talk"><span class="ptmic">${MIC}</span></button><div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
+      <div class="ptcap">${cap || (SR ? touchCap : '')}</div>
       <div class="ptstart">${chips.map(([l, t]) => `<button type="button" data-say="${esc(t)}">${esc(l)}</button>`).join('')}</div>
       ${box}</div>`;
   }
@@ -256,7 +256,7 @@ async function talk(text) {
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();
   const words = m.text.split(/(\s+)/); let i = 0;
-  await new Promise(res => { const t = setInterval(() => { i += 2; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#ptRoot .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
+  await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#ptRoot .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
   m.typing = false; m.shown = null;
   const saved = [];
   for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
@@ -270,9 +270,9 @@ async function talk(text) {
 // PT sorts what you said across sections and saves it straight away. Each talk is kept as chat history (one thread per day).
 // A section tab (Mind Sweep, Done, Gratitude, Journal, Reflect, Quotes): what you say goes straight into that section.
 const HINT = {
-  pt: 'Tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Hold and talk about your day. PT sorts it into the right places.',
-  sweep: 'Hold and say what’s on your mind to do.', done: 'Hold and say a win.', gratitude: 'Hold and say what you’re grateful for.',
-  journal: 'Hold and talk it out. It saves to Let’s Journal.', reflections: 'Hold and say what went well, or what you’d change.', quotes: 'Hold and say a quote to keep.',
+  pt: 'Tell PT about your day.<br>Wins, gratitude, to-dos, how you feel.', today: 'Tap the mic and talk about your day. PT sorts it into the right places.',
+  sweep: 'Tap the mic and say what’s on your mind to do.', done: 'Tap the mic and say a win.', gratitude: 'Tap the mic and say what you’re grateful for.',
+  journal: 'Tap the mic and talk it out. It saves to Let’s Journal.', reflections: 'Tap the mic and say what went well, or what you’d change.', quotes: 'Tap the mic and say a quote to keep.',
 };
 const BIG = t => t === 'pt'; // the PT tab is the big hold-anywhere mic; every other tab gets a small one at the side
 let h = { target: '', state: 'idle', said: '', live: '', res: null, typing: false, saved: false };
@@ -289,11 +289,11 @@ function sidePart(target, greet) {
   if (conv == null) loadConv();
   const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
-  const cap = listening ? (tapMode ? 'Listening… tap the mic to send' : 'Let go to send') : busy ? 'PT is sorting it…' : SR ? (TOUCH ? (holdBlocked ? 'Double tap the mic and talk to PT.' : 'Hold the mic and talk to PT, or double tap to keep it on.') : 'Hold the mic and talk to PT. It files things and the chat carries on.') : '';
+  const cap = listening ? 'Listening… tap the mic to send' : busy ? 'PT is sorting it…' : SR ? 'Tap the mic and talk to PT. Tap again to send.' : '';
   const bars = listening ? `<div class="ptbars on" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('')}</div>` : '';
   return `<div class="pth ptside${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
-    ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Hold to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
+    ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Tap to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
     ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
     ${conv && conv.length ? '<button type="button" class="ptcont">Carry on your chat with PT ›</button>' : ''}
   </div>`;
@@ -305,11 +305,11 @@ export function ringPart(target, greet) {
   const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' && big ? `<span class="pthint">${HINT[target]}</span>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking';
   const bars = Array.from({ length: big ? 28 : 20 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
-  const caption = listening ? (tapMode ? 'Listening… tap again to finish' : 'Let go to log it') : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? (TOUCH ? 'Tap anywhere to talk · tap again to finish' : 'Hold anywhere to talk · or tap to start and stop') : 'Voice needs Chrome or Safari. Type below instead';
+  const caption = listening ? 'Listening… tap the mic to finish' : busy ? (big ? 'PT is sorting it…' : 'Saving…') : SR ? 'Tap the mic to talk · tap again to finish' : 'Voice needs Chrome or Safari. Type below instead';
   const res = resHtml();
   return `<div class="pth${!h.res && !h.typing ? ' hold' : ''}${listening ? ' on' : ''}${busy ? ' busy' : ''}" data-target="${target}">
     ${big || words ? `<div class="ptsaid" aria-live="polite">${text}</div>` : ''}
-    ${h.res ? '' : `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button>
+    ${h.res ? '' : `<button type="button" class="ptring" aria-label="Tap to talk"><span class="ptmic">${MIC}</span></button>
     ${big || listening ? `<div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
     ${big ? '<div class="ptchips"><span class="ptchip g">Gratitude</span><span class="ptchip m">Done list</span><span class="ptchip a">Mind Sweep</span></div>' : ''}
     <div class="ptcap">${caption}</div>`}
@@ -321,16 +321,12 @@ function hold() { return ringPart('pt'); }
 export function ringMount() {
   const root = document.querySelector('#padList .pth'); if (!root) return;
   // computer: hold anywhere on the empty PT panel, or hold the mic. Phone: only the mic button listens, so swiping never starts it.
-  const ring = !TOUCH && BIG(h.target) && !(conv && conv.length) ? root : root.querySelector('.ptring');
+  const ring = root.querySelector('.ptring');
   if (ring && !ring.dataset.bound && (!h.res || BIG(h.target))) {
     ring.dataset.bound = '1';
     const skip = e => ring === root && (!!(conv && conv.length) || !!e.target.closest('button:not(.ptring),textarea,input,form,a,.ptthread'));
     ring.addEventListener('pointerdown', e => { if (skip(e)) return; e.preventDefault();
-      if (e.pointerType !== 'mouse') { touchDown(e); return; }
-      if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });
-    const up = e => { if (skip(e) || e.pointerType !== 'mouse') return;
-      if (h.state !== 'listening' || tapMode) return; if (Date.now() - pressAt < 350) { tapMode = true; rerender(); return; } stopRec(); };
-    ring.addEventListener('pointerup', up); ring.addEventListener('pointercancel', up);
+      touchDown(e); });
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
   root.querySelector('.ptagain')?.addEventListener('click', () => { h = fresh(h.target); rerender(); });
@@ -352,20 +348,15 @@ function bindHold() { ringMount(); }
 let press = null, lastTap = 0, holdBlocked = localStorage.getItem('mp.pthold') === '0', fromHold = false, hintT = 0;
 function touchDown(e) {
   if (h.state === 'thinking') return;
-  press = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), hold: false };
-  if (h.state === 'listening' && tapMode) return; // latched: the tap that ends it is handled on finger-up
-  if (!holdBlocked) press.t = setTimeout(() => { if (!press) return; press.hold = true; fromHold = true; tapMode = false; startRec(); }, 200);
+  press = { id: e.pointerId, x: e.clientX, y: e.clientY };
 }
-addEventListener('pointermove', e => { if (!press || e.pointerId !== press.id) return;
-  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) { clearTimeout(press.t); const was = press.hold; press = null; if (was) { recWant = false; const r = rec; rec = null; try { r?.abort(); } catch {} h = fresh(h.target); micSession(false); rerender(); } } }, true);
-addEventListener('pointercancel', e => { if (press && e.pointerId === press.id) { clearTimeout(press.t); const was = press.hold; press = null; if (was && h.state === 'listening' && !tapMode) stopRec(); } }, true);
+// Like the Claude app: tap once to start talking, tap again to stop and send. A swipe never starts it.
+addEventListener('pointermove', e => { if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) press = null; }, true);
+addEventListener('pointercancel', e => { if (press && e.pointerId === press.id) press = null; }, true);
 addEventListener('pointerup', e => {
-  if (!press || e.pointerId !== press.id) return; clearTimeout(press.t); const p = press; press = null;
-  if (p.hold) { if (h.state === 'listening' && !tapMode) stopRec(); return; }
-  if (h.state === 'listening' && tapMode) { stopRec(); return; } // tap ends a kept-on talk and sends it
-  const now = Date.now();
-  if (now - lastTap < 380) { lastTap = 0; clearTimeout(hintT); fromHold = false; tapMode = true; startRec(); return; } // double tap: stays on
-  lastTap = now; clearTimeout(hintT); hintT = setTimeout(() => { if (h.state !== 'listening') toast(holdBlocked ? 'Double tap the mic to talk, then tap once to send.' : 'Hold the mic and talk, or double tap to keep it on.', false, 2200); }, 420);
+  if (!press || e.pointerId !== press.id) return; press = null;
+  if (h.state === 'listening') { stopRec(); return; }
+  fromHold = false; tapMode = true; startRec();
 }, true);
 
 // the player sets the iPhone audio session to 'playback', which blocks the microphone: switch to play-and-record while listening

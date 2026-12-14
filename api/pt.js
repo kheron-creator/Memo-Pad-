@@ -103,7 +103,7 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
       max_tokens: 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: mode === 'talk' ? 'medium' : 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : SORT } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : SORT } },
       system: SYSTEM + extra,
       messages,
     });

@@ -1059,3 +1059,55 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pn.new{animation:pqhi 1.8s}
 .pnedit{padding:10px 0;display:flex;gap:8px}
 .pnedit .pjbar button.pcancel{background:none;border:1px solid #2e2e34;color:#d8d8dc}
+/* Today: Triggers beside today's Mind Sweep, Six Pillars below */
+.tdhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 2px 6px}
+.tdhead b{font-family:var(--head);font-size:22px;font-weight:800}
+.tdhead span{color:#25DD5F;font-weight:700;font-size:15px}
+.tdbar{margin:0 2px 4px}
+.tdgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.tdgrid .lcard{margin-top:10px;padding:2px 10px 8px;min-width:0}
+.tdc .prow{font-size:15px;gap:9px;padding:8px 0}
+.tdc .prow .ptk{width:18px;height:18px}
+.tdc .prw:last-child{border-bottom:0}
+.tdc .pkopen{min-height:30px;padding:2px 10px;font-size:15px}
+.tdc .pempty{font-size:14px}
+@media (max-width:359px){.tdgrid{grid-template-columns:1fr}}
+/* Done: glowing ring that counts today's wins */
+.dnglow{border-color:#E1019566;box-shadow:0 0 28px #E1019522}
+.dnring{width:124px;height:124px;margin:16px auto 8px;border-radius:50%;border:3px solid #E10195;box-shadow:0 0 22px #E1019599,inset 0 0 16px #E1019544;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dnring b{font-family:var(--head);font-size:44px;font-weight:800;line-height:1;color:#ff8fcf;text-shadow:0 0 14px #E10195}
+.dnring span{font-size:13px;font-weight:600;color:#f3b6d8;margin-top:2px}
+.dnring.bump{animation:dnbump .7s ease}
+@keyframes dnbump{0%{transform:scale(1)}35%{transform:scale(1.12);box-shadow:0 0 40px #E10195}100%{transform:scale(1)}}
+.dnglow .pq.pdone .pqt{text-decoration:none;color:#f1f1f3}
+.dnglow .pq .pqt::before{content:'✓';color:#E10195;font-weight:800;margin-right:10px;text-shadow:0 0 8px #E10195}
+.dnglow .pq{border-bottom-color:#2a1f27}
+.dnglow .padadd button[type=submit]{background:#E10195;color:#fff}
+/* Mind Sweep: Eisenhower matrix you drag tasks into */
+.emx{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 6px}
+.ebox{border:1px solid #2a2a30;border-radius:14px;padding:8px 8px 6px;min-height:92px;min-width:0;transition:border-color .15s,background .15s}
+.eh{display:flex;flex-direction:column;margin-bottom:2px}
+.eh b{font-size:13.5px;font-weight:800}
+.eh small{font-size:11px;color:var(--mute);font-weight:500}
+.eq-do .eh b,.echoose .eq-do{color:#25DD5F}.ebox.eq-do{background:#25DD5F0d}
+.eq-schedule .eh b,.echoose .eq-schedule{color:#EB7100}.ebox.eq-schedule{background:#EB71000d}
+.eq-delegate .eh b,.echoose .eq-delegate{color:#ff5cbc}.ebox.eq-delegate{background:#E101950f}
+.eq-drop .eh b,.echoose .eq-drop{color:#a0a0a8}
+.ebox.over,.eloose.over{border-color:#fff;background:#ffffff14}
+.eloose{border:1px solid transparent;border-radius:14px;transition:border-color .15s}
+.edrop{color:#55555c;font-size:12.5px;padding:10px 0 6px}
+.eit{display:flex;align-items:flex-start;gap:2px}
+.eit .prw{flex:1;min-width:0;border-bottom:0}
+.eit .prow{font-size:14px;gap:8px;padding:6px 0}
+.eit .prow .ptk{width:16px;height:16px}
+.erow{display:flex;align-items:center}.erow .prw{flex:1;min-width:0}
+.egrip{flex:0 0 auto;width:34px;height:34px;border:0;background:none;color:#6f6f76;display:grid;place-items:center;border-radius:10px;touch-action:none;cursor:grab}
+.eit .egrip{width:28px;height:30px}
+@media (hover:hover){.egrip:hover{background:#ffffff10;color:#fff}}
+.dragging{opacity:.35}
+.eghost{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;max-width:70vw;background:#25DD5F;color:#000;font-weight:700;font-size:14px;padding:8px 12px;border-radius:12px;box-shadow:0 8px 24px #0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.echoose{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 10px 30px}
+.echoose button{height:32px;padding:0 11px;border-radius:999px;border:1px solid #2e2e34;background:#1b1b20;font:inherit;font-size:13px;font-weight:700;color:#d8d8dc}
+.echoose button.on{border-color:currentColor}
+.tdc .pedit{display:none}
+.tdpil .ppil input{accent-color:#25DD5F}

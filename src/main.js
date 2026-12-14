@@ -2497,9 +2497,11 @@ function donePart() {
   const sw = `<div class="dnview" role="group" aria-label="Done list view">${[['wins', 'Wins'], ['clock', 'Clock']].map(([k, l]) => `<button type="button" data-dnview="${k}" aria-pressed="${view === k}" class="${view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   if (view === 'clock') return sw + padClock(th) + thread;
   return sw + `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
+    // add box sits above the list so it stays in reach however long the list gets (Kheron)
+    + padAdd('done', 'Add a win…')
     + (wins.map(x => padText('done', x)).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
-    + padAdd('done', 'Add a win…') + '</div>'
+    + '</div>'
     + `<form class="dnchat"><input type="text" maxlength="3000" placeholder="Chat with PT about your day…" enterkeyhint="send" autocomplete="off" aria-label="Chat with PT"><button type="submit" aria-label="Send to PT">↑</button></form>`
     + thread;
 }

@@ -583,7 +583,7 @@ body.padmode #meta{display:none}
 .padsec::-webkit-scrollbar{display:none}
 .padsec button{flex:0 0 auto;border:0;background:#1f1f24;color:#b8b8be;font-weight:700;font-size:14px;padding:7px 13px;border-radius:999px;min-height:34px}
 .padsec button.on{background:#fff;color:#000}
-.padlist{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px 16px}
+.padlist{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px calc(72px + env(safe-area-inset-bottom))}
 .ph{font-family:var(--head);font-weight:600;font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin:12px 2px 4px}
 .prw{display:flex;align-items:center;border-bottom:1px solid #202026}
 .prow{display:flex;align-items:flex-start;gap:14px;flex:1;min-width:0;text-align:left;border:0;background:none;padding:14px 4px;font-size:18.5px;line-height:1.3;font-weight:600;color:#fff}

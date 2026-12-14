@@ -2153,14 +2153,16 @@ function padPart(k) {
 const pillarRows = () => PILLARS.map(p => { const v = padData.pillars[p]; return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating"><em>${v ?? '–'}</em></label>`; }).join('');
 function todayPart() {
   const P = padData, td = P.trig.filter(t => t.done).length;
-  const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x)), got = P.sweep.filter(x => x.status !== 'todo');
+  // only Mind Sweep items scheduled for today (Kheron): not older ones carried over, not later ones
+  const isToday = x => (x.on_date || '').slice(0, 10) === P.day;
+  const open = P.sweep.filter(x => x.status === 'todo' && isToday(x)), got = P.sweep.filter(x => x.status !== 'todo' && isToday(x));
   const rated = PILLARS.filter(p => P.pillars[p] != null).length;
   return `<div class="tdhead"><b>Today</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
     + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
     + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Tap ＋ to choose.</div>')
     + `</div><div class="lcard tdc">${padH(`Mind Sweep · ${open.length}`)}`
-    + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') || '<div class="pempty">Nothing on for today.</div>')
+    + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
     + `</div></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
 }

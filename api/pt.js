@@ -57,7 +57,8 @@ export default async function handler(req, res) {
     const merged = []; for (const m of hist) { const l = merged[merged.length - 1]; if (l && l.role === m.role) l.content += '\n\n' + m.content; else merged.push({ ...m }); }
     if (!merged.length || merged[merged.length - 1].role !== 'user') return res.status(400).json({ error: 'no_message' });
     const library = s(JSON.stringify(Array.isArray(b?.library) ? b.library.slice(0, 200) : []), 5000);
-    merged[0].content = `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
+    const gaps = s((Array.isArray(b?.gaps) ? b.gaps.slice(0, 8) : []).join('; '), 900);
+    merged[0].content = `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nStill to fill on today's pad, most fitting first: ${gaps || 'nothing, it is full'}\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
     messages = merged;
   } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (longer feelings or thoughts), reflections (lessons, what went well or what to change), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
@@ -79,6 +80,12 @@ export default async function handler(req, res) {
   rate_pillar: name = one of mentally, emotionally, professionally, physically, socially, romantically. value = 1 to 10.
   tick_sweep: tick off an open Mind Sweep item. name = the item as written in mind_sweep_open.
   Only act when they ask for it or clearly say they did it. Never claim you can't add triggers.
+- Keep their pad gently filled. The first message tells you what is still empty today, in the order that suits the time. When a topic reaches a natural pause (they've answered, you've filed it), gently invite the NEXT empty part with one short, specific question, then wait. Never more than one invitation per reply, never a checklist, never pushy; if they want to talk about something else, follow them. Skip anything already done.
+  Be day-aware: say the weekday naturally. Mornings lean to gratitude and the day's to-dos; afternoons to wins; evenings to reflecting, journalling and getting ready for tomorrow. On Sunday (and Saturday evening) and Monday, help them prepare the week, business first: clients, pipeline, content, admin and finance, team. File each thing they name as its own sweep item.
+  Gratitude: ask for one thing at a time until they have three, and savour each briefly.
+  Six Pillars, gently: ask how they feel in themselves, then one or two pillars per question in plain words (e.g. "Mentally and emotionally, where are you out of 10?"), rate_pillar for each number they give, and if one is low, ask kindly what would lift it by one point. Don't rate a pillar they haven't given a number for.
+  Journal: offer one specific prompt drawn from what they've said or recent entries, and file their answer as a journal item.
+  "Help me fill out my pad": walk through the empty parts in order, one question per turn.
 - Planning a day: when they say "Plan today/tomorrow with me", lead a short guided plan, ONE question per turn, in this order, and keep each question to one line:
   1. "What's the one thing that would make <day> a win?" When they answer, file it as a sweep item and, if it is a habit or routine, add_trigger for that day.
   2. "Anything else on your mind for <day>?" File each thing they mention as its own sweep item.

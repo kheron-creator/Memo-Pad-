@@ -1039,3 +1039,5 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pkcard.on small{color:#25DD5F}
 .pke{font-size:20px;line-height:1}
 .pkmore{border:0;background:none;color:#25DD5F;font-weight:700;font-size:14px;padding:10px 0;min-height:40px}
+/* iPhone zooms into any text box under 16px when you tap it. Keep every box at 16px on phones so the screen never zooms. */
+@media (pointer:coarse){input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px!important}}

@@ -1158,3 +1158,7 @@ body.padmode .padlist{overscroll-behavior:contain}
 .spms.d{background:#25DD5F;border-color:#25DD5F}.spst.spm.done .spx{text-decoration:none;color:#cfe9d6}
 /* Today card is narrow: the date chip shows just the calendar icon (tap to move the item to another day) */
 .tdc .pdate{padding:0 9px}.tdc .pdate span{display:none}
+
+/* Done list: ↩ sends a win back */
+.pback{flex:0 0 auto;width:38px;height:38px;border:0;background:none;color:#8b8b94;font-size:19px;border-radius:12px;display:grid;place-items:center}
+.pback:active{background:#ffffff14}

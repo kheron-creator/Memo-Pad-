@@ -2079,7 +2079,7 @@ async function padLoad() {
       supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day).order('position'),
       supabase.from('date_trigger_states').select('trigger_id,status,times_done').eq('user_id', u).eq('on_date', day),
       supabase.from('mind_sweep_items').select('id,title,status,on_date,sort_order,priority,updated_at').eq('user_id', u).or(`status.eq.todo,and(status.eq.achieved,updated_at.gte."${day}T00:00:00Z")`).order('on_date', { ascending: false }).limit(200),
-      supabase.from('writing_entries').select('id,title,kind,created_at').eq('user_id', u).eq('on_date', day).in('kind', ['done', 'gratitude', 'reflections']).order('created_at', { ascending: false }),
+      supabase.from('writing_entries').select('id,title,notes,kind,created_at').eq('user_id', u).eq('on_date', day).in('kind', ['done', 'gratitude', 'reflections']).order('created_at', { ascending: false }),
       supabase.from('writing_entries').select('id,title,notes,on_date').eq('user_id', u).eq('kind', 'quotes').order('created_at', { ascending: false }).limit(30),
       supabase.from('pillar_entries').select('pillar_id,rating').eq('user_id', u).eq('on_date', day),
       supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'journal').order('created_at', { ascending: false }).limit(15),
@@ -2172,9 +2172,40 @@ let doneSeen = -1;
 function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
   return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} today</span></div>`
-    + (padData.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
+    + (padData.done.map(x => padText('done', x, esc(x.title)).replace('<button type="button" class="pedit"', `<button type="button" class="pback" data-back="${x.id}" aria-label="Send back" title="${esc(doneBackLabel(x))}">↩</button><button type="button" class="pedit"`)).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + padAdd('done', 'Add a win…') + '</div>';
 }
+// Done list ↩: send a win back where it came from (Mind Sweep item, sprint step), or onto the Mind Sweep if it was typed straight in
+function doneSource(x) {
+  const sw = padData.sweep.find(y => y.status !== 'todo' && y.title === x.title);
+  if (sw) return { kind: 'sweep', sw };
+  const m = /^Micro sprint: (.+)$/.exec(x.notes || ''); if (m) return { kind: 'sprint', name: m[1] };
+  return { kind: 'new' };
+}
+const doneBackLabel = x => ({ sweep: 'Send back to Mind Sweep', sprint: 'Send back to the sprint', new: 'Move to Mind Sweep' })[doneSource(x).kind];
+async function doneBack(id) {
+  const x = padData.done.find(y => y.id === id); if (!x) return; const u = user.id, day = padData.day, src = doneSource(x);
+  const del = async () => { const r = await supabase.from('writing_entries').delete().eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; padData.done = padData.done.filter(y => y.id !== x.id); for (const k in padDone) if (padDone[k] === x.id) delete padDone[k]; };
+  const readd = async () => { const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind: 'done', title: x.title, notes: x.notes || null }).select('id,title,notes,created_at').single(); if (r.error) throw r.error; padData.done.unshift(r.data); return r.data; };
+  try {
+    if (src.kind === 'sweep') {
+      const q = await supabase.from('mind_sweep_items').update({ status: 'todo', updated_at: new Date().toISOString() }).eq('id', src.sw.id).eq('user_id', u); if (q.error) throw q.error;
+      src.sw.status = 'todo'; await del(); padRender();
+      undoToast(`Back on your Mind Sweep: ${x.title}`, async () => { await supabase.from('mind_sweep_items').update({ status: 'achieved', updated_at: new Date().toISOString() }).eq('id', src.sw.id).eq('user_id', u); src.sw.status = 'achieved'; const w = await readd(); padDone[src.sw.id] = w.id; padRender(); });
+    } else if (src.kind === 'sprint') {
+      if (!spr?.list) await sprLoad();
+      const sp = spr?.list?.find(y => y.data.name === src.name), st = sp && (sp.data.tasks || []).find(t => !t.cp && t.done && t.text === x.title);
+      if (st) { st.done = false; delete st.doneAt; delete st.logged; delete st.doneId; if (sp.data.status === 'done') { sp.data.status = 'active'; delete sp.data.doneAt; } await sprSave(sp); }
+      await del(); padRender();
+      undoToast(st ? `Back on “${src.name}”: ${x.title}` : `Taken off your Done list: ${x.title}`, async () => { const w = await readd(); if (st) { st.done = true; st.doneAt = day; st.logged = true; st.doneId = w.id; await sprSave(sp); } padRender(); });
+    } else {
+      const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: x.title.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error;
+      padData.sweep.unshift(r.data); await del(); padRender();
+      undoToast(`Moved to your Mind Sweep: ${x.title}`, async () => { await supabase.from('mind_sweep_items').delete().eq('id', r.data.id).eq('user_id', u); padData.sweep = padData.sweep.filter(y => y.id !== r.data.id); await readd(); padRender(); });
+    }
+  } catch (err) { toast('Could not send it back: ' + (err.message || err), true); }
+}
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-back]'); if (!b || !padData || !user) return; e.stopPropagation(); b.disabled = true; doneBack(b.dataset.back); }, true);
 // Mind Sweep: drag tasks into the Eisenhower matrix (or tap the grip to pick a box)
 const EIS = [['do', 'Do first', 'Urgent and important'], ['schedule', 'Schedule', 'Important, not urgent'], ['delegate', 'Delegate', 'Urgent, not important'], ['drop', 'Drop', 'Neither']];
 const PAD_GRIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';

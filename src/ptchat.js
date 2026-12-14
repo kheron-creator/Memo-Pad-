@@ -34,6 +34,7 @@ function snapshot() {
   const P = getPad(), p = practice(); if (!P) return {};
   return { triggers: p.trig.map(t => `${t.name}${t.done ? ' (done)' : ''}`), mind_sweep_open: p.sweep.map(x => x.title).slice(0, 20), done_today: P.done.map(x => x.title).slice(0, 15), gratitude_today: P.gratitude.map(x => x.title).slice(0, 10), reflections_today: P.reflections.map(x => x.title).slice(0, 5), pillars_today: p.pillars, journal_today: (P.journal || []).filter(x => x.on_date === P.day).map(x => x.title).slice(0, 3) };
 }
+export async function ptAsk(body) { return ask(body); }
 async function ask(body) {
   const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token;
   if (!tok) throw new Error('Sign in to talk to PT.');

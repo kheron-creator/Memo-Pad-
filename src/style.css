@@ -1041,3 +1041,64 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pkmore{border:0;background:none;color:#25DD5F;font-weight:700;font-size:14px;padding:10px 0;min-height:40px}
 /* iPhone zooms into any text box under 16px when you tap it. Keep every box at 16px on phones so the screen never zooms. */
 @media (pointer:coarse){input:not([type=range]):not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px!important}}
+
+/* ===== PT full screen: a calm, Claude-style chat. Header on top, messages in the middle, box pinned to the bottom ===== */
+body.ptfull .padv{position:fixed;left:0;right:0;top:var(--vvt,0px);bottom:auto;height:var(--vvh,100dvh);z-index:40;border-radius:0;animation:none;background:#141417}
+body.ptfull .padsec,body.ptfull .paddots{display:none}
+body.ptfull .padlist{padding:0 16px;overscroll-behavior:contain;scrollbar-width:none}
+body.ptfull .padlist::-webkit-scrollbar{display:none}
+body.ptfull .pt{min-height:100%;max-width:720px;margin:0 auto}
+.pttop{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:6px;margin:0 -16px;padding:calc(env(safe-area-inset-top) + 6px) 10px 8px;background:#141417f2;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid #ffffff0d}
+body.ptkb .pttop{padding-top:6px}
+.ptttl{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
+.ptttl b{font-family:Poppins,system-ui,sans-serif;font-size:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptttl .ptav{width:24px;height:24px;font-size:9.5px;margin:0;background:linear-gradient(135deg,#25DD5F,#1fb84f)}
+.ptright{display:flex;gap:2px;justify-content:flex-end;min-width:44px}
+.ptib{width:44px;height:44px;border:0;background:none;color:#c9c9ce;border-radius:12px;display:grid;place-items:center;padding:0}
+@media (hover:hover){.ptib:hover{background:#ffffff10;color:#fff}}
+.pthist{padding:12px 0 24px}
+/* the chat */
+body.ptfull .pth.ptconv{flex:1;display:flex;flex-direction:column;gap:0;padding:0;text-align:left;align-items:stretch}
+body.ptfull .ptthread{flex:1;gap:18px;padding:18px 0 12px}
+body.ptfull .ptu{max-width:85%;background:#2a2a30;color:#f2f2f4;font-weight:500;font-size:16px;line-height:1.45;padding:10px 15px;border-radius:20px 20px 6px 20px;white-space:pre-wrap;word-wrap:break-word}
+body.ptfull .ptp{gap:0}
+body.ptfull .ptp>.ptav{display:none}
+body.ptfull .ptpt{font-size:16.5px;line-height:1.6;color:#ececee;padding:0}
+body.ptfull .ptfiled{gap:6px;margin-top:2px}
+body.ptfull .ptf{background:#1b1b20;border:1px solid #26262c;border-radius:12px;padding:8px 11px;font-size:14.5px;line-height:1.35;align-items:center;gap:9px}
+body.ptfull .ptf .ptchip{font-size:11.5px;padding:2px 8px;border-width:1px}
+body.ptfull .ptdots{padding:6px 0}
+/* the box (sticks to the bottom, rides above the keyboard) */
+body.ptfull .ptconvin{position:sticky;bottom:0;display:block;width:auto;margin:0 -16px;padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);background:linear-gradient(#14141700,#141417 14px);z-index:3}
+body.ptkb .ptconvin{padding-bottom:8px}
+.ptbox{background:#212126;border:1px solid #303036;border-radius:24px;padding:10px 10px 8px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:0 4px 24px #0006;transition:border-color .15s}
+.ptbox:focus-within{border-color:#4a4a52}
+body.ptfull .ptconvin textarea{display:block;width:100%;min-height:24px;max-height:160px;border:0;background:none;padding:4px 0;border-radius:0;color:#fff;font:400 16px/1.45 inherit;font-family:inherit;resize:none;outline:none}
+body.ptfull .ptconvin textarea::placeholder{color:#7d7d84}
+.ptboxrow{display:flex;align-items:center;gap:6px}
+.ptboxcap{flex:1;min-width:0;color:#8d8d94;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.ptfull .ptring.ptmini{width:38px;height:38px;min-width:38px;flex:0 0 38px;background:none;color:#c9c9ce;border-radius:50%}
+body.ptfull .ptring.ptmini::before{display:none}
+body.ptfull .ptring.ptmini .ptmic{color:inherit;transform:none}
+body.ptfull .ptring.ptmini .ptmic svg{width:21px;height:21px}
+body.ptfull .ptring.ptmini.on{background:#E10195;color:#fff}
+body.ptfull .ptsend{width:38px;height:38px;border-radius:50%;background:#3a3a40;color:#8d8d94;transition:background .15s,color .15s}
+body.ptfull .ptsend.has{background:linear-gradient(135deg,#E10195,#EB7100);color:#fff}
+body.ptfull .ptsend svg{width:18px;height:18px}
+/* first screen: greeting in the middle, starters just above the box, nothing to scroll */
+.ptempty .ptwel{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;padding:24px 8px 12px}
+.ptorb{width:46px;height:46px;border-radius:50%;background:conic-gradient(from 200deg,#25DD5F,#E10195,#EB7100,#25DD5F);box-shadow:0 0 30px #E1019540;margin-bottom:6px}
+.ptempty.on .ptorb{animation:ptpulse 1.4s ease-in-out infinite}
+.ptempty h2{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:600;font-size:26px;color:#fff}
+.ptempty p{margin:0;color:#8d8d94;font-size:15px;line-height:1.45;max-width:300px}
+body.ptfull .ptempty .ptsaid{min-height:0;font-size:19px;margin-top:6px}
+body.ptfull .ptempty .ptsaid:empty{display:none}
+body.ptfull .ptempty .ptbars{height:28px}
+body.ptfull .ptempty .ptstart{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 4px}
+body.ptfull .ptempty .ptstart button{text-align:left;border:1px solid #2a2a30;background:#1a1a1f;color:#d8d8dc;font-weight:600;font-size:14px;line-height:1.3;border-radius:16px;padding:11px 13px;min-height:52px}
+@media (hover:hover){body.ptfull .ptempty .ptstart button:hover{border-color:#4a4a52;color:#fff}}
+body.ptkb .ptempty .ptstart,body.ptkb .ptempty p{display:none}
+.ptfoot{text-align:center;color:#6f6f75;font-size:12px;margin:0;padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
+body.ptfull .ptempty .ptconvin{padding-bottom:8px}
+body.ptkb .ptfoot{display:none}
+@media (max-height:600px){.ptempty p,.ptorb{display:none}}

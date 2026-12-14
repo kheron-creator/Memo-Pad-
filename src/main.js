@@ -2171,8 +2171,10 @@ let doneSeen = -1;
 function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
   return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} today</span></div>`
+    // add box sits above the list so it stays in reach however long the list gets (Kheron)
+    + padAdd('done', 'Add a win…')
     + (padData.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
-    + padAdd('done', 'Add a win…') + '</div>';
+    + '</div>';
 }
 // Mind Sweep: drag tasks into the Eisenhower matrix (or tap the grip to pick a box)
 const EIS = [['do', 'Do first', 'Urgent and important'], ['schedule', 'Schedule', 'Important, not urgent'], ['delegate', 'Delegate', 'Urgent, not important'], ['drop', 'Drop', 'Neither']];

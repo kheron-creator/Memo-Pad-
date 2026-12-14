@@ -29,6 +29,10 @@ const TALK = { type: 'object', additionalProperties: false, required: ['items', 
   items: SORT.properties.items,
   actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'name', 'dates', 'value'], properties: { type: { type: 'string', enum: ACTS }, name: { type: 'string' }, dates: { type: 'array', items: { type: 'string' } }, value: { type: 'integer' } } } },
 } };
+const STEPS = { type: 'object', additionalProperties: false, required: ['reply', 'steps'], properties: {
+  reply: { type: 'string' },
+  steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'mins'], properties: { text: { type: 'string' }, mins: { type: 'integer' } } } },
+} };
 const CHAT = { type: 'object', additionalProperties: false, required: ['reply', 'cards', 'items'], properties: {
   reply: { type: 'string' },
   cards: { type: 'array', items: { type: 'string', enum: CARDS } },
@@ -46,7 +50,7 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
-  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : 'chat';
+  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : 'chat';
   const pad = s(JSON.stringify(b?.pad || {}), 6000);
   const now = s(b?.now, 40);
   let messages;
@@ -60,6 +64,11 @@ export default async function handler(req, res) {
     const gaps = s((Array.isArray(b?.gaps) ? b.gaps.slice(0, 8) : []).join('; '), 900);
     merged[0].content = `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nStill to fill on today's pad, most fitting first: ${gaps || 'nothing, it is full'}\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
     messages = merged;
+  } else if (mode === 'steps') {
+    // micro sprint: anticipate the steps this kind of sprint usually needs that aren't listed yet
+    const sp = b?.sprint || {}, have = (Array.isArray(sp.steps) ? sp.steps : []).slice(0, 40).map(x => `${x.done ? '[done] ' : ''}${s(x.text, 160)}`);
+    const past = (Array.isArray(b?.past) ? b.past : []).slice(0, 20).map(x => `${s(x.name, 120)}: ${(Array.isArray(x.steps) ? x.steps : []).slice(0, 12).map(t => s(t, 100)).join('; ')}`).join('\n');
+    messages = [{ role: 'user', content: `Time now: ${now}.\nA micro sprint is a short burst of focused work, made of steps of 5 to 90 minutes, hanging from "the T" (their home base).\nSprint: "${s(sp.name, 200)}"${sp.note ? `\nTheir note: ${s(sp.note, 600)}` : ''}\nSteps they already have, in order:\n${have.join('\n') || '(none yet)'}\nTheir other sprints, for their style and the follow-ups they usually need:\n${past || '(none)'}\n\nAnticipate the steps this kind of sprint usually needs that are NOT already listed, so nothing gets forgotten: the obvious next actions, plus the easily missed ones (prep, follow-up, sending a recap, logging it, booking the next thing, invoicing, telling the right person). Give ${have.length ? '2 to 4' : '3 to 5'} steps in the order they'd do them. Each step: one short line starting with a verb, specific to this sprint, British English, no numbering, and a realistic estimate in minutes (5 to 90). Never repeat or reword a step they already have. reply = one short sentence saying what you added and why, e.g. the step people usually forget.` }];
   } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (feelings, what's on their mind, worries, hopes, longer thoughts), reflections (looking back: what went well, what didn't, a lesson or insight, what they'd do differently), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
   } else {
@@ -105,12 +114,13 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
       max_tokens: 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : SORT } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : SORT } },
       system: SYSTEM + extra,
       messages,
     });
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
     const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
+    if (mode === 'steps') return res.status(200).json({ reply: s(out.reply, 300), steps: (out.steps || []).map(x => ({ text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) })).filter(x => x.text).slice(0, 6) });
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
     const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 120), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0) })).filter(a => a.name).slice(0, 8) : [];
     return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });

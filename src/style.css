@@ -1013,3 +1013,29 @@ body.padmode .padlist{overscroll-behavior:contain}
   .pth.hold{touch-action:auto}
   .ptring{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
+/* choose triggers */
+.phrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pkopen{border:1px solid #2e2e34;background:#1b1b20;color:#25DD5F;font-weight:700;font-size:13px;border-radius:999px;padding:6px 12px;min-height:34px;margin-top:8px}
+.pkopen.on{background:#25DD5F;color:#000;border-color:#25DD5F}
+.pkday{display:flex;gap:4px;background:#1b1b20;border-radius:999px;padding:3px;margin:6px 0 2px;width:max-content}
+.pkday button{border:0;background:none;color:#9a9aa0;font-weight:700;font-size:14px;padding:7px 16px;border-radius:999px;min-height:36px}
+.pkday button.on{background:#fff;color:#000}
+.pksc{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.pksc button{border:1px solid #2e2e34;background:#1b1b20;color:#e8e8ea;font-weight:700;font-size:14px;border-radius:999px;padding:7px 12px;min-height:38px}
+.pksc button.on{background:#25DD5F22;border-color:#25DD5F;color:#fff}
+.pkq{width:100%;box-sizing:border-box;height:44px;border-radius:14px;border:1px solid #2e2e34;background:#1b1b20;color:#fff;padding:0 14px;font-size:16px;outline:none;margin:4px 0 2px}
+.pkrow{width:100%;border-bottom:1px solid #202026!important}
+.pkrow.done .ptx{text-decoration:none}
+.pkrow.via .ptk{opacity:.55}
+.pkrow:disabled{opacity:.6}
+/* Plan your day (B): PT button + scenario cards */
+.pkpt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;box-sizing:border-box;border:1px solid #E1019566;background:linear-gradient(135deg,#E1019518,#25DD5F10);color:#fff;font-weight:800;font-size:15px;border-radius:18px;padding:12px 14px;margin:8px 0 4px;text-align:left}
+.pkpt small{color:#9a9aa0;font-weight:600;font-size:12px}
+.pkcards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 6px}
+.pkcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid #2e2e34;background:#1b1b20;color:#e8e8ea;border-radius:16px;padding:10px 12px;text-align:left;min-height:74px}
+.pkcard b{font-size:14px;line-height:1.2}
+.pkcard small{color:#8a8a90;font-size:12px}
+.pkcard.on{border-color:#25DD5F;background:#25DD5F1a}
+.pkcard.on small{color:#25DD5F}
+.pke{font-size:20px;line-height:1}
+.pkmore{border:0;background:none;color:#25DD5F;font-weight:700;font-size:14px;padding:10px 0;min-height:40px}

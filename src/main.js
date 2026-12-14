@@ -11,7 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
-import { ptInit, ptPart, ptMount, stopPt, ringPart, ringMount } from './ptchat.js';
+import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 
@@ -2129,6 +2129,7 @@ function padGreet(k) {
 }
 function padPart(k) {
   if (k === 'pt') return ptPart();
+  if (k === 'today' && padPick) return `<div class="lcards">${pickPart()}</div>`;
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
 }
 function padPart1(k) {
@@ -2136,7 +2137,7 @@ function padPart1(k) {
   if (k === 'today') {
     const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
     const td = P.trig.filter(t => t.done).length;
-    return padH('Triggers') + (P.trig.length ? `<div class="ptbar lbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
+    return `<div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open">＋ Choose</button></div>` + (P.trig.length ? `<div class="ptbar lbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
       + '</div><div class="lcard">' + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
   }
   if (k === 'sweep') {
@@ -2217,6 +2218,56 @@ $('padList').addEventListener('click', async e => {
     padRender();
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); r.disabled = false; }
 });
+// ---------- choose triggers: your whole trigger list and scenarios, planned for today or tomorrow ----------
+let padPick = null; // { day, lib, scen, mine:Set(trigger ids planned on their own), scOn:Set(scenario ids planned), busy }
+const nextDay = d => new Date(new Date(d + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10);
+async function pickLoad(day) {
+  const u = user.id; padPick = { ...(padPick || {}), day, loading: true }; padRender();
+  const [lib, sc, st, as] = await Promise.all([
+    supabase.from('triggers').select('id,name').eq('user_id', u).is('deleted_at', null).order('name'),
+    supabase.from('scenarios').select('id,name,emoji').eq('user_id', u).is('deleted_at', null).order('name'),
+    supabase.from('scenario_triggers').select('scenario_id,trigger_id,position').eq('user_id', u).order('position'),
+    supabase.from('date_assignments').select('id,kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day),
+  ]);
+  const err = [lib, sc, st, as].find(r => r.error); if (err) { toast('Could not load your triggers: ' + err.error.message, true); padPick = null; padRender(); return; }
+  const inSc = {}; (st.data || []).forEach(x => (inSc[x.scenario_id] = inSc[x.scenario_id] || []).push(x.trigger_id));
+  padPick = { day, lib: lib.data || [], scen: (sc.data || []).map(x => ({ ...x, ids: inSc[x.id] || [] })), rows: as.data || [], q: padPick?.q || '' };
+  padRender();
+}
+function pickPart() {
+  const P = padPick, today = padData?.day || dayOf(), tmw = nextDay(today), dayName = P.day === today ? 'today' : P.day === tmw ? 'tomorrow' : P.day;
+  if (P.loading || !P.lib) return padH('Plan your day') + '<div class="pempty">Loading your triggers…</div>';
+  const mine = new Set(P.rows.filter(r => r.kind === 'trigger').map(r => r.trigger_id)), scOn = new Set(P.rows.filter(r => r.kind === 'scenario').map(r => r.scenario_id));
+  const viaSc = {}; P.scen.filter(x => scOn.has(x.id)).forEach(x => x.ids.forEach(id => { viaSc[id] = viaSc[id] || x.name; }));
+  const byId = Object.fromEntries(P.lib.map(t => [t.id, t]));
+  const planned = [...new Set([...Object.keys(viaSc), ...mine])].filter(id => byId[id]);
+  const rest = P.lib.filter(t => !mine.has(t.id) && !viaSc[t.id]);
+  return `<div class="phrow">${padH('Plan your day')}<button type="button" class="pkopen on" data-pk="close">Done</button></div>
+    <div class="pkday">${[[today, 'Today'], [tmw, 'Tomorrow']].map(([d, l]) => `<button type="button" data-pk="day" data-d="${d}" class="${P.day === d ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <button type="button" class="pkpt" data-pk="pt">✦ Plan ${dayName} with PT<small>PT asks you three quick questions and sets it all up</small></button>
+    ${P.scen.length ? `<div class="ph">Pick a scenario</div><div class="pkcards">${P.scen.map(x => { const on = scOn.has(x.id); return `<button type="button" data-pk="sc" data-id="${x.id}" class="pkcard${on ? ' on' : ''}"><span class="pke">${esc(x.emoji || '⭐')}</span><b>${esc(x.name)}</b><small>${x.ids.length} trigger${x.ids.length === 1 ? '' : 's'}${on ? ' · planned ✓' : ''}</small></button>`; }).join('')}</div>` : ''}
+    <div class="ph">Planned for ${esc(dayName)} · ${planned.length}</div>
+    ${planned.map(id => { const via = !mine.has(id) && viaSc[id]; return `<button type="button" class="prow pkrow done${via ? ' via' : ''}" data-pk="${via ? 'via' : 't'}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(byId[id].name)}</span>${via ? `<span class="pct">in ${esc(via)}</span>` : '<span class="pct">tap to remove</span>'}</button>`; }).join('') || '<div class="pempty">Nothing planned yet. Pick a scenario above, or add triggers below.</div>'}
+    <button type="button" class="pkmore" data-pk="more">${P.more ? '− Hide your other triggers' : '＋ Add another trigger'}</button>
+    ${P.more ? `<input type="search" class="pkq" placeholder="Search your triggers…" value="${esc(P.q)}" autocomplete="off"><div class="pklist">${rest.map(t => `<button type="button" class="prow pkrow" data-pk="t" data-id="${t.id}" data-n="${esc(t.name.toLowerCase())}"><span class="ptk"></span><span class="ptx">${esc(t.name)}</span></button>`).join('') || '<div class="pempty">Every trigger is already planned.</div>'}</div>` : ''}`;
+}
+$('padList').addEventListener('input', e => { const q = e.target.closest('.pkq'); if (!q || !padPick) return; padPick.q = q.value; const v = q.value.trim().toLowerCase(); $('padList').querySelectorAll('.pkrow').forEach(r => r.hidden = !!v && !r.dataset.n.includes(v)); });
+$('padList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pk]'); if (!b || !user) return; e.stopPropagation(); const a = b.dataset.pk;
+  if (a === 'open') { pickLoad(padData?.day || dayOf()); return; }
+  if (a === 'close') { padPick = null; padAt = 0; padLoad(); return; }
+  if (a === 'day') { pickLoad(b.dataset.d); return; }
+  if (a === 'via') { toast('That one comes with the scenario. Tap the scenario card to take the whole set off.', false, 2600); return; }
+  if (a === 'more') { padPick.more = !padPick.more; padRender(); if (padPick.more) $('padList').querySelector('.pkq')?.focus({ preventScroll: true }); return; }
+  if (a === 'pt') { const d = padPick.day, t = d === (padData?.day || dayOf()) ? 'today' : 'tomorrow'; padPick = null; ptPlan(`Plan ${t} with me`); return; }
+  const P = padPick; if (!P || P.busy) return; P.busy = true; b.disabled = true; const u = user.id, id = b.dataset.id;
+  try {
+    const kind = a === 'sc' ? 'scenario' : 'trigger', col = a === 'sc' ? 'scenario_id' : 'trigger_id', ex = P.rows.find(r => r.kind === kind && r[col] === id);
+    if (ex) { const r = await supabase.from('date_assignments').delete().eq('id', ex.id).eq('user_id', u); if (r.error) throw r.error; P.rows = P.rows.filter(x => x !== ex); }
+    else { const pos = P.rows.reduce((m, x) => Math.max(m, x.position), -1) + 1; const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: P.day, kind, [col]: id, position: pos }).select('id,kind,trigger_id,scenario_id,position').single(); if (r.error) throw r.error; P.rows.push(r.data); navigator.vibrate?.(8); }
+  } catch (err) { toast('Could not change that: ' + (err.message || err), true); }
+  P.busy = false; padRender(); const q = $('padList').querySelector('.pkq'); if (q && P.q) q.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
 // talk instead of typing: the phone's own speech-to-text fills the box, then you press Add
 let padRec = null;
 function padMicStop() { if (padRec) { try { padRec.stop(); } catch { } } }

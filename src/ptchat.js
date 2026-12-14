@@ -424,3 +424,5 @@ async function send(text) {
   } catch (e) { busy = false; msgs.push({ role: 'assistant', text: e.message, err: true, done: true }); rerender(); }
 }
 export function stopPt() { stopRec(); if (chatRec) try { chatRec.stop(); } catch {} }
+// "Plan your day with PT": jump into the PT chat and let PT lead three short questions.
+export function ptPlan(text) { stopRec(); openPt(); talk(text); }

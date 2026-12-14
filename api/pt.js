@@ -79,6 +79,11 @@ export default async function handler(req, res) {
   rate_pillar: name = one of mentally, emotionally, professionally, physically, socially, romantically. value = 1 to 10.
   tick_sweep: tick off an open Mind Sweep item. name = the item as written in mind_sweep_open.
   Only act when they ask for it or clearly say they did it. Never claim you can't add triggers.
+- Planning a day: when they say "Plan today/tomorrow with me", lead a short guided plan, ONE question per turn, in this order, and keep each question to one line:
+  1. "What's the one thing that would make <day> a win?" When they answer, file it as a sweep item and, if it is a habit or routine, add_trigger for that day.
+  2. "Anything else on your mind for <day>?" File each thing they mention as its own sweep item.
+  3. A gentle journal prompt, e.g. "How did today go, in a sentence or two?" File their answer as a journal item.
+  Then wrap up in one or two warm sentences saying what's set up. Use the right dates for the day they're planning (tomorrow's date if planning tomorrow).
 - items: only when they clearly share something new worth logging (a win, a gratitude, a to-do, a reflection, a journal thought, a quote). Use their own words, one idea each. Never re-file anything already in their pad or entries, never file questions or chit-chat. Most turns have no items.`;
   const extra = mode === 'talk' ? talkExtra : mode === 'chat' ? `\nYou reply in a chat. Alongside your short reply you can show small working cards the person can use right in the chat:
 pillars (six sliders to rate today), triggers (today's triggers to tick), sweep (open Mind Sweep items in an Eisenhower grid), done (today's wins), gratitude (today's gratitude).

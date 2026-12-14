@@ -1758,3 +1758,6 @@ body.padmode .vbsw,body.padmode .bctl{display:none}
 .ptfbar .ptfsave{background:#25DD5F;color:#0b0b0d;padding:8px 18px}
 /* nothing peeks out under the Reply to PT box */
 .ptconvin::after{content:'';position:absolute;left:0;right:0;top:100%;height:24px;background:#141417;pointer-events:none}
+/* Done list: ↩ sends a win back */
+.pback{flex:0 0 auto;width:38px;height:38px;border:0;background:none;color:#8b8b94;font-size:19px;border-radius:12px;display:grid;place-items:center}
+.pback:active{background:#ffffff14}

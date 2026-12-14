@@ -32,7 +32,7 @@ function practice() {
 }
 function snapshot() {
   const P = getPad(), p = practice(); if (!P) return {};
-  return { triggers: p.trig.map(t => `${t.name}${t.done ? ' (done)' : ''}`), mind_sweep_open: p.sweep.map(x => x.title).slice(0, 20), done_today: P.done.map(x => x.title).slice(0, 15), gratitude_today: P.gratitude.map(x => x.title).slice(0, 10), reflections_today: P.reflections.map(x => x.title).slice(0, 5), pillars_today: p.pillars };
+  return { triggers: p.trig.map(t => `${t.name}${t.done ? ' (done)' : ''}`), mind_sweep_open: p.sweep.map(x => x.title).slice(0, 20), done_today: P.done.map(x => x.title).slice(0, 15), gratitude_today: P.gratitude.map(x => x.title).slice(0, 10), reflections_today: P.reflections.map(x => x.title).slice(0, 5), pillars_today: p.pillars, journal_today: (P.journal || []).filter(x => x.on_date === P.day).map(x => x.title).slice(0, 3) };
 }
 async function ask(body) {
   const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token;
@@ -92,6 +92,43 @@ function histPart() {
 // Anything clearly worth logging (a win, gratitude, a to-do, a reflection) is still filed straight away and shown under PT's reply.
 // Today's talk is kept in memopad_pt_log, so it carries on across devices and shows in History.
 let conv = null, convDay = '', convBusy = false, convFresh = false, convDraft = '', recent = null, recentAt = 0;
+// PT keeps the pad gently filled: what's still empty today, in an order that fits the day and the time
+// (mornings: gratitude and the day's to-dos; afternoons: wins; evenings: reflect, journal, plan tomorrow; Sunday/Monday: prep the week).
+const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export function padGaps() {
+  const P = getPad(); if (!P) return [];
+  const d = new Date(), hr = d.getHours(), wd = d.getDay(), week = wd === 0 || wd === 1 || (wd === 6 && hr >= 17);
+  const rated = Object.keys(P.pillars || {}).length, open = P.sweep.filter(x => x.status === 'todo').length;
+  const g = {
+    gratitude: P.gratitude.length < 3 && { key: 'gratitude', label: 'Gratitude', say: 'Help me with my gratitude for today', why: `gratitude (${P.gratitude.length} of 3 today)` },
+    week: week && { key: 'week', label: wd === 1 ? 'Set up my week' : 'Prep for the week', say: 'Help me prepare for the week ahead, especially business', why: 'a Mind Sweep to prepare the week ahead, business first (clients, pipeline, content, admin and finance, team)' },
+    sweep: { key: 'sweep', label: hr < 15 ? 'What needs doing today' : 'Clear my head', say: hr < 15 ? 'Help me sort what needs doing today' : 'Help me clear my head', why: `a Mind Sweep of things to do (${open} open)` },
+    done: P.done.length < 1 && { key: 'done', label: 'Log my wins', say: 'Help me log my wins today', why: 'the Done list (no wins logged yet today)' },
+    pillars: rated < 6 && { key: 'pillars', label: 'Check in on my pillars', say: 'Check in on my six pillars with me', why: `the Six Pillars (${rated} of 6 rated today)` },
+    reflect: hr >= 16 && !P.reflections.length && { key: 'reflect', label: 'Reflect on today', say: 'Help me reflect on today', why: 'a reflection on today' },
+    journal: !(P.journal || []).some(x => x.on_date === P.day) && { key: 'journal', label: 'Journal for a minute', say: 'Give me something to journal about', why: 'a journal entry (none today)' },
+    tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
+  };
+  const order = hr < 12 ? ['week', 'gratitude', 'sweep', 'pillars', 'journal']
+    : hr < 17 ? ['week', 'done', 'sweep', 'pillars', 'gratitude', 'journal']
+    : ['reflect', 'week', 'journal', 'pillars', 'gratitude', 'done', 'tomorrow'];
+  return order.map(k => g[k]).filter(Boolean);
+}
+function dayHello() {
+  const d = new Date(), hr = d.getHours(), wd = d.getDay(), part = hr < 5 ? 'Late night' : hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening', name = WD[wd];
+  const first = padGaps()[0];
+  const lead = hr < 5 ? `${name}, late night.` : `${name} ${part}.`;
+  const ask = !first ? 'Your pad is looking full today. Lovely work. Anything else on your mind?'
+    : first.key === 'week' ? (wd === 1 ? "New week. Shall we set it up together, starting with business?" : "Let's get you ready for the week ahead, starting with business.")
+    : first.key === 'gratitude' ? 'Shall we start gently? What are you grateful for today?'
+    : first.key === 'sweep' ? "What's on your plate today? Say it all and I'll sort it."
+    : first.key === 'done' ? "What have you got done so far? Small wins count."
+    : first.key === 'reflect' ? 'How did today go? Tell me one thing that went well.'
+    : first.key === 'pillars' ? 'How are you feeling in yourself today?'
+    : first.key === 'journal' ? "What's been on your mind today?"
+    : 'Shall we plan tomorrow together?';
+  return `${lead} ${ask}`;
+}
 const TALK_STARTERS = ['Talk through today’s entries', 'Help me reflect on my week', 'Something’s on my mind', 'Plan tomorrow with me'];
 async function loadConv() {
   const day = localDay(); if (convDay === day && conv) return; convDay = day; conv = [];
@@ -175,13 +212,14 @@ function convPart() {
   const touchCap = holdBlocked ? 'Double tap the mic to talk · tap once to send' : 'Hold the mic to talk · double tap to keep it on';
   const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Or type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
   if (!list.length) {
-    const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : `<span class="pthint">${HINT.pt}</span>`;
+    const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : `<span class="pthint">${esc(dayHello())}</span>`;
+    const gp = padGaps(), chips = [...gp.slice(0, 3).map(x => [x.label, x.say]), ...(gp.length > 1 ? [['Fill my pad with me', 'Help me fill out my pad, one gentle question at a time']] : TALK_STARTERS.slice(0, 2).map(t => [t, t]))];
     const bars = Array.from({ length: 28 }, (_, i) => `<i style="animation-delay:${(i * 73) % 900}ms"></i>`).join('');
     return `<div class="pth hold${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
       <div class="ptsaid" aria-live="polite">${convBusy ? esc(conv?.[0]?.text || '') : words}</div>
       ${SR ? `<button type="button" class="ptring" aria-label="Hold to talk"><span class="ptmic">${MIC}</span></button><div class="ptbars${listening ? ' on' : ''}" aria-hidden="true">${bars}</div>` : ''}
       <div class="ptcap">${cap || (SR ? (TOUCH ? touchCap : 'Hold anywhere to talk · or tap to start and stop') : '')}</div>
-      <div class="ptstart">${TALK_STARTERS.map(t => `<button type="button" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <div class="ptstart">${chips.map(([l, t]) => `<button type="button" data-say="${esc(t)}">${esc(l)}</button>`).join('')}</div>
       ${box}</div>`;
   }
   return `<div class="pth ptconv${listening ? ' on' : ''}${convBusy ? ' busy' : ''}" data-target="pt">
@@ -209,7 +247,7 @@ async function talk(text) {
   try {
     const entries = await recentEntries().catch(() => []);
     const trigLib = (await triggerLib().catch(() => [])).map(t => t.name).slice(0, 200);
-    r = await ask({ mode: 'talk', entries, library: trigLib, history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    r = await ask({ mode: 'talk', entries, library: trigLib, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();

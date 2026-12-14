@@ -2156,11 +2156,35 @@ function padPart1(k) {
   if (k === 'pillars') return padH('Life Pillars today · slide to rate 1 to 10') + PILLARS.map(p => { const v = P.pillars[p]; return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating"><em>${v ?? '–'}</em></label>`; }).join('');
   return '';
 }
+function padKeep(L, html, keep) {
+  const tmp = document.createElement('div'); tmp.innerHTML = html; const nf = tmp.querySelector('.ptconvin'); if (!nf) return false;
+  const oldPath = [], newPath = [];
+  for (let n = keep; n && n !== L; n = n.parentElement) oldPath.push(n);
+  for (let n = nf; n && n !== tmp; n = n.parentElement) newPath.push(n);
+  if (oldPath.length !== newPath.length) return false;
+  // sync the box's small parts (send button, mic, placeholder, text cleared after sending)
+  const ot = keep.querySelector('textarea'), nt = nf.querySelector('textarea');
+  if (ot && nt) { ot.placeholder = nt.placeholder; if (ot.value !== nt.value) ot.value = nt.value; }
+  const os = keep.querySelector('.ptsend'), ns = nf.querySelector('.ptsend'); if (os && ns) os.disabled = ns.disabled;
+  const om = keep.querySelector('.ptmini'), nm = nf.querySelector('.ptmini'); if (om && nm) om.className = nm.className;
+  // from the top down, swap every sibling around the kept box for the new ones
+  for (let i = oldPath.length - 1; i >= 0; i--) {
+    const oc = i === oldPath.length - 1 ? L : oldPath[i + 1], nc = i === newPath.length - 1 ? tmp : newPath[i + 1], ok = oldPath[i], nk = newPath[i];
+    [...oc.childNodes].forEach(c => { if (c !== ok) c.remove(); });
+    const kids = [...nc.childNodes], at = kids.indexOf(nk);
+    kids.slice(0, at).forEach(c => oc.insertBefore(c, ok)); kids.slice(at + 1).forEach(c => oc.appendChild(c));
+    if (ok !== keep) { [...ok.attributes].forEach(a => { if (!nk.hasAttribute(a.name) && a.name !== 'data-bound') ok.removeAttribute(a.name); }); [...nk.attributes].forEach(a => ok.setAttribute(a.name, a.value)); }
+  }
+  return true;
+}
 function padRender(msg) {
   if (!$('padView') || $('padView').hidden) return;
   padTabs();
   const L = $('padList'), top = L.scrollTop;
-  L.innerHTML = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
+  const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
+  // typing to PT: never rebuild the box you're typing in (that dropped the keyboard and your words). Update everything around it.
+  const ae = document.activeElement, keep = !msg && ae && L.contains(ae) && ae.matches('.ptconvin textarea') ? ae.closest('form') : null;
+  if (!keep || !padKeep(L, html, keep)) L.innerHTML = html;
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }

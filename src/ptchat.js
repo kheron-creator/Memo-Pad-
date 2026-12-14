@@ -232,9 +232,13 @@ function bindConv(root) {
   const f = root.querySelector('.ptconvin'); if (!f) return;
   const ta = f.querySelector('textarea');
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; }; grow();
-  ta.addEventListener('input', () => { convDraft = ta.value; grow(); });
-  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !TOUCH) { e.preventDefault(); f.requestSubmit(); } });
-  f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); talk(ta.value); });
+  if (!f.dataset.bound) { // the box is kept (not rebuilt) while you type, so bind it once
+    f.dataset.bound = '1';
+    ta.addEventListener('input', () => { convDraft = ta.value; grow(); });
+    ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !TOUCH) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); talk(ta.value); });
+    ['pointerdown', 'pointerup', 'click'].forEach(t => ta.addEventListener(t, e => e.stopPropagation()));
+  }
   root.querySelectorAll('[data-say]').forEach(b => b.onclick = e => { e.stopPropagation(); talk(b.dataset.say); });
   const list = document.getElementById('padList');
   if (convStick && list) { list.scrollTop = list.scrollHeight; convStick = false; }
@@ -318,8 +322,9 @@ export function ringMount() {
   const root = document.querySelector('#padList .pth'); if (!root) return;
   // computer: hold anywhere on the empty PT panel, or hold the mic. Phone: only the mic button listens, so swiping never starts it.
   const ring = !TOUCH && BIG(h.target) && !(conv && conv.length) ? root : root.querySelector('.ptring');
-  if (ring && (!h.res || BIG(h.target))) {
-    const skip = e => ring === root && e.target.closest('button:not(.ptring),textarea,input,form,a,.ptthread');
+  if (ring && !ring.dataset.bound && (!h.res || BIG(h.target))) {
+    ring.dataset.bound = '1';
+    const skip = e => ring === root && (!!(conv && conv.length) || !!e.target.closest('button:not(.ptring),textarea,input,form,a,.ptthread'));
     ring.addEventListener('pointerdown', e => { if (skip(e)) return; e.preventDefault();
       if (e.pointerType !== 'mouse') { touchDown(e); return; }
       if (h.state === 'thinking') return; if (h.state === 'listening' && tapMode) { stopRec(); return; } pressAt = Date.now(); tapMode = false; startRec(); try { ring.setPointerCapture(e.pointerId); } catch {} });

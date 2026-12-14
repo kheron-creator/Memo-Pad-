@@ -2053,14 +2053,15 @@ async function quoteToPad(f, title) {
 
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
-const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['pillars', 'Pillars']];
+const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['pillars', 'Pillars']];
 // Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
-const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['journal', 'reflections', 'pillars', 'gratitude'], ['quotes']];
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['journal', 'reflections', 'pillars', 'gratitude'], ['quotes', 'notes']];
 const PAD_TAB = { pillars: 'Six Pillars' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';
 let padFocus = false;
+let padNoteQ = '', padNoteDel = ''; // notes search text, and the note waiting for a second tap to delete
 const padDone = {}; // mind sweep id -> the Done entry we added, so an untick can take it back off
 function drawPadWave(cv, wx, d, band) {
   const W = cv.width, y = 62 * d, h = 26 * d, n = Math.floor(W / (6 * d));
@@ -2074,7 +2075,7 @@ async function padLoad() {
   if (!user || padBusy) return; if (!navigator.onLine) { padRender('You are offline. Your pad will show when you are back online.'); return; }
   padBusy = true; const day = dayOf(), u = user.id;
   try {
-    const [as, st, ms, wr, qu, pi, jn] = await Promise.all([
+    const [as, st, ms, wr, qu, pi, jn, no] = await Promise.all([
       supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day).order('position'),
       supabase.from('date_trigger_states').select('trigger_id,status,times_done').eq('user_id', u).eq('on_date', day),
       supabase.from('mind_sweep_items').select('id,title,status,on_date,sort_order,priority,updated_at').eq('user_id', u).or(`status.eq.todo,and(status.eq.achieved,updated_at.gte."${day}T00:00:00Z")`).order('on_date', { ascending: false }).limit(200),
@@ -2082,6 +2083,7 @@ async function padLoad() {
       supabase.from('writing_entries').select('id,title,notes,on_date').eq('user_id', u).eq('kind', 'quotes').order('created_at', { ascending: false }).limit(30),
       supabase.from('pillar_entries').select('pillar_id,rating').eq('user_id', u).eq('on_date', day),
       supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'journal').order('created_at', { ascending: false }).limit(15),
+      supabase.from('memopad_notes').select('id,title,body,pinned,created_at,updated_at').eq('user_id', u).order('pinned', { ascending: false }).order('updated_at', { ascending: false }).limit(500),
     ]);
     const err = [as, st, ms, wr, qu, pi, jn].find(r => r.error); if (err) throw err.error;
     // today's triggers: ones planned on their own, plus the ones inside any planned routine
@@ -2094,7 +2096,7 @@ async function padLoad() {
     padData = {
       day, trig: trig.map(t => ({ id: t.id, name: t.name, done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
-      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
+      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
     };
     padAt = Date.now(); padRender();
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
@@ -2142,22 +2144,61 @@ function padGreet(k) {
 function padPart(k) {
   if (k === 'pt') return ptPart();
   if (k === 'today' && padPick) return `<div class="lcards">${pickPart()}</div>`;
+  if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
+  if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
+  if (k === 'notes') return `<div class="lcards">${notesPart()}</div>`;
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
+}
+// Today (Kheron's pick): Triggers beside today's Mind Sweep as two living cards, Six Pillars underneath
+const pillarRows = () => PILLARS.map(p => { const v = padData.pillars[p]; return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating"><em>${v ?? '–'}</em></label>`; }).join('');
+function todayPart() {
+  const P = padData, td = P.trig.filter(t => t.done).length;
+  const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x)), got = P.sweep.filter(x => x.status !== 'todo');
+  const rated = PILLARS.filter(p => P.pillars[p] != null).length;
+  return `<div class="tdhead"><b>Today</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
+    + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
+    + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
+    + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Tap ＋ to choose.</div>')
+    + `</div><div class="lcard tdc">${padH(`Mind Sweep · ${open.length}`)}`
+    + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') || '<div class="pempty">Nothing on for today.</div>')
+    + `</div></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
+    + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
+}
+// Done: a glowing ring that counts today's wins
+let doneSeen = -1;
+function donePart() {
+  const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
+  return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} today</span></div>`
+    + (padData.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
+    + padAdd('done', 'Add a win…') + '</div>';
+}
+// Mind Sweep: drag tasks into the Eisenhower matrix (or tap the grip to pick a box)
+const EIS = [['do', 'Do first', 'Urgent and important'], ['schedule', 'Schedule', 'Important, not urgent'], ['delegate', 'Delegate', 'Urgent, not important'], ['drop', 'Drop', 'Neither']];
+const PAD_GRIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+let eisPick = ''; // the item showing its "move to" choices
+const gripBtn = id => `<button type="button" class="egrip" data-eg="${id}" aria-label="Drag into a box, or tap to choose">${PAD_GRIP}</button>`;
+const eisChoices = x => eisPick === x.id ? `<div class="echoose">${EIS.map(([q, l]) => `<button type="button" data-eq="${q}" data-id="${x.id}" class="eq-${q}${x.priority === q ? ' on' : ''}">${l}</button>`).join('')}${x.priority ? `<button type="button" data-eq="" data-id="${x.id}">Unsort</button>` : ''}</div>` : '';
+const eisItem = x => `<div class="eit" data-id="${x.id}">${padRow('sweep', x.id, x.title, false).replace(/<button type="button" class="pedit"[\s\S]*?<\/button>/, '')}${gripBtn(x.id)}</div>${eisChoices(x)}`;
+function sweepPart() {
+  const P = padData, todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
+  const loose = open.filter(x => !x.priority);
+  const box = ([q, l, sub]) => { const items = open.filter(x => x.priority === q); return `<div class="ebox eq-${q}" data-q="${q}"><div class="eh"><b>${l}</b><small>${sub}</small></div>${items.map(eisItem).join('') || '<div class="edrop">Drop here</div>'}</div>`; };
+  return padAdd('sweep', 'Add to Mind Sweep…')
+    + `<div class="phrow">${padH(`Eisenhower · ${open.length - loose.length} sorted`)}</div><div class="emx">${EIS.map(box).join('')}</div>`
+    + `<div class="eloose" data-q="">${padH(`To sort · ${loose.length}`)}${loose.map(x => `<div class="erow">${sweepRow(x, false)}${gripBtn(x.id)}</div>${eisChoices(x)}`).join('') || '<div class="pempty">Everything is sorted. Lovely.</div>'}</div>`
+    + (later.length ? padH(`Later · ${later.length}`) + later.map(x => sweepRow(x, false)).join('') : '')
+    + (got.length ? padH('Done today') + got.map(x => sweepRow(x, true)).join('') : '');
+}
+async function eisSet(id, q) {
+  const x = padData?.sweep.find(y => y.id === id); if (!x || (x.priority || '') === q) { eisPick = ''; padRender(); return; }
+  const was = x.priority; x.priority = q || null; eisPick = ''; padRender(); navigator.vibrate?.(8);
+  const r = await supabase.from('mind_sweep_items').update({ priority: q || null, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', user.id);
+  if (r.error) { x.priority = was; padRender(); toast('Could not move it: ' + r.error.message, true); return; }
+  if (q) toast(`Moved to ${EIS.find(e => e[0] === q)[1]} ✓`, false, 1500);
 }
 function padPart1(k) {
   const P = padData;
-  if (k === 'today') {
-    const open = P.sweep.filter(x => x.status === 'todo' && !isLater(x));
-    const td = P.trig.filter(t => t.done).length;
-    return `<div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open">＋ Choose</button></div>` + (P.trig.length ? `<div class="ptbar lbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '') + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">No triggers planned for today.</div>')
-      + '</div><div class="lcard">' + padH('Next up') + (open.length ? open.slice(0, 5).map(x => sweepRow(x, false)).join('') : '<div class="pempty">Nothing open. Lovely.</div>') + padAdd('sweep', 'Add to Mind Sweep…');
-  }
-  if (k === 'sweep') {
-    const todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
-    return padAdd('sweep', 'Add to Mind Sweep…') + padH(`Mind Sweep · ${open.length} open`) + (open.map(x => sweepRow(x, false)).join('') || '<div class="pempty">Nothing open.</div>')
-      + (later.length ? padH(`Later · ${later.length}`) + later.map(x => sweepRow(x, false)).join('') : '')
-      + (got.length ? padH('Done today') + got.map(x => sweepRow(x, true)).join('') : '');
-  }
+  if (k === 'sweep') return sweepPart();
   if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done today · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
   if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude today · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
   if (k === 'journal') { const today = P.journal.filter(x => x.on_date === P.day), before = P.journal.filter(x => x.on_date !== P.day);
@@ -2165,8 +2206,35 @@ function padPart1(k) {
       + (before.length ? padH('Earlier') + before.map(padJournal).join('') : ''); }
   if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections today · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
   if (k === 'quotes') return padAdd('quotes', 'Add a quote…') + padH('Quotes') + (P.quotes.map(x => padText('quotes', x, esc(x.title) + (x.notes ? `<small>${esc(x.notes.split('\n')[0])}</small>` : ''))).join('') || '<div class="pempty">Press ☆ FAVOURITE and the line lands here.</div>');
-  if (k === 'pillars') return padH('Life Pillars today · slide to rate 1 to 10') + PILLARS.map(p => { const v = P.pillars[p]; return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating"><em>${v ?? '–'}</em></label>`; }).join('');
+  if (k === 'pillars') return padH('Life Pillars today · slide to rate 1 to 10') + pillarRows();
   return '';
+}
+// ---------- Notes: plain notes to keep and scroll back through (MemoPad's own table, not the journal) ----------
+const PAD_PIN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>';
+const noteSplit = text => { const t = String(text || '').replace(/\r/g, '').trim(), i = t.indexOf('\n'), first = (i < 0 ? t : t.slice(0, i)).trim();
+  const title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first, rest = first.length > 120 ? t : (i < 0 ? '' : t.slice(i + 1).trim());
+  return { title, body: rest || null }; };
+const noteText = x => x.title.endsWith('…') && x.body ? x.body : [x.title, x.body].filter(Boolean).join('\n');
+const noteWhen = x => { const d = (x.updated_at || x.created_at || '').slice(0, 10); return d === padData.day ? 'Today' : d ? padDay(d) : ''; };
+const padNoteBox = () => `<form class="padadd pjbox pnbox" data-k="notes"><textarea rows="3" maxlength="20000" placeholder="New note. The first line becomes its title." aria-label="New note"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save note</button></div></form>`;
+function noteCard(x) {
+  if (padEdit && padEdit.k === 'notes' && padEdit.id === x.id) return `<form class="padadd pjbox pnedit" data-id="${x.id}"><textarea rows="6" maxlength="20000" aria-label="Edit note">${esc(noteText(x))}</textarea><div class="pjbar"><button type="button" class="pcancel">Cancel</button><button type="submit">Save</button></div></form>`;
+  const body = x.title.endsWith('…') && x.body ? x.body.slice(x.title.length - 1).trim() : x.body || '', hay = esc((x.title + ' ' + (x.body || '')).toLowerCase());
+  return `<details class="pn${x.pinned ? ' pinned' : ''}${x.id === padNewQ ? ' new' : ''}" data-n="${hay}"><summary><span class="pnt">${x.pinned ? `<i class="pnpin">${PAD_PIN}</i>` : ''}${esc(x.title || 'Untitled')}</span>${body ? `<span class="pnp">${esc(body)}</span>` : ''}<span class="pjd">${noteWhen(x)}</span></summary>
+    <div class="pnbar"><button type="button" data-pn="pin" data-id="${x.id}">${x.pinned ? 'Unpin' : 'Pin to top'}</button><button type="button" data-pn="copy" data-id="${x.id}">Copy</button><button type="button" data-pn="edit" data-id="${x.id}">Edit</button><button type="button" data-pn="del" data-id="${x.id}" class="${padNoteDel === x.id ? 'sure' : ''}">${padNoteDel === x.id ? 'Tap again to delete' : 'Delete'}</button></div></details>`;
+}
+function notesPart() {
+  const N = padData.notes;
+  if (!N) return padH('Notes') + `<div class="pempty">Notes need a one-time setup in Supabase before they can save. ${/relation|does not exist|schema cache|not find/i.test(padData.notesErr) ? '' : esc(padData.notesErr)}</div>`;
+  const q = padNoteQ.trim().toLowerCase(), shown = q ? N.filter(x => (x.title + ' ' + (x.body || '')).toLowerCase().includes(q)) : N;
+  return padNoteBox() + (N.length > 3 ? `<input type="search" class="pkq pnq" placeholder="Search your notes…" value="${esc(padNoteQ)}" autocomplete="off">` : '') + padH(`Notes · ${N.length}`)
+    + (shown.map(noteCard).join('') || `<div class="pempty">${N.length ? 'No notes match that.' : 'Jot down anything you want to come back to: a how-to, an idea, a list. Tap a note to open it.'}</div>`);
+}
+async function noteSave(id, text) {
+  const { title, body } = noteSplit(text); if (!title) return false; const now = new Date().toISOString();
+  if (id) { const r = await supabase.from('memopad_notes').update({ title, body, updated_at: now }).eq('id', id).eq('user_id', user.id).select('id,title,body,pinned,created_at,updated_at').single(); if (r.error) throw r.error; padData.notes = padData.notes.map(x => x.id === id ? r.data : x); }
+  else { const r = await supabase.from('memopad_notes').insert({ user_id: user.id, title, body }).select('id,title,body,pinned,created_at,updated_at').single(); if (r.error) throw r.error; const p = padData.notes.filter(x => x.pinned); padData.notes = [...p, r.data, ...padData.notes.filter(x => !x.pinned)]; padNewQ = r.data.id; }
+  return true;
 }
 function padKeep(L, html, keep) {
   const tmp = document.createElement('div'); tmp.innerHTML = html; const nf = tmp.querySelector('.ptconvin'); if (!nf) return false;
@@ -2189,13 +2257,15 @@ function padKeep(L, html, keep) {
   }
   return true;
 }
+let padDragging = false;
 function padRender(msg) {
-  if (!$('padView') || $('padView').hidden) return;
+  if (!$('padView') || $('padView').hidden || padDragging) return;
   padTabs();
   const L = $('padList'), top = L.scrollTop;
   const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   // typing to PT: never rebuild the box you're typing in (that dropped the keyboard and your words). Update everything around it.
   const ae = document.activeElement, keep = !msg && ae && L.contains(ae) && ae.matches('.ptconvin textarea') ? ae.closest('form') : null;
+  if (!keep && !msg && ae && L.contains(ae) && ae.matches('.pjbox textarea, .pnq') && ae.value) return;
   if (!keep || !padKeep(L, html, keep)) L.innerHTML = html;
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
@@ -2304,6 +2374,52 @@ $('padList').addEventListener('click', async e => {
   } catch (err) { toast('Could not change that: ' + (err.message || err), true); }
   P.busy = false; padRender(); const q = $('padList').querySelector('.pkq'); if (q && P.q) q.dispatchEvent(new Event('input', { bubbles: true }));
 }, true);
+$('padList').addEventListener('input', e => { const q = e.target.closest('.pnq'); if (!q) return; padNoteQ = q.value; const v = q.value.trim().toLowerCase(); let any = false; $('padList').querySelectorAll('.pn').forEach(r => { r.hidden = !!v && !r.dataset.n.includes(v); any = any || !r.hidden; }); });
+$('padList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-pn]'); if (!b || !padData?.notes || !user) return; e.preventDefault(); e.stopPropagation();
+  const a = b.dataset.pn, id = b.dataset.id, x = padData.notes.find(n => n.id === id); if (!x) return;
+  if (a !== 'del') padNoteDel = '';
+  if (a === 'edit') { padEdit = { k: 'notes', id }; padRender(); const t = $('padList').querySelector('.pnedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
+  if (a === 'copy') { try { await navigator.clipboard.writeText(noteText(x)); toast('Note copied ✓', false, 1500); } catch { toast('Could not copy that note.', true); } return; }
+  if (a === 'del' && padNoteDel !== id) { padNoteDel = id; b.textContent = 'Tap again to delete'; b.classList.add('sure'); setTimeout(() => { if (padNoteDel === id) { padNoteDel = ''; b.textContent = 'Delete'; b.classList.remove('sure'); } }, 4000); return; }
+  b.disabled = true;
+  try {
+    if (a === 'pin') { const r = await supabase.from('memopad_notes').update({ pinned: !x.pinned }).eq('id', id).eq('user_id', user.id); if (r.error) throw r.error; x.pinned = !x.pinned; padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); toast(x.pinned ? 'Pinned to the top ✓' : 'Unpinned', false, 1500); }
+    if (a === 'del') { const r = await supabase.from('memopad_notes').delete().eq('id', id).eq('user_id', user.id); if (r.error) throw r.error; padNoteDel = ''; padData.notes = padData.notes.filter(n => n.id !== id); toast('Note deleted', false, 1500); }
+    padRender();
+  } catch (err) { b.disabled = false; toast('Could not change that note: ' + (err.message || err), true); }
+}, true);
+// Eisenhower: hold the grip and drag a task into a box. A tap on the grip shows the four boxes to choose from instead.
+let eDrag = null;
+$('padList').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.egrip'); if (!g || !padData) return; e.preventDefault();
+  eDrag = { id: g.dataset.eg, x: e.clientX, y: e.clientY, pid: e.pointerId, moved: false, src: g.closest('.eit, .erow') };
+  try { g.setPointerCapture(e.pointerId); } catch {}
+});
+$('padList').addEventListener('click', e => { if (e.target.closest('.egrip')) { e.preventDefault(); e.stopPropagation(); } }, true);
+const eOver = (x, y) => { const t = document.elementFromPoint(x, y); return t && $('padList').contains(t) ? t.closest('[data-q]') : null; };
+addEventListener('pointermove', e => {
+  const d = eDrag; if (!d || e.pointerId !== d.pid) return;
+  if (!d.moved) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+    d.moved = true; padDragging = true; eisPick = '';
+    const it = padData.sweep.find(y => y.id === d.id); d.ghost = document.createElement('div'); d.ghost.className = 'eghost'; d.ghost.textContent = it ? it.title : ''; document.body.appendChild(d.ghost);
+    d.src?.classList.add('dragging'); $('padList').classList.add('dragmode'); navigator.vibrate?.(8);
+  }
+  e.preventDefault(); d.ghost.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-130%)`;
+  const t = eOver(e.clientX, e.clientY); $('padList').querySelectorAll('.over').forEach(n => n !== t && n.classList.remove('over')); t?.classList.add('over');
+  // near the top or bottom of the pad, scroll it so far boxes can be reached
+  const L = $('padList'), r = L.getBoundingClientRect(); if (e.clientY < r.top + 50) L.scrollTop -= 12; else if (e.clientY > r.bottom - 50) L.scrollTop += 12;
+}, { passive: false });
+function eEnd(e) {
+  const d = eDrag; if (!d || e.pointerId !== d.pid) return; eDrag = null;
+  if (!d.moved) { eisPick = eisPick === d.id ? '' : d.id; padRender(); return; }
+  const t = e.type === 'pointerup' ? eOver(e.clientX, e.clientY) : null;
+  d.ghost?.remove(); d.src?.classList.remove('dragging'); $('padList').classList.remove('dragmode'); $('padList').querySelectorAll('.over').forEach(n => n.classList.remove('over'));
+  padDragging = false; if (t) eisSet(d.id, t.dataset.q); else padRender();
+}
+addEventListener('pointerup', eEnd, true); addEventListener('pointercancel', eEnd, true);
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-eq]'); if (!b) return; e.stopPropagation(); eisSet(b.dataset.id, b.dataset.eq); });
 // talk instead of typing: the phone's own speech-to-text fills the box, then you press Add
 let padRec = null;
 function padMicStop() { if (padRec) { try { padRec.stop(); } catch { } } }
@@ -2312,7 +2428,7 @@ $('padList').addEventListener('click', e => {
   if (padRec) { padMicStop(); return; }
   const f = b.closest('.padadd'), inp = f.querySelector('input, textarea'), start = inp.value.trim();
   const rec = new SpeechRec(); rec.lang = navigator.language || 'en-GB'; rec.interimResults = true; rec.continuous = true;
-  rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; inp.value = ((start ? start + ' ' : '') + t.trim()).slice(0, 500); };
+  rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; inp.value = ((start ? start + ' ' : '') + t.trim()).slice(0, inp.maxLength > 0 ? inp.maxLength : 500); };
   rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Allow the microphone to talk your entry in.', true); };
   const aS = navigator.audioSession, was = aS?.type; try { if (aS) aS.type = 'play-and-record'; } catch {} // 'playback' (set for beats) blocks the iPhone mic
   rec.onend = () => { try { if (aS) aS.type = was && was !== 'play-and-record' ? was : 'auto'; } catch {} padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (inp.value.trim()) inp.focus({ preventScroll: true }); };
@@ -2335,6 +2451,11 @@ async function padSaveText(kind, text, quiet) {
 // add to Mind Sweep, Done, Gratitude, Reflections or Quotes, straight into the Progress Pad
 $('padList').addEventListener('submit', async e => {
   e.preventDefault(); e.stopPropagation();
+  const ne = e.target.closest('.pnedit');
+  if (ne && padData?.notes && user) { const t = ne.querySelector('textarea'); if (!t.value.trim()) return; t.disabled = true;
+    try { await noteSave(ne.dataset.id, t.value); padEdit = null; padRender(); toast('Note saved ✓', false, 1500); } catch (err) { t.disabled = false; toast('Could not save that note: ' + (err.message || err), true); } return; }
+  if (e.target.closest('.pnbox')) { padMicStop(); const t = e.target.querySelector('textarea'); if (!t.value.trim() || !padData?.notes || !user) return; t.disabled = true;
+    try { await noteSave(null, t.value); t.value = ''; padNoteQ = ''; padRender(); toast('Note saved ✓', false, 1500); } catch (err) { t.disabled = false; toast('Could not save that note: ' + (err.message || err), true); } return; }
   const ed = e.target.closest('.padedit');
   if (ed && padData && user) {
     const inp = ed.querySelector('input'), text = inp.value.trim().slice(0, 500), k = ed.dataset.k, id = ed.dataset.id; if (!text) return; inp.disabled = true;

@@ -2163,7 +2163,7 @@ function todayPart() {
     + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Tap ＋ to choose.</div>')
     + `</div><div class="lcard tdc">${padH(`Mind Sweep · ${open.length}`)}`
-    + (open.map(x => padRow('sweep', x.id, x.title, false)).join('') + got.map(x => padRow('sweep', x.id, x.title, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
+    + (open.map(x => sweepRow(x, false)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
     + `</div></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
 }
@@ -2342,10 +2342,7 @@ $('padList').addEventListener('click', async e => {
   const x = spr.list.find(y => y.id === b.dataset.id); if (!x) return; const d = x.data, t = d.tasks || (d.tasks = []), i = +b.dataset.i;
   if (a === 'open') { spr.open = spr.open === x.id ? '' : x.id; padRender(); return; }
   if (a === 'guess') { sprGuess(x); return; }
-  if (a === 'tick') {
-    const st = t[i]; if (!st || st.cp) return; st.done = !st.done; st.doneAt = st.done ? dayOf() : undefined; padRender();
-    if (st.done && !st.logged && padData) { const w = await supabase.from('writing_entries').insert({ user_id: user.id, on_date: dayOf(), kind: 'done', title: st.text.slice(0, 500), notes: `Micro sprint: ${d.name}` }).select('id,title,created_at').single(); if (!w.error) { st.logged = true; padData.done.unshift(w.data); } doneFlash(); }
-  }
+  if (a === 'tick') { const st = t[i]; if (!st || st.cp) return; await sprTick(x, st, true); return; }
   if (a === 'keep' && t[i]) delete t[i].draft;
   if (a === 'keepall') t.forEach(y => delete y.draft);
   if (a === 'clear') d.tasks = t.filter(y => !y.draft);
@@ -2359,6 +2356,13 @@ $('padList').addEventListener('click', async e => {
   if (!spr?.list) await sprLoad(); else padRender();
   sprPlan();
 }, true);
+async function sprTick(x, st, offerUndo) {
+  const d = x.data; st.done = !st.done; st.doneAt = st.done ? dayOf() : undefined; padRender();
+  if (st.done && !st.logged && padData) { const w = await supabase.from('writing_entries').insert({ user_id: user.id, on_date: dayOf(), kind: 'done', title: st.text.slice(0, 500), notes: `Micro sprint: ${d.name}` }).select('id,title,created_at').single(); if (!w.error) { st.logged = true; st.doneId = w.data.id; padData.done.unshift(w.data); } }
+  if (!st.done && st.doneId) { await supabase.from('writing_entries').delete().eq('id', st.doneId).eq('user_id', user.id); if (padData) padData.done = padData.done.filter(z => z.id !== st.doneId); delete st.doneId; delete st.logged; }
+  await sprSave(x);
+  if (offerUndo) { const was = st.done; undoToast(was ? `Done ✓ ${st.text}` : `Unticked: ${st.text}`, () => sprTick(x, st, false).then(() => toast(was ? 'Unticked ✓' : 'Ticked again ✓', false, 1500))); }
+}
 async function sprCreate(name, more) {
   const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36);
   const data = { name, start: dayOf(), status: 'active', tasks: [], activity: [], ...(more || {}) };
@@ -2428,31 +2432,38 @@ $('padList').addEventListener('change', async e => {
   const was = x.on_date; x.on_date = i.value; padRender();
   const q = await supabase.from('mind_sweep_items').update({ on_date: i.value, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id);
   if (q.error) { x.on_date = was; padRender(); toast('Could not move it: ' + q.error.message, true); return; }
-  toast(i.value === padData.day ? 'Moved to today ✓' : `Moved to ${padDay(i.value)} ✓`, false, 2500);
+  const back = async () => { const to = x.on_date; x.on_date = was; padRender(); const z = await supabase.from('mind_sweep_items').update({ on_date: was, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', user.id); if (z.error) { x.on_date = to; padRender(); toast('Could not undo: ' + z.error.message, true); } };
+  toast(i.value === padData.day ? 'Moved to today ✓' : `Moved to ${padDay(i.value)} ✓`, false, 6000, { label: 'UNDO', run: back });
 });
 $('padView').addEventListener('pointerdown', e => e.stopPropagation()); $('padView').addEventListener('pointerup', e => e.stopPropagation());
 $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
   if (e.target.closest('.pcancel')) { padEdit = null; padRender(); return; }
   const r = e.target.closest('.prow'); if (!r || !padData || r.disabled) return;
-  const id = r.dataset.id, day = padData.day, u = user.id; r.disabled = true;
-  try {
-    if (r.dataset.k === 'trig') {
-      const t = padData.trig.find(x => x.id === id); if (!t) return;
-      const next = !t.done, row = { user_id: u, on_date: day, trigger_id: id, status: next ? 'achieved' : 'todo', times_done: 1, updated_at: new Date().toISOString() };
-      const q = await supabase.from('date_trigger_states').upsert(row, { onConflict: 'user_id,on_date,trigger_id' }); if (q.error) throw q.error;
-      t.done = next; t.times = next ? 1 : 0; if (next) doneFlash();
-    } else {
-      const x = padData.sweep.find(y => y.id === id); if (!x) return;
-      const next = x.status === 'todo' ? 'achieved' : 'todo';
-      const q = await supabase.from('mind_sweep_items').update({ status: next, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error;
-      x.status = next;
-      if (next === 'achieved') { const w = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind: 'done', title: x.title.slice(0, 500), notes: 'Ticked off in MemoPad' }).select('id,title,created_at').single(); if (!w.error) { padDone[id] = w.data.id; padData.done.unshift(w.data); } doneFlash(); }
-      else if (padDone[id]) { await supabase.from('writing_entries').delete().eq('id', padDone[id]).eq('user_id', u); padData.done = padData.done.filter(d => d.id !== padDone[id]); delete padDone[id]; }
-    }
-    padRender();
-  } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); r.disabled = false; }
+  r.disabled = true;
+  try { await padTick(r.dataset.k, r.dataset.id, true); }
+  catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); r.disabled = false; }
 });
+// tick or untick a trigger / Mind Sweep item. Every change offers UNDO for a few seconds (Kheron: grace for accidental ticks)
+async function padTick(k, id, offerUndo) {
+  const day = padData.day, u = user.id; let name = '', now = false;
+  if (k === 'trig') {
+    const t = padData.trig.find(x => x.id === id); if (!t) return;
+    const next = !t.done, row = { user_id: u, on_date: day, trigger_id: id, status: next ? 'achieved' : 'todo', times_done: 1, updated_at: new Date().toISOString() };
+    const q = await supabase.from('date_trigger_states').upsert(row, { onConflict: 'user_id,on_date,trigger_id' }); if (q.error) throw q.error;
+    t.done = next; t.times = next ? 1 : 0; name = t.name; now = next;
+  } else {
+    const x = padData.sweep.find(y => y.id === id); if (!x) return;
+    const next = x.status === 'todo' ? 'achieved' : 'todo';
+    const q = await supabase.from('mind_sweep_items').update({ status: next, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error;
+    x.status = next; name = x.title; now = next === 'achieved';
+    if (now) { const w = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind: 'done', title: x.title.slice(0, 500), notes: 'Ticked off in MemoPad' }).select('id,title,created_at').single(); if (!w.error) { padDone[id] = w.data.id; padData.done.unshift(w.data); } }
+    else if (padDone[id]) { await supabase.from('writing_entries').delete().eq('id', padDone[id]).eq('user_id', u); padData.done = padData.done.filter(d => d.id !== padDone[id]); delete padDone[id]; }
+  }
+  padRender();
+  if (offerUndo) undoToast(now ? `Done ✓ ${name}` : `Unticked: ${name}`, () => padTick(k, id, false).then(() => toast(now ? 'Unticked ✓' : 'Ticked again ✓', false, 1500)).catch(err => toast('Could not undo: ' + (err.message || err), true)));
+}
+const undoToast = (msg, run) => toast(msg.length > 60 ? msg.slice(0, 58) + '…' : msg, false, 6000, { label: 'UNDO', run });
 // ---------- choose triggers: your whole trigger list and scenarios, planned for today or tomorrow ----------
 let padPick = null; // { day, lib, scen, mine:Set(trigger ids planned on their own), scOn:Set(scenario ids planned), busy }
 const nextDay = d => new Date(new Date(d + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10);

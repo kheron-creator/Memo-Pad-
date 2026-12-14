@@ -1156,3 +1156,5 @@ body.padmode .padlist{overscroll-behavior:contain}
 .sppt .spbtns{margin-top:10px}
 .swspr{display:block;margin:8px 0 2px;height:34px;padding:0 14px;border-radius:999px;border:1px solid #E1019577;background:none;color:#ff8fcf;font:inherit;font-size:13.5px;font-weight:700}
 .spms.d{background:#25DD5F;border-color:#25DD5F}.spst.spm.done .spx{text-decoration:none;color:#cfe9d6}
+/* Today card is narrow: the date chip shows just the calendar icon (tap to move the item to another day) */
+.tdc .pdate{padding:0 9px}.tdc .pdate span{display:none}

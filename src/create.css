@@ -340,3 +340,5 @@ body.sheeton{overflow:hidden}
 
 .vidouts{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
 .vidouts .vidout{width:100%;white-space:normal}
+
+[data-art=none] .cv{background:repeating-linear-gradient(135deg,#ffffff10 0 2px,#0000 2px 8px),#1d1d22}

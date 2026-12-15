@@ -357,14 +357,16 @@ if ('mediaSession' in navigator) {
   const ms = navigator.mediaSession; try { ms.metadata = new MediaMetadata({ title: 'My affirmations', artist: 'MemoPad', artwork: [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }] }); } catch {}
   const h = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
   h('nexttrack', () => $('next').click()); h('previoustrack', () => $('prev').click());
-  h('play', () => { if (!playing) play(false); if (beatSrc && !beatOn) beatToggle(); }); h('pause', () => { if (playing) stop(); if (beatOn) beatToggle(); });
+  h('play', () => { if (!playing) play(false); if (beatSrc && beatSrc !== 'none' && !beatOn) beatToggle(); }); h('pause', () => { if (playing) stop(); if (beatOn) beatToggle(); });
 }
 
 /* ---------- beat: MemoPad's own beats (plain audio, loops, background) or YouTube ---------- */
-$('mpBeats').innerHTML = mpTiles();
+// "No beat" comes first, as in the main player: voice only, and the ♪ button won't start a beat by itself
+$('mpBeats').innerHTML = `<button data-beat="none" data-art="none"><i class="cv"></i><b>No beat</b><small>voice only</small></button>` + mpTiles();
 $('presets').innerHTML = beatTiles();
 const tilesOff = () => document.querySelectorAll('#mpBeats button, #presets button, #ytRes button').forEach(x => x.classList.remove('on'));
-$('mpBeats').onclick = e => { const b = e.target.closest('button'); if (!b) return; tilesOff(); b.classList.add('on'); playFileBeat(b.dataset.beat); };
+$('mpBeats').onclick = e => { const b = e.target.closest('button'); if (!b) return; tilesOff(); b.classList.add('on'); if (b.dataset.beat === 'none') return noBeat(); playFileBeat(b.dataset.beat); };
+function noBeat() { bAud.pause(); if (yt && ytReady) yt.pauseVideo(); beatSrc = 'none'; beatUi(false); save(); }
 $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) return; tilesOff(); b.classList.add('on'); $('yt').value = b.dataset.yt; useYt(); loadBeat(true); };
 $('ytLoad').onclick = () => (useYt(), loadBeat()); $('yt').onkeydown = e => { if (e.key === 'Enter') (useYt(), loadBeat()); };
 function beatUi(on) { beatOn = on; document.body.classList.toggle('beat', on); document.querySelectorAll('.beatBtn span').forEach(x => (x.textContent = on ? 'Pause beat' : 'Play beat')); }
@@ -379,14 +381,14 @@ function playFileBeat(url) {
 // The beat has its own play button, separate from the voice.
 function beatToggle() {
   if (beatOn) { if (beatSrc && beatSrc !== 'yt') bAud.pause(); else if (yt && ytReady) yt.pauseVideo(); beatUi(false); return; }
-  if (beatSrc && beatSrc !== 'yt') return playFileBeat(beatSrc);
-  if (!beatSrc) { const first = $('mpBeats').querySelector('button'); tilesOff(); first.classList.add('on'); return playFileBeat(first.dataset.beat); }
+  if (beatSrc && beatSrc !== 'yt' && beatSrc !== 'none') return playFileBeat(beatSrc);
+  if (!beatSrc || beatSrc === 'none') { const first = $('mpBeats').querySelector('button:not([data-beat=none])'); tilesOff(); first.classList.add('on'); return playFileBeat(first.dataset.beat); }
   if (!$('yt').value) { const first = $('presets').querySelector('button'); $('yt').value = first.dataset.yt; }
   if (yt && ytReady && curV && JSON.stringify(curV) === JSON.stringify(parseYt($('yt').value))) { vol(); yt.playVideo(); beatUi(true); }
   else loadBeat(true);
 }
 document.querySelectorAll('.beatBtn').forEach(b => (b.onclick = beatToggle));
-bAud.onerror = () => { if (beatSrc && beatSrc !== 'yt') { beatUi(false); $('now').textContent = 'That beat would not load. Check your connection, or try another.'; } };
+bAud.onerror = () => { if (beatSrc && beatSrc !== 'yt' && beatSrc !== 'none') { beatUi(false); $('now').textContent = 'That beat would not load. Check your connection, or try another.'; } };
 async function loadBeat(autoplay) {
   const v = parseYt($('yt').value); if (!v) { $('now').textContent = 'That does not look like a YouTube link.'; return; }
   let YT; try { YT = await loadYtApi(); } catch { $('now').textContent = 'YouTube did not load. Check your connection.'; return; }

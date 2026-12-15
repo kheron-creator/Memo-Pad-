@@ -2147,6 +2147,7 @@ function padPart(k) {
   if (k === 'today' && padPick) return `<div class="lcards">${pickPart()}</div>`;
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
+  if (k === 'pillars') return ringPart(k, padGreet(k)) + pillarsPart();
   if (k === 'notes') return `<div class="lcards">${notesPart()}</div>`;
   if (k === 'sprints') return sprintsPart();
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
@@ -2199,6 +2200,15 @@ function donePart() {
   return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} today</span></div>`
     + (padData.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + padAdd('done', 'Add a win…') + '</div>';
+}
+// Six Pillars (Kheron: same look as the Done list): a green glowing ring shows today's balance, filling as the average rises
+let ckSeen = -1;
+const pilAvg = () => { const v = PILLARS.map(p => padData.pillars[p]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const pilRing = (bump) => { const a = pilAvg(), n = PILLARS.filter(p => padData.pillars[p] != null).length;
+  return `<div class="pnring${bump ? ' bump' : ''}" style="--pf:${a == null ? 0 : Math.round(a * 10)}%"><b>${a == null ? '–' : a.toFixed(1)}</b><span>${n === 6 ? 'balance today' : n ? `${n} of 6 rated` : 'slide to rate'}</span></div>`; };
+function pillarsPart() {
+  const c = padData.checkins?.length ?? 0, bump = ckSeen >= 0 && c > ckSeen; ckSeen = c;
+  return `<div class="lcards pnglow">${pilRing(bump)}${pillarRows()}</div>`;
 }
 // Mind Sweep: drag tasks into the Eisenhower matrix (or tap the grip to pick a box)
 const EIS = [['do', 'Do first', 'Urgent and important'], ['schedule', 'Schedule', 'Important, not urgent'], ['delegate', 'Delegate', 'Urgent, not important'], ['drop', 'Drop', 'Neither']];
@@ -2646,7 +2656,8 @@ $('padList').addEventListener('submit', async e => {
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); inp.disabled = false; }
 });
 // rate the six Life Pillars: saves when you let go of the slider
-$('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; const l = r.closest('.ppil'); l.classList.remove('unset'); const o = padData?.checkins?.[0]?.ratings?.[r.dataset.p], v = +r.value; l.querySelector('em').innerHTML = v + (o != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : ''); });
+$('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; const l = r.closest('.ppil'); l.classList.remove('unset'); const o = padData?.checkins?.[0]?.ratings?.[r.dataset.p], v = +r.value; l.querySelector('em').innerHTML = v + (o != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : '');
+  const ring = $('padList').querySelector('.pnring'); if (ring && padData) { const keep = padData.pillars[r.dataset.p]; padData.pillars[r.dataset.p] = v; ring.outerHTML = pilRing(false); padData.pillars[r.dataset.p] = keep; } });
 $('padList').addEventListener('change', async e => {
   const r = e.target.closest('input[type=range][data-p]'); if (!r || !padData || !user) return;
   const p = r.dataset.p, v = +r.value, was = padData.pillars[p]; padData.pillars[p] = v;

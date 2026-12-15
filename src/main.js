@@ -2075,7 +2075,7 @@ async function padLoad() {
   if (!user || padBusy) return; if (!navigator.onLine) { padRender('You are offline. Your pad will show when you are back online.'); return; }
   padBusy = true; const day = dayOf(), u = user.id;
   try {
-    const [as, st, ms, wr, qu, pi, jn, no] = await Promise.all([
+    const [as, st, ms, wr, qu, pi, jn, no, ck] = await Promise.all([
       supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day).order('position'),
       supabase.from('date_trigger_states').select('trigger_id,status,times_done').eq('user_id', u).eq('on_date', day),
       supabase.from('mind_sweep_items').select('id,title,status,on_date,sort_order,priority,updated_at').eq('user_id', u).or(`status.eq.todo,and(status.eq.achieved,updated_at.gte."${day}T00:00:00Z")`).order('on_date', { ascending: false }).limit(200),
@@ -2084,6 +2084,7 @@ async function padLoad() {
       supabase.from('pillar_entries').select('pillar_id,rating').eq('user_id', u).eq('on_date', day),
       supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'journal').order('created_at', { ascending: false }).limit(15),
       supabase.from('memopad_notes').select('id,title,body,pinned,created_at,updated_at').eq('user_id', u).order('pinned', { ascending: false }).order('updated_at', { ascending: false }).limit(500),
+      supabase.from('memopad_pillar_checkins').select('id,at,ratings').eq('user_id', u).eq('on_date', day).order('at'),
     ]);
     const err = [as, st, ms, wr, qu, pi, jn].find(r => r.error); if (err) throw err.error;
     // today's triggers: ones planned on their own, plus the ones inside any planned routine
@@ -2096,7 +2097,7 @@ async function padLoad() {
     padData = {
       day, trig: trig.map(t => ({ id: t.id, name: t.name, done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
-      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
+      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
     };
     padAt = Date.now(); padRender();
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
@@ -2151,7 +2152,31 @@ function padPart(k) {
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
 }
 // Today (Kheron's pick): Triggers beside today's Mind Sweep as two living cards, Six Pillars underneath
-const pillarRows = () => PILLARS.map(p => { const v = padData.pillars[p]; return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating"><em>${v ?? '–'}</em></label>`; }).join('');
+// Bars with a ghost (Kheron's pick): a white tick shows where each pillar was at today's first check-in, with an arrow for the change
+const pillarSliders = () => { const g = padData.checkins?.[0]?.ratings || null; return PILLARS.map(p => { const v = padData.pillars[p], o = g?.[p];
+  const tick = o != null ? `<b class="pghost" style="left:calc(${(o - 1) / 9} * (100% - 22px) + 10px)"></b>` : '';
+  const chg = o != null && v != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : '';
+  return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><span class="prng"><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating">${tick}</span><em>${v ?? '–'}${chg}</em></label>`; }).join('')
+  + (g ? `<div class="ckhint">White tick = your first check-in today (${ckTime(padData.checkins[0].at)})</div>` : ''); };
+// Six Pillars check-ins (Kheron): every save keeps a timed snapshot, so the day builds a timeline of how you feel
+const ckTime = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
+const ckAvg = r => { const v = PILLARS.map(p => r[p]).filter(x => x != null); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '–'; };
+function checkinPart() {
+  const C = padData.checkins; if (C == null) return '';
+  const rated = PILLARS.some(p => padData.pillars[p] != null);
+  return `<button type="button" class="cksave" data-ck="save"${rated ? '' : ' disabled'}>Save how I feel now · ${ckTime(Date.now())}</button>`
+    + (C.length ? `<div class="ckday">${C.map(c => `<span>${ckTime(c.at)} · ${ckAvg(c.ratings)}</span>`).join('')}</div>` : `<div class="ckhint">Save a check-in whenever your mood shifts. Each one keeps its time.</div>`);
+}
+const pillarRows = () => pillarSliders() + checkinPart();
+async function checkinSave(b) {
+  const ratings = {}; PILLARS.forEach(p => { if (padData.pillars[p] != null) ratings[p] = padData.pillars[p]; });
+  b.disabled = true;
+  const r = await supabase.from('memopad_pillar_checkins').insert({ user_id: user.id, on_date: padData.day, ratings }).select('id,at,ratings').single();
+  if (r.error) { b.disabled = false; toast('Could not save the check-in: ' + r.error.message, true); return; }
+  padData.checkins.push(r.data); padRender();
+  undoToast(`Check-in saved · ${ckTime(r.data.at)} · ${ckAvg(ratings)}`, async () => { await supabase.from('memopad_pillar_checkins').delete().eq('id', r.data.id).eq('user_id', user.id); padData.checkins = padData.checkins.filter(c => c.id !== r.data.id); padRender(); });
+}
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-ck="save"]'); if (!b || !padData?.checkins || !user) return; e.stopPropagation(); checkinSave(b); }, true);
 function todayPart() {
   const P = padData, td = P.trig.filter(t => t.done).length;
   // only Mind Sweep items scheduled for today (Kheron): not older ones carried over, not later ones
@@ -2621,7 +2646,7 @@ $('padList').addEventListener('submit', async e => {
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); inp.disabled = false; }
 });
 // rate the six Life Pillars: saves when you let go of the slider
-$('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; const l = r.closest('.ppil'); l.classList.remove('unset'); l.querySelector('em').textContent = r.value; });
+$('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; const l = r.closest('.ppil'); l.classList.remove('unset'); const o = padData?.checkins?.[0]?.ratings?.[r.dataset.p], v = +r.value; l.querySelector('em').innerHTML = v + (o != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : ''); });
 $('padList').addEventListener('change', async e => {
   const r = e.target.closest('input[type=range][data-p]'); if (!r || !padData || !user) return;
   const p = r.dataset.p, v = +r.value, was = padData.pillars[p]; padData.pillars[p] = v;

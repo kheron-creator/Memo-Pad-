@@ -1158,3 +1158,15 @@ body.padmode .padlist{overscroll-behavior:contain}
 .spms.d{background:#25DD5F;border-color:#25DD5F}.spst.spm.done .spx{text-decoration:none;color:#cfe9d6}
 /* Today card is narrow: the date chip shows just the calendar icon (tap to move the item to another day) */
 .tdc .pdate{padding:0 9px}.tdc .pdate span{display:none}
+
+/* Six Pillars check-ins */
+.cksave{width:100%;height:44px;margin-top:10px;border-radius:999px;border:0;background:#25DD5F;color:#000;font:inherit;font-weight:800;font-size:15px}
+.cksave:disabled{opacity:.45}
+.ckday{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
+.ckday span{font-size:13px;border:1px solid #2c2c33;border-radius:999px;padding:4px 10px;color:#bdbdc4}
+.ckday span:last-child{border-color:#25DD5F88;color:#25DD5F}
+.ckhint{font-size:13px;color:#8b8b94;margin-top:8px}
+.ppil{grid-template-columns:110px 1fr 54px}
+.prng{position:relative;display:block}
+.pghost{position:absolute;top:4px;width:3px;height:20px;margin-left:-1px;border-radius:2px;background:#ffffffb0;pointer-events:none}
+.pchg{font-style:normal;font-size:13px;font-weight:800;margin-left:5px}.pchg.up{color:#25DD5F}.pchg.dn{color:#EB7100}.pchg.eq{color:#77777f}

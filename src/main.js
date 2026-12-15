@@ -50,7 +50,7 @@ function toast(t, warn, ms = 4200, action) {
   [].concat(action || []).forEach(a => { const b = document.createElement('button'); b.className = 'tact'; b.textContent = a.label; b.onclick = () => { el.className = 'toast'; clearTimeout(toastT); a.run(); }; el.append(' ', b); });
   clearTimeout(toastT); toastT = setTimeout(() => el.className = 'toast', ms);
 }
-const mb = b => (b / MB).toFixed(b < 10 * MB ? 1 : 0) + ' MB';
+const mb = b => b >= 1024 * MB ? (b / 1024 / MB).toFixed(b < 10240 * MB ? 2 : 1) + ' GB' : (b / MB).toFixed(b < 10 * MB ? 1 : 0) + ' MB';
 const isOwn = t => !!(t && user && t.user_id === user.id);
 const norm = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}' ]/gu, '');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -179,9 +179,9 @@ async function refreshStorage() {
   if (orphans.length) ob.textContent = `Remove ${orphans.length} leftover file${orphans.length === 1 ? '' : 's'} (${mb(orphans.reduce((a, f) => a + (f.metadata?.size || 0), 0))})`;
   const pct = used / FREE_STORAGE * 100, warn = pct >= 70;
   $('storeBar').style.width = Math.min(100, pct).toFixed(1) + '%'; $('storeBar').classList.toggle('warn', warn);
-  $('storeTxt').textContent = `${mb(used)} of 1 GB used (${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%)${warn ? ' · nearly full' : ''}`;
+  $('storeTxt').textContent = `${mb(used)} of 100 GB used (${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%)${warn ? ' · nearly full' : ''}`;
   $('storeTxt').classList.toggle('warn', warn);
-  if (warn && !sessionStorage.getItem('mp.warned')) { sessionStorage.setItem('mp.warned', '1'); toast(`MemoPad storage is ${Math.round(pct)}% full (${mb(used)} of 1 GB). Delete old memos or compress more to make room.`, true, 7000); }
+  if (warn && !sessionStorage.getItem('mp.warned')) { sessionStorage.setItem('mp.warned', '1'); toast(`MemoPad storage is ${Math.round(pct)}% full (${mb(used)} of 100 GB). Delete old memos or compress more to make room.`, true, 7000); }
 }
 
 // ---------- adding audio ----------
@@ -244,7 +244,7 @@ async function addFile(f, preCompressed) {
       else { ab = null; ab = await decodeAt(out, 8000); } // only needed for the waveform and length
     }
     if (out.size > MAX_FILE) throw new Error(`it is still ${mb(out.size)} after compressing. The free plan allows up to 50 MB per file. Try the Voice memo preset or "Fit under a size" in Convert or compress`);
-    if (storageUsed && storageUsed + out.size > FREE_STORAGE) throw new Error('MemoPad storage is full (1 GB). Delete some memos first');
+    if (storageUsed && storageUsed + out.size > FREE_STORAGE) throw new Error('MemoPad storage is full (100 GB). Delete some memos first');
     const t = {
       id: crypto.randomUUID(), user_id: user.id, title: base.replace(/[_]+/g, ' ').trim() || 'Untitled', category: catFilter && catFilter[0] !== '\u0001' ? catFilter : null, description: null,
       duration: ab.duration, peaks: computePeaks(ab), words: [], chapters: [], is_shared: false, added: Date.now(), blob: out,

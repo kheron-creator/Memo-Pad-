@@ -12,7 +12,7 @@ export const supabase = configured
 
 export const BUCKET = 'memopad-audio';
 export const TABLE = 'memopad_memos';
-export const FREE_STORAGE = 1024 ** 3; // 1 GB on the free plan
+export const FREE_STORAGE = 100 * 1024 ** 3; // 100 GB included in the Supabase Pro plan (was 1 GB, the free plan's limit)
 export const MAX_FILE = 50 * 1024 ** 2; // 50 MB per file on the free plan
 
 // ---------- rows <-> tracks ----------

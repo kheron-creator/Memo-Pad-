@@ -1304,3 +1304,12 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcd.on{background:#E10195;color:#fff;box-shadow:0 0 18px #E10195aa}.pcd.on i{background:#fff;box-shadow:none}
 .pcals{background:none;border:1px solid #E1019555;box-shadow:0 0 22px #E1019522}.pcals span{color:#f3b6d8}
 .pcalgo{background:#E10195;box-shadow:0 0 20px #E1019566}
+
+/* Plan your day: pick several triggers, then add them together */
+.pkselh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 2px;color:#8E8E99;font-size:12px}
+.pkselh button{flex:none;border:0;background:none;color:#25DD5F;font-weight:700;font-size:13px;padding:6px 0;min-height:32px;cursor:pointer}
+.pksel.on .ptk{background:var(--green);border-color:var(--green)}
+.pksel.on .ptk::after{content:'';width:8px;height:5px;border:2.5px solid #000;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.pksel.on{background:#25DD5F12}
+.pkaddsel{position:sticky;bottom:10px;z-index:3;display:block;width:100%;height:50px;margin:10px 0 4px;border:0;border-radius:999px;background:#25DD5F;color:#04140a;font:800 15px Poppins,sans-serif;box-shadow:0 8px 24px #000a;cursor:pointer}
+.pkaddsel:disabled{opacity:.6}

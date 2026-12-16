@@ -1245,6 +1245,40 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcalx{height:50px;padding:0 18px;border-radius:999px;border:1px solid #2E2E38;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}
 .pdate.pdmini{padding:0 6px;min-width:30px}.pdate.pdmini span{display:none}
 
+/* Slim header on the Pad (Kheron's pick B): logo + three small view icons, text tabs with a green underline, slim week line */
+#waveWrap.pad .vizsw{left:12px;right:12px;transform:none;max-width:none;background:none;border:0;padding:0;gap:0;align-items:center;justify-content:flex-end;overflow:visible}
+#waveWrap.pad .vizsw::before{content:'MemoPad';order:-2;font:800 19px Poppins,sans-serif;letter-spacing:-.02em;color:#fff}
+#waveWrap.pad .vizsw::after{content:'.';order:-1;margin-right:auto;font:800 19px Poppins,sans-serif;color:#E10195}
+#waveWrap.pad .vizsw button{font-size:0;width:36px;height:30px;padding:0;border-radius:0;background:#15151b;color:#cfcfd6;display:grid;place-items:center}
+#waveWrap.pad .vizsw button:first-of-type{border-radius:999px 0 0 999px;padding-left:3px}
+#waveWrap.pad .vizsw button:last-of-type{border-radius:0 999px 999px 0;padding-right:3px}
+#waveWrap.pad .vizsw button::before{font-size:14px;line-height:1}
+#waveWrap.pad .vizsw button[data-v=viz]::before{content:'〰'}
+#waveWrap.pad .vizsw button[data-v=pad]::before{content:'✎'}
+#waveWrap.pad .vizsw button[data-v=lofi]::before{content:'🌧';font-size:13px}
+#waveWrap.pad .vizsw button.padbtn{background:#15151b;color:#04140a}
+#waveWrap.pad .vizsw button.padbtn::before{background:#25DD5F;width:30px;height:24px;border-radius:999px;display:grid;place-items:center}
+#waveWrap.pad .padsec{gap:18px;padding:2px 14px 0;scroll-snap-type:none;border-bottom:1px solid #1f1f26;margin:0 12px;padding-left:2px;padding-right:2px}
+#waveWrap.pad .padpg{display:contents}
+#waveWrap.pad .padsec button,#waveWrap.pad .padsec .padpg button,body.padmode #waveWrap.pad .padsec .padpg button{flex:0 0 auto;background:none;color:#8E8E99;font-weight:500;font-size:14px;padding:6px 0 8px;min-height:0;border-radius:0;border-bottom:2px solid transparent;overflow:visible}
+#waveWrap.pad .padsec button.on,#waveWrap.pad .padsec button[data-s=pt].on,body.padmode #waveWrap.pad .padsec .padpg button.on{background:none;color:#fff;font-weight:700;border-bottom-color:#25DD5F}
+#waveWrap.pad .padsec button[data-s=pt]{color:#8E8E99}
+#waveWrap.pad .paddots{display:none}
+#waveWrap.pad .pweek{gap:0;margin:6px 0 4px}
+#waveWrap.pad .pweek .pwn{width:20px;color:#55555e;font-size:16px}
+#waveWrap.pad .pweek .pwd,#waveWrap.pad .pweek .pwd.on{background:none;color:#F2F2F5;padding:2px 0 4px;box-shadow:none}
+#waveWrap.pad .pweek .pwd small{font-size:10px;opacity:.55}
+#waveWrap.pad .pweek .pwd b{font-weight:500;font-size:16px}
+#waveWrap.pad .pweek .pwd.on b{color:#25DD5F;font-weight:800}
+#waveWrap.pad .pweek .pwd.on small{opacity:1}
+#waveWrap.pad .pwdots{height:3px;margin-top:4px;gap:0}
+#waveWrap.pad .pwdots i{display:none}
+#waveWrap.pad .pwdots i:first-child{display:block;background:#25DD5F;opacity:.7;width:4px;height:4px}
+#waveWrap.pad .pwd.on .pwdots i{display:none}
+#waveWrap.pad .pwd.on .pwdots{width:16px;background:#25DD5F;border-radius:2px}
+#waveWrap.pad .pdaybar{margin:0 0 4px}
+#waveWrap.pad .pdaybar .pdl{font-size:12px;color:#8E8E99;padding:2px 0}
+
 /* Six Pillars: your day as a grid of check-ins */
 .ckgrid{margin-top:12px;overflow-x:auto}
 .ckgrid table{border-collapse:separate;border-spacing:3px;font-size:13px;width:100%}

@@ -1323,6 +1323,24 @@ body.padmode .toplogo{display:none}
 body.padmode .title{padding:0 100px 2px 62px;margin-top:-34px;min-height:34px;display:flex;flex-direction:column;justify-content:center;text-align:left;pointer-events:none}
 body.padmode .title h1{font-size:14px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d8d8de;pointer-events:auto}
 body.padmode .title .sub{display:none}
+/* Done: Show more, chat box, day thread */
+.dnmore{align-self:center;margin:4px auto 2px;display:block;border:1px solid #E1019566;background:none;color:#ff8fcf;border-radius:999px;padding:7px 16px;font:600 13px Poppins,sans-serif;cursor:pointer}
+.dnchat{display:flex;gap:8px;align-items:center;margin:12px 0;padding:6px 6px 6px 16px;border:1px solid #2E2E38;border-radius:999px;background:#15151C}
+.dnchat input{flex:1;min-width:0;border:0;background:none;color:#F2F2F5;font:500 15px Poppins,sans-serif;outline:none}
+.dnchat button{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:#25DD5F;color:#04140a;font:800 18px Poppins,sans-serif;cursor:pointer}
+.dnthread{display:flex;flex-direction:column;gap:6px}
+.dnthint{font-size:12px;color:#8E8E99}
+.dnth{display:flex;flex-direction:column}
+.dnti{display:grid;grid-template-columns:44px 14px 1fr;gap:8px;align-items:start;position:relative;padding:4px 0}
+.dnti time{font-size:12px;color:#8E8E99;padding-top:3px;text-align:right}
+.dnti>i{position:relative;align-self:stretch}
+.dnti>i::before{content:'';position:absolute;left:6px;top:0;bottom:-8px;width:2px;background:#2E2E38}
+.dnti:last-child>i::before{bottom:auto;height:10px}
+.dnti>i::after{content:'';position:absolute;left:2px;top:6px;width:10px;height:10px;border-radius:50%;background:#E10195;box-shadow:0 0 6px #E10195}
+.dnti p{margin:3px 0 0;color:#F2F2F5;font-size:14px;line-height:1.35}
+.dnti .ptchip{font-size:10px;padding:1px 7px}
+
+
 /* Favourites (Kheron's picks): pink ring, My favourites playlist card, two tabs, a sheet on each row */
 #favDlg .fvbox{position:relative;background:#07070A;border:1px solid #E1019566;box-shadow:0 0 40px #E1019522;display:flex;flex-direction:column;gap:12px}
 .fvhd{display:flex;justify-content:space-between;align-items:center}.fvhd h3{margin:0;font:800 24px Poppins,sans-serif}

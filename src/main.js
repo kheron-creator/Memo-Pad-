@@ -2158,7 +2158,7 @@ async function padLoad() {
   try {
     const [as, st, ms, wr, qu, pi, jn, no, ck] = await Promise.all([
       supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day).order('position'),
-      supabase.from('date_trigger_states').select('trigger_id,status,times_done').eq('user_id', u).eq('on_date', day),
+      supabase.from('date_trigger_states').select('trigger_id,status,times_done,updated_at').eq('user_id', u).eq('on_date', day),
       supabase.from('mind_sweep_items').select('id,title,status,on_date,sort_order,priority,updated_at').eq('user_id', u).or(`status.eq.todo,and(status.eq.achieved,updated_at.gte."${day}T00:00:00Z")`).order('on_date', { ascending: false }).limit(200),
       supabase.from('writing_entries').select('id,title,kind,created_at').eq('user_id', u).eq('on_date', day).in('kind', ['done', 'gratitude', 'reflections']).order('created_at', { ascending: false }),
       supabase.from('writing_entries').select('id,title,notes,on_date').eq('user_id', u).eq('kind', 'quotes').order('created_at', { ascending: false }).limit(30),
@@ -2180,7 +2180,7 @@ async function padLoad() {
     const busy = {}; [...(ws.data || []), ...(wd.data || [])].forEach(r => { busy[r.on_date] = (busy[r.on_date] || 0) + 1; });
     const sm = Object.fromEntries((st.data || []).map(x => [x.trigger_id, x]));
     padData = {
-      day, lib: lib.data || [], busy, pweek: pw.data || [], carry: yc, trig: trig.map(t => ({ id: t.id, name: t.name, done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
+      day, lib: lib.data || [], busy, pweek: pw.data || [], carry: yc, trig: trig.map(t => ({ id: t.id, name: t.name, at: sm[t.id]?.updated_at || '', done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
       done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
     };
@@ -2392,14 +2392,44 @@ function todayPart() {
     + `</div></div><div class="lcard tdadd"><div class="tdsw">${[['trig', 'Trigger'], ['sweep', 'Mind Sweep']].map(([k, n]) => `<button type="button" data-addk="${k}" class="${padAddK === k ? 'on' : ''}">${n}</button>`).join('')}${padAddK === 'trig' ? '<button type="button" class="tdql" data-pk="open">My list ›</button>' : ''}</div>${padAddK === 'trig' ? padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ') : padAdd('sweep', 'Add to Mind Sweep…')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
 }
-// Done: a glowing ring that counts today's wins
-let doneSeen = -1;
+// Done: a glowing ring that counts today's wins. Kheron: show 5 wins (Show more for the rest), a chat box ready for PT,
+// then "Your day as a thread": everything done that day in the order it happened, with "See the whole day".
+let doneSeen = -1, doneAll = false, threadAll = false;
+const DONE_SHOW = 5, THREAD_SHOW = 5;
+function dayThread() {
+  const P = padData, day = P.day, on = x => x && (x.on_date ? x.on_date === day : true), out = [];
+  const add = (at, kind, text) => { if (at && text) out.push({ at, kind, text }); };
+  P.trig.filter(t => t.done).forEach(t => add(t.at, 'Trigger', t.name + (t.times > 1 ? ` ×${t.times}` : '')));
+  P.done.forEach(x => add(x.created_at, 'Win', x.title));
+  P.gratitude.forEach(x => add(x.created_at, 'Gratitude', x.title));
+  P.reflections.forEach(x => add(x.created_at, 'Reflect', x.title));
+  P.journal.filter(x => x.on_date === day).forEach(x => add(x.created_at, 'Journal', x.title));
+  P.sweep.filter(x => x.status === 'achieved' && (x.updated_at || '').slice(0, 10) === day).forEach(x => add(x.updated_at, 'Mind Sweep', x.title));
+  (P.checkins || []).forEach(x => add(x.at, 'Pillars', 'Six Pillars check-in'));
+  return out.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
+const TH_CLS = { Trigger: 'g', Win: 'm', Gratitude: 'g', Reflect: 'a', Journal: 'a', 'Mind Sweep': 'a', Pillars: 'g' };
 function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
+  const wins = doneAll ? padData.done : padData.done.slice(0, DONE_SHOW), more = n - DONE_SHOW;
+  const th = dayThread(), shown = threadAll ? th : th.slice(-THREAD_SHOW);
   return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
-    + (padData.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
-    + padAdd('done', 'Add a win…') + '</div>';
+    + (wins.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
+    + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
+    + padAdd('done', 'Add a win…') + '</div>'
+    + `<form class="dnchat"><input type="text" maxlength="3000" placeholder="Chat with PT about your day…" enterkeyhint="send" autocomplete="off" aria-label="Chat with PT"><button type="submit" aria-label="Send to PT">↑</button></form>`
+    + `<div class="lcard dnthread">${padH(`Your day as a thread · ${th.length}`)}`
+    + (th.length ? (!threadAll && th.length > THREAD_SHOW ? `<div class="dnthint">${th.length - THREAD_SHOW} earlier</div>` : '')
+      + `<div class="dnth">${shown.map(x => `<div class="dnti"><time>${hhmm(x.at)}</time><i></i><div><span class="ptchip ${TH_CLS[x.kind] || 'g'}">${x.kind}</span><p>${esc(x.text)}</p></div></div>`).join('')}</div>`
+      + (th.length > THREAD_SHOW ? `<button type="button" class="dnmore" data-dn="day">${threadAll ? 'Show less' : 'See the whole day'}</button>` : '')
+      : '<div class="pempty">Tick a trigger or add a win and your day starts here.</div>')
+    + '</div>';
 }
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-dn]'); if (!b) return; e.stopPropagation();
+  if (b.dataset.dn === 'more') doneAll = !doneAll; else threadAll = !threadAll; padRender(); });
+$('padList').addEventListener('submit', e => { const f = e.target.closest('.dnchat'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();
+  const v = f.querySelector('input').value.trim(); if (v) ptPlan(v); });
 // Six Pillars (Kheron: same look as the Done list): a green glowing ring shows today's balance, filling as the average rises
 let ckSeen = -1;
 const pilAvg = () => { const v = PILLARS.map(p => padData.pillars[p]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };

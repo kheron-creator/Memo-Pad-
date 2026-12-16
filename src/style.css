@@ -1244,3 +1244,8 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcalgo{flex:1;height:50px;border:0;border-radius:999px;background:linear-gradient(90deg,#E10195,#EB7100);color:#fff;font:800 15px Poppins,sans-serif;cursor:pointer}
 .pcalx{height:50px;padding:0 18px;border-radius:999px;border:1px solid #2E2E38;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}
 .pdate.pdmini{padding:0 6px;min-width:30px}.pdate.pdmini span{display:none}
+
+/* quick add box inside the Today cards */
+.tdq{margin:4px 0 6px}.tdq .padadd{display:flex;gap:6px;margin:0}.tdq .padadd input{flex:1;min-width:0;font-size:16px;padding:9px 10px;border-radius:12px}
+.tdq .padadd .pmic{display:none}.tdq .padadd input{height:38px;min-height:38px;padding:0 10px}.tdq .padadd input::-webkit-calendar-picker-indicator{display:none!important}.tdq .padadd button[type=submit]{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;font-size:0}.tdq .padadd button[type=submit]::after{content:'＋';font-size:18px}
+.tdql{background:none;border:0;color:#25DD5F;font-size:12px;font-weight:600;padding:6px 0 0;cursor:pointer}

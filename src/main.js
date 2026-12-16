@@ -2252,18 +2252,34 @@ const ckAvg = r => { const v = PILLARS.map(p => r[p]).filter(x => x != null); re
 function checkinPart() {
   const C = padData.checkins; if (C == null) return '';
   const rated = PILLARS.some(p => padData.pillars[p] != null);
-  return `<button type="button" class="cksave" data-ck="save"${rated ? '' : ' disabled'}>Save how I feel now · ${ckTime(Date.now())}</button>`
-    + (C.length ? `<div class="ckday">${C.map(c => `<span>${ckTime(c.at)} · ${ckAvg(c.ratings)}</span>`).join('')}</div>` : `<div class="ckhint">Save a check-in whenever your mood shifts. Each one keeps its time.</div>`);
+  const past = padData.day !== dayOf();
+  return `<button type="button" class="cksave" data-ck="save"${rated ? '' : ' disabled'}>${past ? `Save to ${padDay(padData.day)}` : `Save how I feel now · ${ckTime(Date.now())}`}</button>`
+    + (past ? `<div class="ckhint ckpast">You're looking at ${padDay(padData.day)}, not today. <button type="button" class="pdtoday" data-ck="today">Back to today</button></div>` : '')
+    + (C.length ? ckGrid(C.slice(-6)) : `<div class="ckhint">Save a check-in whenever your mood shifts. Each one keeps its time.</div>`);
+}
+// Your day at a glance: one column per check-in, one row per pillar, brighter green = higher
+function ckGrid(C) {
+  const cell = v => v == null ? '<td class="ckn">·</td>' : `<td style="background:rgba(37,221,95,${(0.06 + (v - 1) / 9 * 0.5).toFixed(2)})">${v}</td>`;
+  return `<div class="ckgrid"><div class="ph">Your day</div><table><thead><tr><th></th>${C.map(c => `<th>${ckTime(c.at)}</th>`).join('')}</tr></thead><tbody>`
+    + PILLARS.map(p => `<tr><th>${p[0].toUpperCase() + p.slice(1, 4)}</th>${C.map(c => cell(c.ratings?.[p])).join('')}</tr>`).join('')
+    + `<tr class="ckavg"><th>Avg</th>${C.map(c => `<td>${ckAvg(c.ratings)}</td>`).join('')}</tr></tbody></table></div>`;
 }
 const pillarRows = () => pillarSliders() + checkinPart();
 async function checkinSave(b) {
   const ratings = {}; PILLARS.forEach(p => { if (padData.pillars[p] != null) ratings[p] = padData.pillars[p]; });
   b.disabled = true;
+  const last = padData.checkins[padData.checkins.length - 1];
+  if (last && Date.now() - new Date(last.at).getTime() < 120000) { // a second tap within 2 minutes updates that check-in instead of adding a twin
+    const u = await supabase.from('memopad_pillar_checkins').update({ ratings }).eq('id', last.id).eq('user_id', user.id).select('id,at,ratings').single();
+    if (u.error) { b.disabled = false; toast('Could not save the check-in: ' + u.error.message, true); return; }
+    padData.checkins[padData.checkins.length - 1] = u.data; padRender(); toast(`Check-in updated · ${ckTime(u.data.at)} · ${ckAvg(ratings)}`, false, 1800); return;
+  }
   const r = await supabase.from('memopad_pillar_checkins').insert({ user_id: user.id, on_date: padData.day, ratings }).select('id,at,ratings').single();
   if (r.error) { b.disabled = false; toast('Could not save the check-in: ' + r.error.message, true); return; }
   padData.checkins.push(r.data); padRender();
   undoToast(`Check-in saved · ${ckTime(r.data.at)} · ${ckAvg(ratings)}`, async () => { await supabase.from('memopad_pillar_checkins').delete().eq('id', r.data.id).eq('user_id', user.id); padData.checkins = padData.checkins.filter(c => c.id !== r.data.id); padRender(); });
 }
+$('padList').addEventListener('click', e => { if (!e.target.closest('[data-ck="today"]')) return; e.stopPropagation(); padGoDay(null); }, true);
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-ck="save"]'); if (!b || !padData?.checkins || !user) return; e.stopPropagation(); checkinSave(b); }, true);
 function carryPart() {
   const P = padData; if (P.day !== dayOf()) return '';
@@ -2800,7 +2816,13 @@ $('padList').addEventListener('change', async e => {
   else toast(`${p[0].toUpperCase() + p.slice(1)}: ${v} saved ✓`, false, 1800);
 });
 padShow(vizStyle === 'pad');
-document.addEventListener('visibilitychange', () => { if (!document.hidden && vizStyle === 'pad' && Date.now() - padAt > 30000) padLoad(); });
+let padHidAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { padHidAt = Date.now(); return; }
+  // left on another day (e.g. finishing yesterday) and away 10+ minutes: open on today again, so new entries don't land on the wrong day
+  if (padSel && padHidAt && Date.now() - padHidAt > 600000) { padGoDay(null); toast('Back on today', false, 1500); return; }
+  if (vizStyle === 'pad' && Date.now() - padAt > 30000) padLoad();
+});
 
 // ---------- true full screen and blackout ----------
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;

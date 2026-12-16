@@ -1244,3 +1244,13 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcalgo{flex:1;height:50px;border:0;border-radius:999px;background:linear-gradient(90deg,#E10195,#EB7100);color:#fff;font:800 15px Poppins,sans-serif;cursor:pointer}
 .pcalx{height:50px;padding:0 18px;border-radius:999px;border:1px solid #2E2E38;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}
 .pdate.pdmini{padding:0 6px;min-width:30px}.pdate.pdmini span{display:none}
+
+/* Six Pillars: your day as a grid of check-ins */
+.ckgrid{margin-top:12px;overflow-x:auto}
+.ckgrid table{border-collapse:separate;border-spacing:3px;font-size:13px;width:100%}
+.ckgrid th{font-weight:600;color:#8b8b94;font-size:11px;text-align:center;white-space:nowrap;padding:2px 4px}
+.ckgrid tbody th{text-align:left}
+.ckgrid td{text-align:center;border-radius:8px;padding:5px 0;min-width:34px;font-weight:700}
+.ckgrid td.ckn{color:#55555c}
+.ckgrid tr.ckavg td{color:#25DD5F;font-weight:800;background:none}
+.ckpast{color:#EB7100}.ckpast .pdtoday{margin-left:6px}

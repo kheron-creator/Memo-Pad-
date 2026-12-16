@@ -2674,7 +2674,7 @@ function pickPart() {
     <div class="ph">Planned for ${esc(dayName)} · ${planned.length}</div>
     ${planned.map(id => { const via = !mine.has(id) && viaSc[id]; return `<button type="button" class="prow pkrow done${via ? ' via' : ''}" data-pk="${via ? 'via' : 't'}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(byId[id].name)}</span>${via ? `<span class="pct">in ${esc(via)}</span>` : '<span class="pct">tap to remove</span>'}</button>`; }).join('') || '<div class="pempty">Nothing planned yet. Pick a scenario above, or add triggers below.</div>'}
     <button type="button" class="pkmore" data-pk="more">${P.more ? '− Hide your other triggers' : '＋ Add another trigger'}</button>
-    ${P.more ? `<input type="search" class="pkq" placeholder="Search your triggers…" value="${esc(P.q)}" autocomplete="off"><div class="pklist">${rest.map(t => `<button type="button" class="prow pkrow" data-pk="t" data-id="${t.id}" data-n="${esc(t.name.toLowerCase())}"><span class="ptk"></span><span class="ptx">${esc(t.name)}</span></button>`).join('') || '<div class="pempty">Every trigger is already planned.</div>'}</div>` : ''}`;
+    ${P.more ? `<input type="search" class="pkq" placeholder="Search your triggers…" value="${esc(P.q)}" autocomplete="off"><div class="pkselh"><span>Tap as many as you like, then add them together.</span>${rest.length ? `<button type="button" data-pk="selall">${P.sel?.size && rest.every(t => P.sel.has(t.id)) ? 'Clear' : 'Select all'}</button>` : ''}</div><div class="pklist">${rest.map(t => { const on = P.sel?.has(t.id); return `<button type="button" class="prow pkrow pksel${on ? ' on' : ''}" data-pk="sel" data-id="${t.id}" data-n="${esc(t.name.toLowerCase())}" aria-pressed="${on ? 'true' : 'false'}"><span class="ptk"></span><span class="ptx">${esc(t.name)}</span></button>`; }).join('') || '<div class="pempty">Every trigger is already planned.</div>'}</div>${P.sel?.size ? `<button type="button" class="pkaddsel" data-pk="addsel">Add ${P.sel.size} trigger${P.sel.size === 1 ? '' : 's'} to ${esc(dayName)}</button>` : ''}` : ''}`;
 }
 $('padList').addEventListener('input', e => { const q = e.target.closest('.pkq'); if (!q || !padPick) return; padPick.q = q.value; const v = q.value.trim().toLowerCase(); $('padList').querySelectorAll('.pkrow').forEach(r => r.hidden = !!v && !r.dataset.n.includes(v)); });
 $('padList').addEventListener('click', async e => {
@@ -2685,6 +2685,25 @@ $('padList').addEventListener('click', async e => {
   if (a === 'via') { toast('That one comes with the scenario. Tap the scenario card to take the whole set off.', false, 2600); return; }
   if (a === 'more') { padPick.more = !padPick.more; padRender(); if (padPick.more) $('padList').querySelector('.pkq')?.focus({ preventScroll: true }); return; }
   if (a === 'pt') { const d = padPick.day, t = d === (padData?.day || dayOf()) ? 'today' : 'tomorrow'; padPick = null; ptPlan(`Plan ${t} with me`); return; }
+  // Pick several triggers, then add them all at once (Kheron: "select multiple triggers")
+  if (a === 'sel' || a === 'selall') {
+    const P = padPick; if (!P) return; P.sel = P.sel || new Set();
+    if (a === 'sel') { const id = b.dataset.id; P.sel.has(id) ? P.sel.delete(id) : P.sel.add(id); navigator.vibrate?.(5); }
+    else { const shown = [...$('padList').querySelectorAll('.pksel')].filter(r => !r.hidden).map(r => r.dataset.id); const all = shown.length && shown.every(id => P.sel.has(id)); shown.forEach(id => all ? P.sel.delete(id) : P.sel.add(id)); }
+    const y = window.scrollY, l = $('padList').querySelector('.pklist'), ls = l?.scrollTop || 0; padRender();
+    const l2 = $('padList').querySelector('.pklist'); if (l2) l2.scrollTop = ls; window.scrollTo(0, y);
+    const q = $('padList').querySelector('.pkq'); if (q && P.q) q.dispatchEvent(new Event('input', { bubbles: true })); return;
+  }
+  if (a === 'addsel') {
+    const P = padPick; if (!P?.sel?.size || P.busy) return; P.busy = true; b.disabled = true;
+    const ids = [...P.sel].filter(id => !P.rows.some(r => r.kind === 'trigger' && r.trigger_id === id)); let pos = P.rows.reduce((m, x) => Math.max(m, x.position), -1);
+    try {
+      const r = await supabase.from('date_assignments').insert(ids.map(id => ({ user_id: user.id, on_date: P.day, kind: 'trigger', trigger_id: id, position: ++pos }))).select('id,kind,trigger_id,scenario_id,position');
+      if (r.error) throw r.error; P.rows.push(...(r.data || [])); P.sel = new Set(); P.q = ''; navigator.vibrate?.(10);
+      toast(`${ids.length} trigger${ids.length === 1 ? '' : 's'} added ✓`, false, 1800);
+    } catch (err) { toast('Could not add those: ' + (err.message || err), true); }
+    P.busy = false; padRender(); return;
+  }
   const P = padPick; if (!P || P.busy) return; P.busy = true; b.disabled = true; const u = user.id, id = b.dataset.id;
   try {
     const kind = a === 'sc' ? 'scenario' : 'trigger', col = a === 'sc' ? 'scenario_id' : 'trigger_id', ex = P.rows.find(r => r.kind === kind && r[col] === id);

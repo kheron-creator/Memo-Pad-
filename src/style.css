@@ -1322,3 +1322,12 @@ body.padmode .toplogo{display:none}
 body.padmode .title{padding:0 100px 2px 62px;margin-top:-34px;min-height:34px;display:flex;flex-direction:column;justify-content:center;text-align:left;pointer-events:none}
 body.padmode .title h1{font-size:14px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d8d8de;pointer-events:auto}
 body.padmode .title .sub{display:none}
+
+/* Computer: one scroll only. The Pad grows with its list and the column scrolls, instead of a second scroll box inside the Pad. */
+@media (min-width:821px){
+  body.padmode #waveWrap.pad{position:relative;inset:auto;justify-content:flex-start;min-height:calc(100vh - 72px);min-height:calc(100dvh - 72px)}
+  body.padmode #waveWrap.pad > canvas{display:none}
+  body.padmode #waveWrap.pad .padv{position:relative;top:auto;bottom:auto;margin-top:42px;flex:1 0 auto}
+  body.padmode #waveWrap.pad .padsec{position:sticky;top:0;z-index:3;background:#141417}
+  body.padmode #waveWrap.pad .padlist{flex:1 0 auto;overflow:visible;min-height:0}
+}

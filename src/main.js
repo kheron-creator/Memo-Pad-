@@ -2073,7 +2073,7 @@ function padShow(on) {
 }
 async function padLoad() {
   if (!user || padBusy) return; if (!navigator.onLine) { padRender('You are offline. Your pad will show when you are back online.'); return; }
-  padBusy = true; const day = dayOf(), u = user.id;
+  padBusy = true; const day = padSel || dayOf(), u = user.id;
   try {
     const [as, st, ms, wr, qu, pi, jn, no, ck] = await Promise.all([
       supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', day).order('position'),
@@ -2142,7 +2142,25 @@ function padGreet(k) {
   if (k === 'pillars') return 'How are you today? Slide each pillar, or just tell me.';
   return '';
 }
+// Which day the Pad shows (Kheron: go back and finish yesterday). null = today; resets to today when the app is reopened.
+let padSel = null;
+const dayShift = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
+const dayWord = () => { const d = padData?.day, t = dayOf(); return !d || d === t ? 'today' : d === dayShift(t, -1) ? 'yesterday' : d === dayShift(t, 1) ? 'tomorrow' : 'on ' + padDay(d); };
+const dayTitle = () => { const w = dayWord(); return w.startsWith('on ') ? padDay(padData.day) : w[0].toUpperCase() + w.slice(1); };
+const PAD_DAYS = new Set(['today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
+function dayBar() {
+  const t = dayOf(), d = padData.day, isT = d === t;
+  return `<div class="pdaybar${isT ? '' : ' away'}"><button type="button" class="pdn" data-dn="-1" aria-label="Previous day">‹</button>`
+    + `<label class="pdl"><span>${dayTitle()}${isT ? '' : ' · ' + padDay(d)}</span><input type="date" class="pdpick" value="${d}" aria-label="Pick a day"></label>`
+    + `<button type="button" class="pdn" data-dn="1" aria-label="Next day"${d >= dayShift(t, 1) ? ' disabled' : ''}>›</button>`
+    + (isT ? '' : `<button type="button" class="pdtoday" data-dn="0">Back to today</button>`) + `</div>`;
+}
+function padGoDay(d) { padSel = !d || d === dayOf() ? null : d; padEdit = null; padPick = null; doneSeen = -1; padData = padData ? { ...padData, day: padSel || dayOf() } : padData; padAt = 0; padRender('Loading ' + (padSel ? padDay(padSel) : 'today') + '…'); padLoad(); }
 function padPart(k) {
+  if (PAD_DAYS.has(k) && !(k === 'today' && padPick)) return dayBar() + padPart0(k);
+  return padPart0(k);
+}
+function padPart0(k) {
   if (k === 'pt') return ptPart();
   if (k === 'today' && padPick) return `<div class="lcards">${pickPart()}</div>`;
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
@@ -2184,7 +2202,7 @@ function todayPart() {
   const isToday = x => (x.on_date || '').slice(0, 10) === P.day;
   const open = P.sweep.filter(x => x.status === 'todo' && isToday(x)), got = P.sweep.filter(x => x.status !== 'todo' && isToday(x));
   const rated = PILLARS.filter(p => P.pillars[p] != null).length;
-  return `<div class="tdhead"><b>Today</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
+  return `<div class="tdhead"><b>${dayTitle()}</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
     + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
     + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Tap ＋ to choose.</div>')
@@ -2197,7 +2215,7 @@ function todayPart() {
 let doneSeen = -1;
 function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
-  return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} today</span></div>`
+  return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
     + (padData.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + padAdd('done', 'Add a win…') + '</div>';
 }
@@ -2238,14 +2256,14 @@ async function eisSet(id, q) {
 function padPart1(k) {
   const P = padData;
   if (k === 'sweep') return sweepPart();
-  if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done today · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
-  if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude today · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
+  if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done ${dayWord()} · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
+  if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude ${dayWord()} · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
   if (k === 'journal') { const today = P.journal.filter(x => x.on_date === P.day), before = P.journal.filter(x => x.on_date !== P.day);
-    return padJournalBox() + padH(`Journal today · ${today.length}`) + (today.map(padJournal).join('') || '<div class="pempty">Write freely, or tap the mic and talk it out. It saves to Let’s Journal on your Progress Pad.</div>')
+    return padJournalBox() + padH(`Journal ${dayWord()} · ${today.length}`) + (today.map(padJournal).join('') || '<div class="pempty">Write freely, or tap the mic and talk it out. It saves to Let’s Journal on your Progress Pad.</div>')
       + (before.length ? padH('Earlier') + before.map(padJournal).join('') : ''); }
-  if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections today · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
+  if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections ${dayWord()} · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
   if (k === 'quotes') return padAdd('quotes', 'Add a quote…') + padH('Quotes') + (P.quotes.map(x => padText('quotes', x, esc(x.title) + (x.notes ? `<small>${esc(x.notes.split('\n')[0])}</small>` : ''))).join('') || '<div class="pempty">Press ☆ FAVOURITE and the line lands here.</div>');
-  if (k === 'pillars') return padH('Life Pillars today · slide to rate 1 to 10') + pillarRows();
+  if (k === 'pillars') return padH(`Life Pillars ${dayWord()} · slide to rate 1 to 10`) + pillarRows();
   return '';
 }
 // ---------- Notes: plain notes to keep and scroll back through (MemoPad's own table, not the journal) ----------
@@ -2439,6 +2457,9 @@ function padRender(msg) {
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
+// day arrows and date picker on the Pad
+$('padList').addEventListener('click', e => { const b = e.target.closest('.pdaybar [data-dn]'); if (!b || !padData) return; const n = +b.dataset.dn; padGoDay(n ? dayShift(padData.day, n) : null); });
+$('padList').addEventListener('change', e => { if (e.target.matches('.pdpick') && e.target.value) padGoDay(e.target.value); });
 ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);

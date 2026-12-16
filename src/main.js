@@ -2146,13 +2146,13 @@ const padJournal = x => { const body = x.notes && x.notes.trim().startsWith((x.t
 const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const isLater = x => (x.on_date || '').slice(0, 10) > padData.day;
-const sweepRow = (x, done) => {
+// the date chip on a Mind Sweep item (Kheron: change the day on any item, sorted or not, earlier or later)
+const sweepCal = x => {
   const d = (x.on_date || padData.day).slice(0, 10), later = d > padData.day, past = d < padData.day;
-  // every open item shows its day next to it: Today, a later day (green) or the day it was first meant for (amber)
   const lbl = d === padData.day ? 'Today' : padDay(d);
-  const cal = done ? '' : `<label class="pdate${later ? ' set' : past ? ' past' : ''}" title="${past ? 'From ' + padDay(d) + '. Tap to move it to another day' : 'Tap to move it to another day'}" aria-label="${lbl}. Move to another day">${PAD_CAL}<span>${lbl}</span><input type="date" class="pdi" data-id="${x.id}" value="${later ? d : padData.day}" min="${padData.day}"></label>`;
-  return padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, cal + '<button type="button" class="pedit"');
+  return `<label class="pdate${later ? ' set' : past ? ' past' : ''}" title="${past ? 'From ' + padDay(d) + '. Tap to move it to another day' : 'Tap to move it to another day'}" aria-label="${lbl}. Move to another day">${PAD_CAL}<span>${lbl}</span><input type="date" class="pdi" data-id="${x.id}" value="${d}"></label>`;
 };
+const sweepRow = (x, done) => padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, (done ? '' : sweepCal(x)) + '<button type="button" class="pedit"');
 // living cards: every tab opens with a line from PT and a small hold-to-talk mic beside it, then the tab in a card
 function padGreet(k) {
   const P = padData, n = a => a.length, td = P.trig.filter(t => t.done).length, open = P.sweep.filter(x => x.status === 'todo' && !isLater(x)).length;
@@ -2330,7 +2330,7 @@ const PAD_GRIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentC
 let eisPick = ''; // the item showing its "move to" choices
 const gripBtn = id => `<button type="button" class="egrip" data-eg="${id}" aria-label="Drag into a box, or tap to choose">${PAD_GRIP}</button>`;
 const eisChoices = x => eisPick === x.id ? `<div class="echoose">${EIS.map(([q, l]) => `<button type="button" data-eq="${q}" data-id="${x.id}" class="eq-${q}${x.priority === q ? ' on' : ''}">${l}</button>`).join('')}${x.priority ? `<button type="button" data-eq="" data-id="${x.id}">Unsort</button>` : ''}</div>` : '';
-const eisItem = x => `<div class="eit" data-id="${x.id}">${padRow('sweep', x.id, x.title, false).replace(/<button type="button" class="pedit"[\s\S]*?<\/button>/, '')}${gripBtn(x.id)}</div>${eisChoices(x)}`;
+const eisItem = x => `<div class="eit" data-id="${x.id}">${padRow('sweep', x.id, x.title, false).replace(/<button type="button" class="pedit"[\s\S]*?<\/button>/, sweepCal(x).replace('class="pdate', 'class="pdate pdmini'))}${gripBtn(x.id)}</div>${eisChoices(x)}`;
 function sweepPart() {
   const P = padData, todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
   const loose = open.filter(x => !x.priority);

@@ -1322,3 +1322,22 @@ body.padmode .toplogo{display:none}
 body.padmode .title{padding:0 100px 2px 62px;margin-top:-34px;min-height:34px;display:flex;flex-direction:column;justify-content:center;text-align:left;pointer-events:none}
 body.padmode .title h1{font-size:14px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d8d8de;pointer-events:auto}
 body.padmode .title .sub{display:none}
+
+/* Month calendar: a ring per day (F) and the full-screen page with wins (E) */
+.pcd.pcr{display:grid;place-items:center;border-radius:50%;padding:3px;background:conic-gradient(#E10195 0 var(--p),#2a2a32 0);box-shadow:none}
+.pcd.pcr>span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#15151C;line-height:1}
+.pcd.pcr.full{box-shadow:0 0 12px #E1019588}
+.pcd.pcr.fut{opacity:.45}
+.pcd.pcr.now>span{color:#ff8fcf}
+.pcd.pcr.on{background:#E10195;box-shadow:0 0 18px #E10195aa}.pcd.pcr.on>span{background:#E10195;color:#fff}
+.pcalh button.pcalfs{font-size:19px;margin-left:4px}
+.pcalpage{position:fixed;inset:0;z-index:1000;background:#07070A;padding:calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.pcalpage>*{width:100%;max-width:720px;margin-left:auto;margin-right:auto}
+.pcalcard{background:#0d0b10;border:1px solid #E1019566;border-radius:22px;padding:14px;box-shadow:0 0 28px #E1019522;display:flex;flex-direction:column;gap:8px}
+.pcalpage .pcalg{gap:8px}.pcalpage .pcd{font-size:15px}
+.pcalwh{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}.pcalwh b{font:800 18px Poppins,sans-serif}.pcalwh span{color:#f3b6d8;font-size:13px}
+.pcalwin{position:relative;padding:9px 4px 9px 28px;border-top:1px solid #ffffff10;color:#F2F2F5;font-size:15px}
+.pcalwin::before{content:'✓';position:absolute;left:4px;top:8px;color:#E10195;text-shadow:0 0 8px #E10195;font-weight:800}
+.pcalnone{color:#9A9AA6;margin:4px 0}
+.padv:has(.pcalpage),.padv:has(.pcal){z-index:1000}
+.pcalpage .pcalg,.pcalpage .pcalw{max-width:460px;width:100%;margin:0 auto}

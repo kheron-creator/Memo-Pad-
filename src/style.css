@@ -1410,6 +1410,20 @@ body.padmode .title .sub{display:none}
   body.padmode #waveWrap.pad .padsec{position:sticky;top:0;z-index:3;background:#141417}
   body.padmode #waveWrap.pad .padlist{flex:1 0 auto;overflow:visible;min-height:0}
 }
+/* tap to expand: the chosen box takes the full width, the others fold to a slim title row; tap again to go back */
+.eh{all:unset;box-sizing:border-box;display:flex;flex-direction:column;width:100%;cursor:pointer;position:relative;padding-right:22px;-webkit-tap-highlight-color:transparent}
+.bigh{background:none;border:0;padding:0;cursor:pointer;display:flex;align-items:center;text-align:left;-webkit-tap-highlight-color:transparent}
+.bigi{position:absolute;right:0;top:0;font-size:13px;color:#77777f;line-height:1.2}
+.bigh .bigi{position:static;margin-left:6px}
+.emx.hasbig .ebox.big{grid-column:1/-1;order:-1}
+.emx.hasbig .ebox.shut{min-height:0;padding:8px 10px}
+.emx.hasbig .ebox.shut .eh{margin:0}
+.ebn{font-style:normal;font-size:11px;font-weight:700;color:#bbb;background:#ffffff14;border-radius:9px;padding:1px 7px;margin-left:4px}
+.emx .ebox.big .erow,.emx .ebox.big .prow{font-size:16px}
+.tdgrid.hasbig .tdc.big{grid-column:1/-1;order:-1}
+.tdgrid.hasbig .tdc.shut{grid-column:1/-1}
+.tdgrid.hasbig .tdc.shut > :not(.phrow){display:none}
+
 /* PT across the six pillars: one box for everything, a mic on every pillar, notes under each */
 .pilpt-card{display:flex;flex-direction:column;gap:8px;padding:4px 2px 10px;border-bottom:1px solid #1d2a21}
 .pilpt-h{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;color:#d6d6da}

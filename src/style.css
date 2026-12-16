@@ -1353,3 +1353,13 @@ body.padmode .title .sub{display:none}
 .fvsa>span{width:24px;font-size:18px}.fvsa b{display:block;font:700 14px Poppins,sans-serif}.fvsa small{font:500 11px Poppins,sans-serif;color:#a8899c}
 .fvsa.hi{background:#E10195;box-shadow:0 0 16px #E1019588}.fvsa.hi small{color:#ffe0f1}
 .fvsmall{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}.fvsmall button{border:1px solid #E1019555;background:none;color:#ff8fcf;border-radius:999px;padding:7px 12px;font:700 12px Poppins,sans-serif;cursor:pointer}
+
+
+/* Computer: one scroll only. The Pad grows with its list and the column scrolls, instead of a second scroll box inside the Pad. */
+@media (min-width:821px){
+  body.padmode #waveWrap.pad{position:relative;inset:auto;justify-content:flex-start;min-height:calc(100vh - 72px);min-height:calc(100dvh - 72px)}
+  body.padmode #waveWrap.pad > canvas{display:none}
+  body.padmode #waveWrap.pad .padv{position:relative;top:auto;bottom:auto;margin-top:42px;flex:1 0 auto}
+  body.padmode #waveWrap.pad .padsec{position:sticky;top:0;z-index:3;background:#141417}
+  body.padmode #waveWrap.pad .padlist{flex:1 0 auto;overflow:visible;min-height:0}
+}

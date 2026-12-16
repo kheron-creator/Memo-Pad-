@@ -2071,6 +2071,27 @@ function padShow(on) {
   const v = $('padView'); if (!v) return; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
 }
+// the triggers planned on a day: ones planned on their own, plus the ones inside any planned routine
+async function trigList(rows) {
+  const ids = []; rows.filter(a => a.kind === 'trigger' && a.trigger_id).forEach(a => ids.push(a.trigger_id));
+  const sc = rows.filter(a => a.scenario_id).map(a => a.scenario_id);
+  if (sc.length) { const r = await supabase.from('scenario_triggers').select('scenario_id,trigger_id,position').in('scenario_id', sc).order('position'); (r.data || []).forEach(x => { if (!ids.includes(x.trigger_id)) ids.push(x.trigger_id); }); }
+  if (!ids.length) return [];
+  const r = await supabase.from('triggers').select('id,name').in('id', ids); const by = Object.fromEntries((r.data || []).map(t => [t.id, t]));
+  return ids.map(id => by[id]).filter(Boolean);
+}
+// yesterday's unfinished triggers, offered to carry over to today (Kheron)
+async function carryLoad(u, y) {
+  if (localStorage.getItem('mp.carry.' + y)) return null;
+  const [as, st] = await Promise.all([
+    supabase.from('date_assignments').select('kind,trigger_id,scenario_id,position').eq('user_id', u).eq('on_date', y),
+    supabase.from('date_trigger_states').select('trigger_id,status').eq('user_id', u).eq('on_date', y),
+  ]);
+  if (as.error || st.error) return null;
+  const got = new Set((st.data || []).filter(x => x.status === 'achieved').map(x => x.trigger_id));
+  return { day: y, trig: (await trigList(as.data || [])).filter(t => !got.has(t.id)) };
+}
+const weekOf = d => { const w = (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7, m = dayShift(d, -w); return [0, 1, 2, 3, 4, 5, 6].map(i => dayShift(m, i)); };
 async function padLoad() {
   if (!user || padBusy) return; if (!navigator.onLine) { padRender('You are offline. Your pad will show when you are back online.'); return; }
   padBusy = true; const day = padSel || dayOf(), u = user.id;
@@ -2087,15 +2108,19 @@ async function padLoad() {
       supabase.from('memopad_pillar_checkins').select('id,at,ratings').eq('user_id', u).eq('on_date', day).order('at'),
     ]);
     const err = [as, st, ms, wr, qu, pi, jn].find(r => r.error); if (err) throw err.error;
-    // today's triggers: ones planned on their own, plus the ones inside any planned routine
-    const ids = []; (as.data || []).filter(a => a.kind === 'trigger' && a.trigger_id).forEach(a => ids.push(a.trigger_id));
-    const sc = (as.data || []).filter(a => a.scenario_id).map(a => a.scenario_id);
-    if (sc.length) { const r = await supabase.from('scenario_triggers').select('scenario_id,trigger_id,position').in('scenario_id', sc).order('position'); (r.data || []).forEach(x => { if (!ids.includes(x.trigger_id)) ids.push(x.trigger_id); }); }
-    let trig = [];
-    if (ids.length) { const r = await supabase.from('triggers').select('id,name').in('id', ids); const by = Object.fromEntries((r.data || []).map(t => [t.id, t])); trig = ids.map(id => by[id]).filter(Boolean); }
+    const trig = await trigList(as.data || []);
+    const wk = weekOf(day), y = dayShift(day, -1), isTodayView = day === dayOf();
+    const [lib, ws, wd, pw, yc] = await Promise.all([
+      supabase.from('triggers').select('id,name').eq('user_id', u).is('deleted_at', null).order('name'),
+      supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', wk[0]).lte('on_date', wk[6]),
+      supabase.from('writing_entries').select('on_date').eq('user_id', u).gte('on_date', wk[0]).lte('on_date', wk[6]),
+      supabase.from('pillar_entries').select('on_date,pillar_id,rating').eq('user_id', u).gte('on_date', dayShift(day, -6)).lte('on_date', day),
+      isTodayView ? carryLoad(u, y) : Promise.resolve(null),
+    ]);
+    const busy = {}; [...(ws.data || []), ...(wd.data || [])].forEach(r => { busy[r.on_date] = (busy[r.on_date] || 0) + 1; });
     const sm = Object.fromEntries((st.data || []).map(x => [x.trigger_id, x]));
     padData = {
-      day, trig: trig.map(t => ({ id: t.id, name: t.name, done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
+      day, lib: lib.data || [], busy, pweek: pw.data || [], carry: yc, trig: trig.map(t => ({ id: t.id, name: t.name, done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
       done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
     };
@@ -2148,13 +2173,51 @@ const dayShift = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 8
 const dayWord = () => { const d = padData?.day, t = dayOf(); return !d || d === t ? 'today' : d === dayShift(t, -1) ? 'yesterday' : d === dayShift(t, 1) ? 'tomorrow' : 'on ' + padDay(d); };
 const dayTitle = () => { const w = dayWord(); return w.startsWith('on ') ? padDay(padData.day) : w[0].toUpperCase() + w.slice(1); };
 const PAD_DAYS = new Set(['today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
+const PAD_PLAN_DAYS = 7;
 function dayBar() {
-  const t = dayOf(), d = padData.day, isT = d === t;
-  return `<div class="pdaybar${isT ? '' : ' away'}"><button type="button" class="pdn" data-dn="-1" aria-label="Previous day">‹</button>`
-    + `<label class="pdl"><span>${dayTitle()}${isT ? '' : ' · ' + padDay(d)}</span><input type="date" class="pdpick" value="${d}" aria-label="Pick a day"></label>`
-    + `<button type="button" class="pdn" data-dn="1" aria-label="Next day"${d >= dayShift(t, 1) ? ' disabled' : ''}>›</button>`
-    + (isT ? '' : `<button type="button" class="pdtoday" data-dn="0">Back to today</button>`) + `</div>`;
+  const t = dayOf(), d = padData.day, isT = d === t, wk = weekOf(d), busy = padData.busy || {};
+  const cell = x => { const n = Math.min(3, Math.ceil((busy[x] || 0) / 2)), on = x === d;
+    return `<button type="button" class="pwd${on ? ' on' : ''}${x === t ? ' now' : ''}" data-go="${x}" aria-label="${padDay(x)}"><small>${new Date(x + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</small><b>${+x.slice(8)}</b><span class="pwdots">${'<i></i>'.repeat(n)}</span></button>`; };
+  return `<div class="pweek"><button type="button" class="pwn" data-go="${dayShift(wk[0], -7)}" aria-label="Last week">‹</button>${wk.map(cell).join('')}<button type="button" class="pwn" data-go="${dayShift(wk[0], 7)}" aria-label="Next week">›</button></div>`
+    + `<div class="pdaybar${isT ? '' : ' away'}"><button type="button" class="pdl" data-cal="open" aria-label="Open the calendar"><span>${dayTitle()}${isT || dayWord().startsWith('on ') ? '' : ' · ' + padDay(d)}</span> <span class="pdcal">▾ Month</span></button>`
+    + (isT ? '' : `<button type="button" class="pdtoday" data-go="${t}">Back to today</button>`) + `</div>` + calSheet();
 }
+// calendar sheet (Kheron: week strip + calendar). Bars under each day show how much you did; tap a day, then Open.
+let padCal = null; // { m: 'YYYY-MM', busy: {day: n}, wins: {}, trig: {}, sel, loading }
+async function calLoad(m) {
+  padCal = { ...(padCal || {}), m, loading: true }; padRender();
+  const a = m + '-01', z = dayShift(dayShift(a, 32).slice(0, 7) + '-01', -1), u = user.id;
+  const [st, we] = await Promise.all([
+    supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', a).lte('on_date', z),
+    supabase.from('writing_entries').select('on_date,kind').eq('user_id', u).gte('on_date', a).lte('on_date', z),
+  ]);
+  if (!padCal) return; const trig = {}, wins = {}, other = {};
+  (st.data || []).forEach(r => { trig[r.on_date] = (trig[r.on_date] || 0) + 1; });
+  (we.data || []).forEach(r => { if (r.kind === 'done') wins[r.on_date] = (wins[r.on_date] || 0) + 1; else if (r.kind !== 'quotes') other[r.on_date] = (other[r.on_date] || 0) + 1; });
+  padCal = { ...padCal, loading: false, trig, wins, other }; padRender();
+}
+function calSheet() {
+  const C = padCal; if (!C) return '';
+  const first = C.m + '-01', lead = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7, last = +dayShift(dayShift(first, 32).slice(0, 7) + '-01', -1).slice(8), t = dayOf();
+  const n = d => (C.trig?.[d] || 0) + (C.wins?.[d] || 0) + (C.other?.[d] || 0), sel = C.sel || padData.day;
+  const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: last }, (_, i) => { const d = C.m + '-' + String(i + 1).padStart(2, '0'), k = n(d);
+    return `<button type="button" class="pcd${d === sel ? ' on' : ''}${d === t ? ' now' : ''}" data-cal="sel" data-d="${d}">${i + 1}<i style="width:${Math.min(16, k * 3)}px"></i></button>`; }).join('');
+  const sum = C.loading ? 'Loading…' : [`${C.trig?.[sel] || 0} triggers done`, `${C.wins?.[sel] || 0} wins`, C.other?.[sel] ? `${C.other[sel]} other entries` : ''].filter(Boolean).join(' · ');
+  const mName = new Date(first + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), prevM = dayShift(first, -1).slice(0, 7), nextM = dayShift(first, 32).slice(0, 7);
+  return `<div class="pcalbg" data-cal="close"></div><div class="pcal" role="dialog" aria-label="Calendar"><div class="pcalgrab"></div>
+    <div class="row pcalh"><b>${mName}</b><span><button type="button" data-cal="m" data-m="${prevM}" aria-label="Previous month">‹</button><button type="button" data-cal="m" data-m="${nextM}" aria-label="Next month">›</button></span></div>
+    <div class="pcalw">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div><div class="pcalg">${cells}</div>
+    <div class="pcals"><b>${padDay(sel)}</b><span>${sum}</span></div>
+    <div class="row pcalb"><button type="button" class="pcalgo" data-cal="go">Open ${sel === t ? 'today' : padDay(sel)}</button><button type="button" class="pcalx" data-cal="close">Close</button></div></div>`;
+}
+$('padList').addEventListener('click', e => {
+  const b = e.target.closest('[data-cal]'); if (!b || !padData || !user) return; e.stopPropagation(); const a = b.dataset.cal;
+  if (a === 'open') { padCal = { sel: padData.day }; calLoad(padData.day.slice(0, 7)); return; }
+  if (a === 'close') { padCal = null; padRender(); return; }
+  if (a === 'm') { calLoad(b.dataset.m); return; }
+  if (a === 'sel') { padCal.sel = b.dataset.d; padRender(); return; }
+  if (a === 'go') { const d = padCal.sel || padData.day; padCal = null; padGoDay(d); }
+});
 function padGoDay(d) { padSel = !d || d === dayOf() ? null : d; padEdit = null; padPick = null; doneSeen = -1; padData = padData ? { ...padData, day: padSel || dayOf() } : padData; padAt = 0; padRender('Loading ' + (padSel ? padDay(padSel) : 'today') + '…'); padLoad(); }
 function padPart(k) {
   if (PAD_DAYS.has(k) && !(k === 'today' && padPick)) return dayBar() + padPart0(k);
@@ -2196,6 +2259,29 @@ async function checkinSave(b) {
   undoToast(`Check-in saved · ${ckTime(r.data.at)} · ${ckAvg(ratings)}`, async () => { await supabase.from('memopad_pillar_checkins').delete().eq('id', r.data.id).eq('user_id', user.id); padData.checkins = padData.checkins.filter(c => c.id !== r.data.id); padRender(); });
 }
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-ck="save"]'); if (!b || !padData?.checkins || !user) return; e.stopPropagation(); checkinSave(b); }, true);
+function carryPart() {
+  const P = padData; if (P.day !== dayOf()) return '';
+  const y = dayShift(P.day, -1), planned = new Set(P.trig.map(t => t.id));
+  const trig = (P.carry?.trig || []).filter(t => !planned.has(t.id)), sweep = P.sweep.filter(x => x.status === 'todo' && (x.on_date || '').slice(0, 10) === y);
+  if (!P.carry || (!trig.length && !sweep.length)) return '';
+  const names = [...trig.map(t => t.name), ...sweep.map(x => x.title)];
+  return `<div class="lcard pcarry"><b>From yesterday · ${names.length} not done</b><div class="pcarryl">${names.slice(0, 4).map(esc).join(' · ')}${names.length > 4 ? ' …' : ''}</div><div class="row pcarryb"><button type="button" data-carry="move">Move to today</button><button type="button" data-carry="look" class="ghost">Finish yesterday</button><button type="button" data-carry="no" class="ghost">Not now</button></div></div>`;
+}
+$('padList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-carry]'); if (!b || !padData || !user) return; e.stopPropagation();
+  const a = b.dataset.carry, y = dayShift(padData.day, -1), u = user.id;
+  if (a === 'look') { padGoDay(y); return; }
+  localStorage.setItem('mp.carry.' + y, '1');
+  if (a === 'no') { padData.carry = null; padRender(); return; }
+  b.disabled = true;
+  try {
+    const planned = new Set(padData.trig.map(t => t.id)), trig = (padData.carry?.trig || []).filter(t => !planned.has(t.id));
+    if (trig.length) { const base = padData.trig.length; const r = await supabase.from('date_assignments').insert(trig.map((t, i) => ({ user_id: u, on_date: padData.day, kind: 'trigger', trigger_id: t.id, position: base + i }))); if (r.error) throw r.error; }
+    const ids = padData.sweep.filter(x => x.status === 'todo' && (x.on_date || '').slice(0, 10) === y).map(x => x.id);
+    if (ids.length) { const r = await supabase.from('mind_sweep_items').update({ on_date: padData.day, updated_at: new Date().toISOString() }).in('id', ids).eq('user_id', u); if (r.error) throw r.error; }
+    toast(`Moved ${trig.length + ids.length} to today ✓`, false, 2200); padAt = 0; padLoad();
+  } catch (err) { b.disabled = false; toast('Could not move them: ' + (err.message || err), true); }
+});
 function todayPart() {
   const P = padData, td = P.trig.filter(t => t.done).length;
   // only Mind Sweep items scheduled for today (Kheron): not older ones carried over, not later ones
@@ -2204,11 +2290,12 @@ function todayPart() {
   const rated = PILLARS.filter(p => P.pillars[p] != null).length;
   return `<div class="tdhead"><b>${dayTitle()}</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
     + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
+    + carryPart()
     + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
-    + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Tap ＋ to choose.</div>')
+    + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Add one below, or tap ＋ for your list.</div>')
     + `</div><div class="lcard tdc">${padH(`Mind Sweep · ${open.length}`)}`
     + (open.map(x => sweepRow(x, false)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
-    + `</div></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
+    + `</div></div><div class="lcard">${padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
 }
 // Done: a glowing ring that counts today's wins
@@ -2224,9 +2311,18 @@ let ckSeen = -1;
 const pilAvg = () => { const v = PILLARS.map(p => padData.pillars[p]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const pilRing = (bump) => { const a = pilAvg(), n = PILLARS.filter(p => padData.pillars[p] != null).length;
   return `<div class="pnring${bump ? ' bump' : ''}" style="--pf:${a == null ? 0 : Math.round(a * 10)}%"><b>${a == null ? '–' : a.toFixed(1)}</b><span>${n === 6 ? 'balance today' : n ? `${n} of 6 rated` : 'slide to rate'}</span></div>`; };
+// the last seven days of each pillar, as small bars, with the week's average and the change since the first rated day
+function pillarTrend() {
+  const P = padData, days = Array.from({ length: 7 }, (_, i) => dayShift(P.day, i - 6)), by = {};
+  (P.pweek || []).forEach(r => { (by[r.pillar_id] = by[r.pillar_id] || {})[r.on_date] = r.rating; });
+  PILLARS.forEach(p => { if (P.pillars[p] != null) (by[p] = by[p] || {})[P.day] = P.pillars[p]; });
+  if (!PILLARS.some(p => by[p] && Object.keys(by[p]).length)) return '';
+  return `<div class="lcard ptrend">${padH('This week')}${PILLARS.map(p => { const v = days.map(d => by[p]?.[d] ?? null), got = v.filter(x => x != null), avg = got.length ? got.reduce((a, b) => a + b, 0) / got.length : null, ch = got.length > 1 ? got[got.length - 1] - got[0] : 0;
+    return `<div class="ptr"><span class="ptrn">${p[0].toUpperCase() + p.slice(1)}</span><span class="ptrb">${v.map((x, i) => `<i style="height:${x == null ? 2 : 3 + x * 2.2}px" class="${x == null ? 'no' : ''}${i === 6 ? ' last' : ''}"></i>`).join('')}</span><span class="ptra">${avg == null ? '–' : avg.toFixed(1)}</span><span class="ptrc ${ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${ch > 0 ? '↑' + ch : ch < 0 ? '↓' + -ch : ''}</span></div>`; }).join('')}</div>`;
+}
 function pillarsPart() {
   const c = padData.checkins?.length ?? 0, bump = ckSeen >= 0 && c > ckSeen; ckSeen = c;
-  return `<div class="lcards pnglow">${pilRing(bump)}${pillarRows()}</div>`;
+  return `<div class="lcards pnglow">${pilRing(bump)}${pillarRows()}${pillarTrend()}</div>`;
 }
 // Mind Sweep: drag tasks into the Eisenhower matrix (or tap the grip to pick a box)
 const EIS = [['do', 'Do first', 'Urgent and important'], ['schedule', 'Schedule', 'Important, not urgent'], ['delegate', 'Delegate', 'Urgent, not important'], ['drop', 'Drop', 'Neither']];
@@ -2458,8 +2554,7 @@ function padRender(msg) {
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
 }
 // day arrows and date picker on the Pad
-$('padList').addEventListener('click', e => { const b = e.target.closest('.pdaybar [data-dn]'); if (!b || !padData) return; const n = +b.dataset.dn; padGoDay(n ? dayShift(padData.day, n) : null); });
-$('padList').addEventListener('change', e => { if (e.target.matches('.pdpick') && e.target.value) padGoDay(e.target.value); });
+$('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });
 ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
@@ -2537,7 +2632,7 @@ async function pickLoad(day) {
   padRender();
 }
 function pickPart() {
-  const P = padPick, today = padData?.day || dayOf(), tmw = nextDay(today), dayName = P.day === today ? 'today' : P.day === tmw ? 'tomorrow' : P.day;
+  const P = padPick, today = dayOf(), tmw = nextDay(today), dayName = P.day === today ? 'today' : P.day === tmw ? 'tomorrow' : padDay(P.day);
   if (P.loading || !P.lib) return padH('Plan your day') + '<div class="pempty">Loading your triggers…</div>';
   const mine = new Set(P.rows.filter(r => r.kind === 'trigger').map(r => r.trigger_id)), scOn = new Set(P.rows.filter(r => r.kind === 'scenario').map(r => r.scenario_id));
   const viaSc = {}; P.scen.filter(x => scOn.has(x.id)).forEach(x => x.ids.forEach(id => { viaSc[id] = viaSc[id] || x.name; }));
@@ -2545,7 +2640,7 @@ function pickPart() {
   const planned = [...new Set([...Object.keys(viaSc), ...mine])].filter(id => byId[id]);
   const rest = P.lib.filter(t => !mine.has(t.id) && !viaSc[t.id]);
   return `<div class="phrow">${padH('Plan your day')}<button type="button" class="pkopen on" data-pk="close">Done</button></div>
-    <div class="pkday">${[[today, 'Today'], [tmw, 'Tomorrow']].map(([d, l]) => `<button type="button" data-pk="day" data-d="${d}" class="${P.day === d ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="pkday pkweek">${Array.from({ length: PAD_PLAN_DAYS }, (_, i) => dayShift(dayOf(), i)).map((d, i) => `<button type="button" data-pk="day" data-d="${d}" class="${P.day === d ? 'on' : ''}">${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</button>`).join('')}</div>
     <button type="button" class="pkpt" data-pk="pt">✦ Plan ${dayName} with PT<small>PT asks you three quick questions and sets it all up</small></button>
     ${P.scen.length ? `<div class="ph">Pick a scenario</div><div class="pkcards">${P.scen.map(x => { const on = scOn.has(x.id); return `<button type="button" data-pk="sc" data-id="${x.id}" class="pkcard${on ? ' on' : ''}"><span class="pke">${esc(x.emoji || '⭐')}</span><b>${esc(x.name)}</b><small>${x.ids.length} trigger${x.ids.length === 1 ? '' : 's'}${on ? ' · planned ✓' : ''}</small></button>`; }).join('')}</div>` : ''}
     <div class="ph">Planned for ${esc(dayName)} · ${planned.length}</div>
@@ -2634,7 +2729,17 @@ $('padList').addEventListener('click', e => {
 // a quiet note, no full-screen flash (Kheron found the green flash too much)
 function doneFlash() { toast('Done ✓', false, 1500); }
 // save one line into a section (used by hold-to-talk). quiet = no toast (Save all shows its own)
+// add one trigger to the day shown: picks it from your library if the name matches, otherwise saves it as a new trigger
+async function padAddTrig(text) {
+  const u = user.id, day = padData.day, name = text.trim().slice(0, 120), lib = padData.lib || (padData.lib = []);
+  let t = lib.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
+  if (!t) { const r = await supabase.from('triggers').insert({ user_id: u, name, emoji: null }).select('id,name').single(); if (r.error) throw r.error; t = r.data; lib.push(t); lib.sort((a, b) => a.name.localeCompare(b.name)); }
+  if (padData.trig.some(x => x.id === t.id)) { toast(`${t.name} is already on ${dayWord()}`, false, 2000); return; }
+  const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: day, kind: 'trigger', trigger_id: t.id, position: padData.trig.length }); if (r.error) throw r.error;
+  padData.trig.push({ id: t.id, name: t.name, done: false, times: 0 }); toast(`Added to ${dayWord()} ✓`, false, 1800);
+}
 async function padSaveText(kind, text, quiet) {
+  if (kind === 'trig') { await padAddTrig(text); return; }
   if (!padData || !user) throw new Error('Sign in first');
   text = String(text || '').trim(); if (!text) return; const day = padData.day, u = user.id;
   if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return; }
@@ -2669,6 +2774,7 @@ $('padList').addEventListener('submit', async e => {
   const inp = f.querySelector('input, textarea'), text = inp.value.trim(); if (!text) return;
   const kind = f.dataset.k, day = padData.day, u = user.id; inp.disabled = true;
   try {
+    if (kind === 'trig') { await padAddTrig(text); inp.value = ''; inp.disabled = false; padFocus = true; padRender(); return; }
     if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); toast('Added to your Mind Sweep ✓', false, 2200); }
     else { let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
       if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }

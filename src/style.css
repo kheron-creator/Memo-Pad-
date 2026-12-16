@@ -447,6 +447,7 @@ body.resizing{cursor:col-resize;user-select:none}
 .favtools button{border:0;background:#ffffff12;border-radius:16px;padding:8px 14px;font-weight:700;font-size:13px}
 .favlist{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;margin-bottom:14px}
 .fvrow{background:#222227;border-radius:16px;padding:12px 12px 6px 14px}
+.fvti{display:block;border:0;background:none;padding:0 0 4px;color:#25DD5F;font:inherit;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-align:left;cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fvtx{font-size:16px;font-weight:600;line-height:1.4;user-select:text;-webkit-user-select:text}
 .fvft{display:flex;align-items:center;gap:2px;margin-top:4px}
 .fvmt{flex:1;min-width:0;color:var(--mute);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

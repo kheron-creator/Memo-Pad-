@@ -1759,6 +1759,18 @@ async function copyText(t) {
 }
 function playFav(f) { const t = tracks.find(x => x.id === f.m); if (!t) return; stopPlaylist(); closeLib(); $('favDlg').classList.remove('open'); const go = () => { audio.currentTime = f.t0; audio.play().catch(() => {}); }; if (cur === t) go(); else { select(t); audio.addEventListener('loadedmetadata', go, { once: true }); } }
 const favList = () => favs.filter(f => tracks.some(t => t.id === f.m));
+// Favourites show a short title above the line (Kheron): your own title if you renamed it, else the chapter it
+// sits in (e.g. "Clarity"), else a few key words from the line itself
+const FAV_STOP = new Set('i im i\'m am a an the and or but to of in on at for with my me myself is are be being been it its this that so as by from into than then when while every each all more most very just now today daily always can will do does let let\'s you your we our who what how through about there their going keep feel make know take get come start give become choose have has move want need'.split(' '));
+function favTitle(f, t) {
+  if (f.title) return f.title;
+  const ch = (t?.chapters || []).filter(c => c.t <= (f.t0 || 0) + 0.5).at(-1);
+  const ct = ch?.title?.replace(/[\s.,:]*[([]?\d+\s*(?:[–-]|to)\s*\d+[)\]]?\s*$/i, '').trim();
+  if (ct && !/^(chapter|part|section)\s*\d+$/i.test(ct) && !/^\d+[:.]\d+/.test(ct) && ct.length <= 48) return ct;
+  const w = (f.text || '').toLowerCase().replace(/[^a-z' ]+/g, ' ').split(/\s+/).filter(x => x.length > 2 && !FAV_STOP.has(x));
+  const top = new Set([...w].sort((a, b) => b.length - a.length).slice(0, 3)); w.splice(0, w.length, ...w.filter((x, i) => top.has(x) && w.indexOf(x) === i));
+  return w.length ? w.map(x => x[0].toUpperCase() + x.slice(1)).join(' · ') : (t?.title || 'Favourite');
+}
 function renderFavDlg() {
   try { renderChFavs(); } catch {}
   const list = favList(), L = $('favList'); L.innerHTML = '';
@@ -1767,8 +1779,10 @@ function renderFavDlg() {
   document.querySelector('#favDlg .favtools').hidden = !list.length;
   list.forEach(f => {
     const t = tracks.find(x => x.id === f.m), d = document.createElement('div'); d.className = 'fvrow';
-    d.innerHTML = `<div class="fvtx"></div><div class="fvft"><span class="fvmt">${esc(t.title)} · ${short(f.t0)}</span><button type="button" class="fvb" data-a="play" title="Play" aria-label="Play this line"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button><button type="button" class="fvb" data-a="copy" title="Copy" aria-label="Copy this line">${COPY_ICON}</button><button type="button" class="fvb" data-a="del" title="Remove" aria-label="Remove from favourites">✕</button></div>`;
+    d.innerHTML = `<button type="button" class="fvti" title="Tap to rename"></button><div class="fvtx"></div><div class="fvft"><span class="fvmt">${esc(t.title)} · ${short(f.t0)}</span><button type="button" class="fvb" data-a="play" title="Play" aria-label="Play this line"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button><button type="button" class="fvb" data-a="copy" title="Copy" aria-label="Copy this line">${COPY_ICON}</button><button type="button" class="fvb" data-a="del" title="Remove" aria-label="Remove from favourites">✕</button></div>`;
     d.querySelector('.fvtx').textContent = f.text;
+    const ti = d.querySelector('.fvti'); ti.textContent = favTitle(f, t);
+    ti.onclick = () => { const v = prompt('Title for this favourite', favTitle(f, t)); if (v == null) return; f.title = v.trim().slice(0, 60) || undefined; localStorage.setItem(favKey(), JSON.stringify(favs)); renderFavDlg(); };
     d.querySelector('[data-a=play]').onclick = () => playFav(f);
     d.querySelector('[data-a=copy]').onclick = () => copyText(f.text);
     d.querySelector('[data-a=del]').onclick = () => { favs.splice(favs.indexOf(f), 1); localStorage.setItem(favKey(), JSON.stringify(favs)); markFavs(); renderLib(); renderFavDlg(); toast(f.pp ? 'Removed from favourites. It stays in your Progress Pad Quotes.' : 'Removed from favourites.', false, 2500); };

@@ -1245,6 +1245,13 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcalx{height:50px;padding:0 18px;border-radius:999px;border:1px solid #2E2E38;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}
 .pdate.pdmini{padding:0 6px;min-width:30px}.pdate.pdmini span{display:none}
 
+/* Today's one add box: Trigger / Mind Sweep switch above one input */
+.tdsw{display:flex;gap:4px;align-items:center;margin-bottom:2px}
+.tdsw button{border:0;background:none;color:#8E8E99;font-weight:600;font-size:13px;padding:6px 12px;border-radius:999px;cursor:pointer}
+.tdsw button.on{background:#F4F4F6;color:#0B0B10}
+.tdsw .tdql{margin-left:auto;color:#25DD5F;font-size:12px;padding:6px 4px}
+.tdadd .padadd{margin-top:6px}
+
 /* Slim header on the Pad (Kheron's pick B): logo + three small view icons, text tabs with a green underline, slim week line */
 #waveWrap.pad .vizsw{left:12px;right:12px;transform:none;max-width:none;background:none;border:0;padding:0;gap:0;align-items:center;justify-content:flex-end;overflow:visible}
 #waveWrap.pad .vizsw::before{content:'MemoPad';order:-2;font:800 19px Poppins,sans-serif;letter-spacing:-.02em;color:#fff}

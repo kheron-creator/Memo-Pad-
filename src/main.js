@@ -2061,6 +2061,7 @@ const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitu
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';
 let padFocus = false;
+let padAddK = localStorage.getItem('mp.addk') === 'sweep' ? 'sweep' : 'trig'; // Today's one add box: adds a trigger or a Mind Sweep item
 let padNoteQ = '', padNoteDel = ''; // notes search text, and the note waiting for a second tap to delete
 const padDone = {}; // mind sweep id -> the Done entry we added, so an untick can take it back off
 function drawPadWave(cv, wx, d, band) {
@@ -2210,11 +2211,13 @@ function calSheet() {
     <div class="pcals"><b>${padDay(sel)}</b><span>${sum}</span></div>
     <div class="row pcalb"><button type="button" class="pcalgo" data-cal="go">Open ${sel === t ? 'today' : padDay(sel)}</button><button type="button" class="pcalx" data-cal="close">Close</button></div></div>`;
 }
-// Mind Sweep ＋ on Today: jump to the "Add to Mind Sweep…" box and open the keyboard
+// Today's one add box: ＋ on a card or the Trigger / Mind Sweep switch picks what it adds
 $('padList').addEventListener('click', e => {
-  if (!e.target.closest('[data-swadd]')) return; e.stopPropagation();
-  const i = $('padList').querySelector('form.padadd[data-k="sweep"] input'); if (!i) return;
-  i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true });
+  const b = e.target.closest('[data-qadd],[data-addk]'); if (!b) return; e.stopPropagation();
+  const k = b.dataset.qadd || b.dataset.addk, i0 = $('padList').querySelector('.tdadd input'), keep = i0 ? i0.value : '';
+  padAddK = k; localStorage.setItem('mp.addk', k); padRender();
+  const i = $('padList').querySelector('.tdadd input'); if (!i) return; i.value = keep;
+  if (b.dataset.qadd) i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true });
 });
 $('padList').addEventListener('click', e => {
   const b = e.target.closest('[data-cal]'); if (!b || !padData || !user) return; e.stopPropagation(); const a = b.dataset.cal;
@@ -2312,12 +2315,11 @@ function todayPart() {
   const rated = PILLARS.filter(p => P.pillars[p] != null).length;
   return `<div class="tdhead"><b>${dayTitle()}</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
     + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
-    + carryPart()
-    + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
+    + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-qadd="trig" aria-label="Add a trigger">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Add one below, or tap ＋ for your list.</div>')
-    + `</div><div class="lcard tdc"><div class="phrow">${padH(`Mind Sweep · ${open.length}`)}<button type="button" class="pkopen" data-swadd="1" aria-label="Add to Mind Sweep">＋</button></div>`
+    + `</div><div class="lcard tdc"><div class="phrow">${padH(`Mind Sweep · ${open.length}`)}<button type="button" class="pkopen" data-qadd="sweep" aria-label="Add to Mind Sweep">＋</button></div>`
     + (open.map(x => sweepRow(x, false)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
-    + `</div></div><div class="lcard">${padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
+    + `</div></div><div class="lcard tdadd"><div class="tdsw">${[['trig', 'Trigger'], ['sweep', 'Mind Sweep']].map(([k, n]) => `<button type="button" data-addk="${k}" class="${padAddK === k ? 'on' : ''}">${n}</button>`).join('')}${padAddK === 'trig' ? '<button type="button" class="tdql" data-pk="open">My list ›</button>' : ''}</div>${padAddK === 'trig' ? padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ') : padAdd('sweep', 'Add to Mind Sweep…')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
 }
 // Done: a glowing ring that counts today's wins

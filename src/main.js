@@ -2162,7 +2162,7 @@ async function padLoad() {
       supabase.from('mind_sweep_items').select('id,title,status,on_date,sort_order,priority,updated_at').eq('user_id', u).or(`status.eq.todo,and(status.eq.achieved,updated_at.gte."${day}T00:00:00Z")`).order('on_date', { ascending: false }).limit(200),
       supabase.from('writing_entries').select('id,title,kind,created_at').eq('user_id', u).eq('on_date', day).in('kind', ['done', 'gratitude', 'reflections']).order('created_at', { ascending: false }),
       supabase.from('writing_entries').select('id,title,notes,on_date').eq('user_id', u).eq('kind', 'quotes').order('created_at', { ascending: false }).limit(30),
-      supabase.from('pillar_entries').select('pillar_id,rating').eq('user_id', u).eq('on_date', day),
+      supabase.from('pillar_entries').select('pillar_id,rating,notes').eq('user_id', u).eq('on_date', day),
       supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'journal').order('created_at', { ascending: false }).limit(15),
       supabase.from('memopad_notes').select('id,title,body,pinned,created_at,updated_at').eq('user_id', u).order('pinned', { ascending: false }).order('updated_at', { ascending: false }).limit(500),
       supabase.from('memopad_pillar_checkins').select('id,at,ratings').eq('user_id', u).eq('on_date', day).order('at'),
@@ -2182,7 +2182,7 @@ async function padLoad() {
     padData = {
       day, lib: lib.data || [], busy, pweek: pw.data || [], carry: yc, trig: trig.map(t => ({ id: t.id, name: t.name, at: sm[t.id]?.updated_at || '', done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
-      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])),
+      done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])), pnotes: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.notes || ''])),
     };
     padAt = Date.now(); padRender();
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
@@ -2307,17 +2307,20 @@ function padPart0(k) {
   if (k === 'today' && padPick) return `<div class="lcards">${pickPart()}</div>`;
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
-  if (k === 'pillars') return ringPart(k, padGreet(k)) + pillarsPart();
+  if (k === 'pillars') return pillarsPart();
   if (k === 'notes') return `<div class="lcards">${notesPart()}</div>`;
   if (k === 'sprints') return sprintsPart();
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
 }
 // Today (Kheron's pick): Triggers beside today's Mind Sweep as two living cards, Six Pillars underneath
 // Bars with a ghost (Kheron's pick): a white tick shows where each pillar was at today's first check-in, with an arrow for the change
-const pillarSliders = () => { const g = padData.checkins?.[0]?.ratings || null; return PILLARS.map(p => { const v = padData.pillars[p], o = g?.[p];
+const pillarSliders = (full) => { const g = padData.checkins?.[0]?.ratings || null; return PILLARS.map(p => { const v = padData.pillars[p], o = g?.[p];
   const tick = o != null ? `<b class="pghost" style="left:calc(${(o - 1) / 9} * (100% - 22px) + 10px)"></b>` : '';
   const chg = o != null && v != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : '';
-  return `<label class="ppil${v == null ? ' unset' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><span class="prng"><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating">${tick}</span><em>${v ?? '–'}${chg}</em></label>`; }).join('')
+  const row = `<label class="ppil${v == null ? ' unset' : ''}${full ? ' pfull' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><span class="prng"><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating">${tick}</span><em>${v ?? '–'}${chg}</em>${full ? `<button type="button" class="pilmic${pilPt.open === p ? ' on' : ''}" data-pm="${p}" aria-label="Talk to PT about ${p}">${SpeechRec ? PAD_MIC : '✦'}</button>` : ''}</label>`;
+  if (!full) return row;
+  const ns = pilNotes(p);
+  return `<div class="pilrow">${row}${ns.length ? `<ul class="pilnotes">${ns.map((n, i) => `<li>${esc(n)}<button type="button" class="pilx" data-px="${p}" data-i="${i}" aria-label="Remove">×</button></li>`).join('')}</ul>` : ''}${pilPt.open === p ? `<form class="padadd pilpt pilone" data-k="pilpt" data-p="${p}"><input type="text" maxlength="1000" placeholder="${pilPt.busy === p ? 'Sorting…' : `Say or type anything for ${p}`}" enterkeyhint="done" autocomplete="off"${pilPt.busy ? ' disabled' : ''}>${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Sort with PT">✦</button></form>` : ''}</div>`; }).join('')
   + (g ? `<div class="ckhint">White tick = your first check-in today (${ckTime(padData.checkins[0].at)})</div>` : ''); };
 // Six Pillars check-ins (Kheron): every save keeps a timed snapshot, so the day builds a timeline of how you feel
 const ckTime = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -2446,8 +2449,16 @@ function pillarTrend() {
 }
 function pillarsPart() {
   const c = padData.checkins?.length ?? 0, bump = ckSeen >= 0 && c > ckSeen; ckSeen = c;
-  return `<div class="lcards pnglow">${pilRing(bump)}${pillarRows()}${pillarTrend()}</div>`;
+  return `<div class="lcards pnglow">${pilPtBox()}${pilRing(bump)}${pillarSliders(true)}${checkinPart()}${pillarTrend()}</div>`;
 }
+// PT across the pillars (Kheron): one box to list anything for any pillar, plus a mic on every pillar. PT sorts each thing into
+// the right pillar and it's saved as that pillar's notes for the day (pillar_entries.notes, the same notes the website shows).
+let pilPt = { busy: '', reply: '', open: '' };
+const pLbl = p => p[0].toUpperCase() + p.slice(1);
+const pilNotes = p => String(padData.pnotes?.[p] || '').split('\n').map(x => x.trim()).filter(Boolean);
+const pilPtBox = () => `<div class="pilpt-card"><div class="pilpt-h"><span class="ptav">PT</span><span>${pilPt.busy === 'all' ? 'Sorting it into your pillars…' : pilPt.reply ? esc(pilPt.reply) : 'List anything for any of your six pillars. Talk or type, and I’ll put each thing where it belongs.'}</span></div>
+  <form class="padadd pjbox pilpt" data-k="pilpt"><textarea rows="2" maxlength="3000" placeholder="e.g. gym at 7, call Mum, finish the client proposal, feeling calmer today, physically a 6" aria-label="List things for your pillars"${pilPt.busy ? ' disabled' : ''}></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk to PT">${PAD_MIC}</button>` : ''}<button type="submit"${pilPt.busy ? ' disabled' : ''}>✦ Sort into pillars</button></div></form></div>`;
+
 // Mind Sweep: drag tasks into the Eisenhower matrix (or tap the grip to pick a box)
 const EIS = [['do', 'Do first', 'Urgent and important'], ['schedule', 'Schedule', 'Important, not urgent'], ['delegate', 'Delegate', 'Urgent, not important'], ['drop', 'Drop', 'Neither']];
 const PAD_GRIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
@@ -2869,7 +2880,7 @@ $('padList').addEventListener('click', e => {
   rec.onresult = ev => { let t = ''; for (let i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript; inp.value = ((start ? start + ' ' : '') + t.trim()).slice(0, inp.maxLength > 0 ? inp.maxLength : 500); };
   rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast('Allow the microphone to talk your entry in.', true); };
   const aS = navigator.audioSession, was = aS?.type; try { if (aS) aS.type = 'play-and-record'; } catch {} // 'playback' (set for beats) blocks the iPhone mic
-  rec.onend = () => { try { if (aS) aS.type = was && was !== 'play-and-record' ? was : 'auto'; } catch {} padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (inp.value.trim()) inp.focus({ preventScroll: true }); };
+  rec.onend = () => { try { if (aS) aS.type = was && was !== 'play-and-record' ? was : 'auto'; } catch {} padRec = null; b.classList.remove('on'); f.classList.remove('listening'); if (f.classList.contains('pilpt') && inp.value.trim() && f.isConnected) { f.requestSubmit(); return; } if (inp.value.trim()) inp.focus({ preventScroll: true }); };
   try { rec.start(); padRec = rec; b.classList.add('on'); f.classList.add('listening'); inp.placeholder = 'Listening… tap the mic again to stop'; } catch { toast('Could not start the microphone.', true); }
 });
 // reward: the whole screen goes green with "Done" for a moment whenever something gets done (tap to close early)
@@ -2896,6 +2907,45 @@ async function padSaveText(kind, text, quiet) {
   const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
   padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); if (!quiet && kind !== 'done') toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
 }
+// PT across the pillars: open a pillar's box (and start listening), remove a note, send to PT and save what it sorted
+$('padList').addEventListener('click', e => {
+  const m = e.target.closest('[data-pm]');
+  if (m) { e.preventDefault(); e.stopPropagation(); const p = m.dataset.pm; padMicStop(); pilPt.open = pilPt.open === p ? '' : p; padRender();
+    if (pilPt.open) { const f = $('padList').querySelector(`.pilone[data-p="${p}"]`); const mic = f?.querySelector('.pmic'); if (mic) mic.click(); else f?.querySelector('input')?.focus(); } return; }
+  const x = e.target.closest('[data-px]'); if (!x || !padData || !user) return; e.preventDefault(); e.stopPropagation();
+  const p = x.dataset.px, ns = pilNotes(p); ns.splice(+x.dataset.i, 1); pilSaveNotes({ [p]: ns.join('\n') }, {}).then(() => padRender()).catch(err => toast('Could not remove that: ' + (err.message || err), true));
+}, true);
+async function pilSaveNotes(notes, ratings) {
+  const now = new Date().toISOString(), ps = [...new Set([...Object.keys(notes), ...Object.keys(ratings)])];
+  // rating can't be empty in pillar_entries: an unrated pillar keeps the website's default of 5 until you slide it
+  const rows = ps.map(p => ({ user_id: user.id, on_date: padData.day, pillar_id: p, rating: ratings[p] || padData.pillars[p] || 5, notes: (p in notes ? notes[p] : padData.pnotes?.[p] || '') || null, updated_at: now }));
+  const q = await supabase.from('pillar_entries').upsert(rows, { onConflict: 'user_id,on_date,pillar_id' }); if (q.error) throw q.error;
+  padData.pnotes = padData.pnotes || {}; rows.forEach(r => { padData.pillars[r.pillar_id] = r.rating; padData.pnotes[r.pillar_id] = r.notes || ''; });
+}
+async function pilAsk(text, focus) {
+  pilPt.busy = focus || 'all'; padRender();
+  try {
+    const cur = Object.fromEntries(PILLARS.map(p => [p, { rating: padData.pillars[p] ?? null, notes: pilNotes(p) }]));
+    const j = await ptAsk({ mode: 'pillars', text, focus, pillars: cur, now: new Date().toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'long', hour: '2-digit', minute: '2-digit' }) });
+    const notes = {}, ratings = {}, have = p => notes[p] || (notes[p] = pilNotes(p));
+    (j.items || []).forEach(it => { if (!PILLARS.includes(it.pillar)) return; if (it.text && !have(it.pillar).some(n => n.toLowerCase() === it.text.toLowerCase())) have(it.pillar).push(it.text); if (it.rating >= 1) ratings[it.pillar] = it.rating; });
+    const by = {}; Object.keys(notes).forEach(p => { notes[p] = notes[p].join('\n'); });
+    if (Object.keys(notes).length || Object.keys(ratings).length) await pilSaveNotes(notes, ratings);
+    (j.items || []).forEach(it => { by[it.pillar] = (by[it.pillar] || 0) + 1; });
+    const where = Object.entries(by).map(([p, n]) => `${pLbl(p)}${n > 1 ? ' ×' + n : ''}`).join(', ');
+    pilPt.reply = j.reply || (where ? `Saved to ${where}.` : 'I couldn’t find anything to file there.');
+    if (where) toast(`Saved to ${where} ✓`, false, 2400);
+    pilPt.busy = ''; pilPt.open = ''; padRender(); return true;
+  } catch (err) { pilPt.busy = ''; padRender(); toast('PT couldn’t sort that: ' + (err.message || err), true); return false; }
+}
+$('padList').addEventListener('submit', async e => {
+  const f = e.target.closest('.pilpt'); if (!f) return;
+  e.preventDefault(); e.stopImmediatePropagation(); padMicStop();
+  if (!padData || !user || pilPt.busy) return;
+  const inp = f.querySelector('input, textarea'), text = inp.value.trim(); if (!text) return;
+  const ok = await pilAsk(text.slice(0, 3000), f.dataset.p || '');
+  if (!ok) { const again = $('padList').querySelector(f.dataset.p ? `.pilone[data-p="${f.dataset.p}"] input` : '.pilpt textarea'); if (again) again.value = text; }
+});
 // add to Mind Sweep, Done, Gratitude, Reflections or Quotes, straight into the Progress Pad
 $('padList').addEventListener('submit', async e => {
   e.preventDefault(); e.stopPropagation();

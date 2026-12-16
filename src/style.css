@@ -1304,3 +1304,12 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcd.on{background:#E10195;color:#fff;box-shadow:0 0 18px #E10195aa}.pcd.on i{background:#fff;box-shadow:none}
 .pcals{background:none;border:1px solid #E1019555;box-shadow:0 0 22px #E1019522}.pcals span{color:#f3b6d8}
 .pcalgo{background:#E10195;box-shadow:0 0 20px #E1019566}
+
+/* Pad open: one thin top row. Menu, the playing track's name (small), then the two icons. No big logo or date. */
+body.padmode .top{padding:6px 14px 0;gap:10px}
+body.padmode .top .circ{width:34px;height:34px}
+body.padmode .top .circ svg{width:17px;height:17px}
+body.padmode .toplogo{display:none}
+body.padmode .title{padding:0 100px 2px 62px;margin-top:-34px;min-height:34px;display:flex;flex-direction:column;justify-content:center;text-align:left;pointer-events:none}
+body.padmode .title h1{font-size:14px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d8d8de;pointer-events:auto}
+body.padmode .title .sub{display:none}

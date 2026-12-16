@@ -2210,6 +2210,12 @@ function calSheet() {
     <div class="pcals"><b>${padDay(sel)}</b><span>${sum}</span></div>
     <div class="row pcalb"><button type="button" class="pcalgo" data-cal="go">Open ${sel === t ? 'today' : padDay(sel)}</button><button type="button" class="pcalx" data-cal="close">Close</button></div></div>`;
 }
+// Mind Sweep ＋ on Today: jump to the "Add to Mind Sweep…" box and open the keyboard
+$('padList').addEventListener('click', e => {
+  if (!e.target.closest('[data-swadd]')) return; e.stopPropagation();
+  const i = $('padList').querySelector('form.padadd[data-k="sweep"] input'); if (!i) return;
+  i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true });
+});
 $('padList').addEventListener('click', e => {
   const b = e.target.closest('[data-cal]'); if (!b || !padData || !user) return; e.stopPropagation(); const a = b.dataset.cal;
   if (a === 'open') { padCal = { sel: padData.day }; calLoad(padData.day.slice(0, 7)); return; }
@@ -2293,7 +2299,7 @@ function todayPart() {
     + carryPart()
     + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Add one below, or tap ＋ for your list.</div>')
-    + `</div><div class="lcard tdc">${padH(`Mind Sweep · ${open.length}`)}`
+    + `</div><div class="lcard tdc"><div class="phrow">${padH(`Mind Sweep · ${open.length}`)}<button type="button" class="pkopen" data-swadd="1" aria-label="Add to Mind Sweep">＋</button></div>`
     + (open.map(x => sweepRow(x, false)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
     + `</div></div><div class="lcard">${padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div><div class="lcard">${padAdd('sweep', 'Add to Mind Sweep…')}</div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;

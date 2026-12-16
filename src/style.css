@@ -1194,3 +1194,52 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pdaybar .pdl input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
 .pdaybar.away .pdl{color:#25DD5F}
 .pdaybar .pdtoday{flex:none;height:32px;padding:0 12px;border-radius:999px;border:0;background:#25DD5F;color:#000;font:700 12px Poppins,sans-serif;cursor:pointer}
+/* week strip: tap a day to open it, dots show how much you did */
+.pweek{display:flex;align-items:stretch;gap:4px;margin:2px 0 6px}
+.pweek .pwn{flex:none;width:26px;border:0;background:none;color:#8E8E99;font-size:20px;cursor:pointer;padding:0}
+.pweek .pwd{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 7px;border-radius:14px;border:0;background:#15151C;color:#F2F2F5;cursor:pointer;font-family:Poppins,sans-serif}
+.pweek .pwd small{font-size:10px;font-weight:600;opacity:.6}
+.pweek .pwd b{font-size:15px;font-weight:800;line-height:1.1}
+.pweek .pwd.now{box-shadow:inset 0 0 0 1.5px #25DD5F}
+.pweek .pwd.on{background:#25DD5F;color:#04140a}
+.pwdots{display:flex;gap:2px;height:5px;margin-top:2px}
+.pwdots i{width:4px;height:4px;border-radius:50%;background:#25DD5F}
+.pwd.on .pwdots i{background:#04140a}
+.pdaybar .pdl{text-align:left}
+/* carry over from yesterday */
+.pcarry{border:1px solid #25DD5F55}
+.pcarry b{font-size:14px}
+.pcarryl{color:#9A9AA6;font-size:13px;margin:4px 0 8px;line-height:1.4}
+.pcarryb{display:flex;gap:6px;flex-wrap:wrap}
+.pcarryb button{height:34px;padding:0 12px;border-radius:999px;border:0;background:#25DD5F;color:#000;font:700 12px Poppins,sans-serif;cursor:pointer}
+.pcarryb button.ghost{background:#1B1B23;color:#F2F2F5;border:1px solid #2E2E38}
+/* plan the week: day chips scroll sideways */
+.pkweek{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+.pkweek button{flex:none}
+/* pillar trends */
+.ptrend .ptr{display:flex;align-items:flex-end;gap:10px;padding:6px 0;border-bottom:1px solid #1f1f26}
+.ptrn{width:106px;font-size:13px;color:#C4C4CC}
+.ptrb{flex:1;display:flex;align-items:flex-end;gap:4px;height:26px}
+.ptrb i{flex:1;max-width:14px;border-radius:3px;background:#25DD5F88}
+.ptrb i.last{background:#25DD5F}
+.ptrb i.no{background:#2E2E38}
+.ptra{width:30px;text-align:right;font-weight:700;font-size:13px}
+.ptrc{width:30px;font-size:12px;color:#9A9AA6}.ptrc.up{color:#25DD5F}.ptrc.down{color:#EB7100}
+/* calendar sheet */
+.pdaybar .pdl{border:0;background:none;color:inherit;font:700 14px Poppins,sans-serif;padding:6px 0;cursor:pointer;text-align:left}
+.pdcal{color:#8E8E99;font-weight:600;font-size:12px;margin-left:4px}
+.pcalbg{position:fixed;inset:0;background:#0009;z-index:60}
+.pcal{position:fixed;left:0;right:0;bottom:0;z-index:61;max-width:520px;margin:0 auto;background:#15151C;border-radius:26px 26px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -20px 60px #000c;display:flex;flex-direction:column;gap:10px;color:#F2F2F5}
+.pcalgrab{width:44px;height:5px;border-radius:3px;background:#3A3A46;margin:0 auto 4px}
+.pcalh{display:flex;justify-content:space-between;align-items:center}.pcalh b{font:800 20px Poppins,sans-serif}
+.pcalh button{width:36px;height:36px;border:0;background:none;color:#C4C4CC;font-size:22px;cursor:pointer}
+.pcalw,.pcalg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.pcalw span{font-size:11px;color:#8E8E99;font-weight:600}
+.pcd{position:relative;aspect-ratio:1;border:0;border-radius:12px;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}
+.pcd i{position:absolute;left:50%;bottom:5px;transform:translateX(-50%);height:3px;border-radius:2px;background:#25DD5F}
+.pcd.now{box-shadow:inset 0 0 0 1.5px #25DD5F}
+.pcd.on{background:#25DD5F;color:#04140a}.pcd.on i{background:#04140a}
+.pcals{background:#1B1B23;border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}.pcals span{color:#9A9AA6;font-size:13px}
+.pcalb{display:flex;gap:8px}
+.pcalgo{flex:1;height:50px;border:0;border-radius:999px;background:linear-gradient(90deg,#E10195,#EB7100);color:#fff;font:800 15px Poppins,sans-serif;cursor:pointer}
+.pcalx{height:50px;padding:0 18px;border-radius:999px;border:1px solid #2E2E38;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}

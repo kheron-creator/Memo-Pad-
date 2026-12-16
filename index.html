@@ -279,13 +279,15 @@
   </div>
   <div class="row shfoot"><a href="/reader.html" class="bmk">✦ Make something new</a><button type="button" class="bmk lnkbtn" id="moreSet">More settings</button></div>
 </div></div>
-<div class="cv" id="favDlg"><div class="box">
-  <h3>Your favourites</h3>
-  <p class="lead" id="favLead"></p>
-  <div class="favtools"><button id="favPlayAll" type="button">▶ Play all</button><button id="favCopyAll" type="button">Copy all</button></div>
-  <div id="favChapBox" hidden><div class="favh">Favourite chapters <button id="favChapAll" type="button" class="favmini">▶ Play all</button></div><div class="favlist" id="favChaps"></div><div class="favh">Favourite lines</div></div>
-  <div class="favlist" id="favList"></div>
-  <div class="acts"><button id="favClose" type="button">CLOSE</button></div>
+<div class="cv" id="favDlg"><div class="box fvbox">
+  <div class="fvhd"><h3>Favourites</h3><button id="favClose" type="button" class="fvx" aria-label="Close">✕</button></div>
+  <div class="fvring"><b id="favN">0</b><span id="favNw">favourites</span></div>
+  <div class="fvpl"><div class="fvart">★</div><div class="fvplt"><small>PLAYLIST</small><b>My favourites</b><span id="favPlMeta"></span></div><button type="button" id="favPlay" class="fvbig" aria-label="Play my favourites"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button></div>
+  <div class="fvopts"><button type="button" id="favShuf">⤨ Shuffle</button><button type="button" id="favLoop">↻ Loop</button><button type="button" id="favSleep">☾ Sleep</button><button type="button" id="favCopyAll" hidden>Copy all</button></div>
+  <div class="fvseg" role="tablist"><button type="button" data-ft="ch" role="tab"></button><button type="button" data-ft="ln" role="tab"></button></div>
+  <p class="fvempty" id="favEmpty" hidden></p>
+  <div class="fvlist" id="favList"></div>
+  <div class="fvsheet" id="favSheet" hidden><div class="fvsbg" data-fs="close"></div><div class="fvsbox" role="dialog"><div class="fvgrab"></div><b id="fsTitle"></b><span id="fsSub"></span><div id="fsActs"></div><div class="fvsmall" id="fsMore"></div></div></div>
 </div></div>
 <div class="cv" id="plEdit"><div class="box small">
   <input id="peName" class="pename" maxlength="40" aria-label="Playlist name" placeholder="Playlist name" title="Tap to rename">

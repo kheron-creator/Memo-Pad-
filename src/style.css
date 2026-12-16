@@ -1423,3 +1423,23 @@ body.padmode .title .sub{display:none}
 .tdgrid.hasbig .tdc.big{grid-column:1/-1;order:-1}
 .tdgrid.hasbig .tdc.shut{grid-column:1/-1}
 .tdgrid.hasbig .tdc.shut > :not(.phrow){display:none}
+
+/* PT across the six pillars: one box for everything, a mic on every pillar, notes under each */
+.pilpt-card{display:flex;flex-direction:column;gap:8px;padding:4px 2px 10px;border-bottom:1px solid #1d2a21}
+.pilpt-h{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;color:#d6d6da}
+.pilpt-h .ptav{flex:none}
+.pilpt textarea{min-height:58px}
+.pilpt .pjbar button[type=submit]{background:#25DD5F;color:#04130a;font-weight:700}
+.pnglow .ppil.pfull{grid-template-columns:110px 1fr 54px 38px}
+.pilmic{width:36px;height:36px;border-radius:50%;border:1px solid #25DD5F55;background:transparent;color:#8ff5b0;display:grid;place-items:center;padding:0;cursor:pointer}
+.pilmic svg{width:16px;height:16px}
+.pilmic.on{background:#25DD5F;color:#04130a;box-shadow:0 0 12px #25DD5F88}
+.pnglow .pilrow{border-bottom:1px solid #1d2a21}
+.pnglow .pilrow .ppil{border-bottom:0}
+.pnglow .pilrow:last-of-type{border-bottom:0}
+.pilnotes{list-style:none;margin:-2px 0 8px;padding:0 4px 0 14px;display:flex;flex-direction:column;gap:3px}
+.pilnotes li{font-size:13.5px;line-height:1.35;color:#bdbdc2;display:flex;gap:6px;align-items:baseline}
+.pilnotes li::before{content:'';flex:none;width:5px;height:5px;border-radius:50%;background:#25DD5F99;transform:translateY(-2px)}
+.pilnotes .pilx{margin-left:auto;background:none;border:0;color:#666;font-size:16px;padding:0 4px;cursor:pointer}
+.pilone{margin:0 0 10px}
+@media (max-width:520px){.pnglow .ppil.pfull{grid-template-columns:96px 1fr 40px 36px;gap:8px}}

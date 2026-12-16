@@ -23,6 +23,11 @@ const SORT = { type: 'object', additionalProperties: false, required: ['items', 
   reply: { type: 'string' },
   items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['kind', 'text'], properties: { kind: { type: 'string', enum: KINDS }, text: { type: 'string' } } } },
 } };
+const PILS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
+const PILL = { type: 'object', additionalProperties: false, required: ['reply', 'items'], properties: {
+  reply: { type: 'string' },
+  items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['pillar', 'text', 'rating'], properties: { pillar: { type: 'string', enum: PILS }, text: { type: 'string' }, rating: { type: 'integer' } } } },
+} };
 const ACTS = ['add_trigger', 'tick_trigger', 'rate_pillar', 'tick_sweep'];
 const TALK = { type: 'object', additionalProperties: false, required: ['items', 'reply', 'actions'], properties: {
   reply: { type: 'string' },
@@ -59,7 +64,7 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
-  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : 'chat';
+  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : 'chat';
   const pad = s(JSON.stringify(b?.pad || {}), 6000);
   const now = s(b?.now, 40);
   let messages;
@@ -86,6 +91,10 @@ export default async function handler(req, res) {
       ? 'Lay out the whole line: 2 to 4 milestones, each followed by its tasks, in order (6 to 14 steps in all).'
       : hasMs ? 'Anticipate 2 to 4 steps this sprint still needs that are NOT already listed, in the order they would do them. Usually tasks; add a milestone only if a clear checkpoint is missing.'
       : 'Their line has tasks but no milestones yet. Return the FULL line: every task they already have, copied word for word and kept in their order, with 2 to 3 milestones inserted to group them, plus 1 to 3 easily missed new tasks where they belong.'} Never reword a step they already have. reply = one short sentence saying what you laid out or added and why.` }];
+  } else if (mode === 'pillars') {
+    // Six Pillars: sort whatever they list into the right pillar (Kheron: one mic on every pillar, PT files each thing where it belongs)
+    const focus = PILS.includes(b?.focus) ? b.focus : '';
+    messages = [{ role: 'user', content: `Time now: ${now}. Their Six Pillars today (rating 1-10 and notes so far, JSON): ${s(JSON.stringify(b?.pillars || {}), 4000)}\n${focus ? `They spoke into the ${focus} pillar's box, so lean towards ${focus} when something could fit there, but still file anything that clearly belongs to another pillar under that pillar.\n` : ''}\nThey said or typed:\n"${s(b?.text, 3000)}"\n\nSplit it into separate notes, one idea each, in their own words lightly tidied, and put each under the pillar it belongs to:\nmentally = mind, focus, learning, thinking, mental energy, stress load, faith and study;\nemotionally = feelings, mood, peace, gratitude felt, worries, self-care;\nprofessionally = work, business, clients, money, career, content, admin;\nphysically = body, sleep, exercise, food, water, health, energy;\nsocially = friends, family, community, church, calls, going out;\nromantically = partner, dating, love, intimacy, date nights.\nrating: only if they give a number for that pillar (e.g. "physically I'm a 6"), 1 to 10; otherwise 0. If they only give a number for a pillar with nothing else to note, text can be empty. Skip filler and never repeat notes they already have. reply = one short warm sentence saying where things went, and if a pillar is low (4 or under), one kind question about what would lift it by one point.` }];
   } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (feelings, what's on their mind, worries, hopes, longer thoughts), reflections (looking back: what went well, what didn't, a lesson or insight, what they'd do differently), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
   } else {
@@ -131,7 +140,7 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
       max_tokens: mode === 'plan' ? 3000 : 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : SORT } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : mode === 'pillars' ? PILL : SORT } },
       system: SYSTEM + extra,
       messages,
     });
@@ -140,6 +149,7 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
     const stp = a => (a || []).map(x => x.milestone ? { text: s(x.text, 80), milestone: true } : { text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) }).filter(x => x.text).slice(0, 24);
     if (mode === 'steps') return res.status(200).json({ reply: s(out.reply, 300), steps: stp(out.steps) });
     if (mode === 'plan') return res.status(200).json({ reply: s(out.reply, 500), sprints: (out.sprints || []).map(x => ({ name: s(x.name, 120), why: s(x.why, 240), from: (x.from || []).filter(n => Number.isInteger(n) && n >= 0 && n < 60).slice(0, 20), steps: stp(x.steps) })).filter(x => x.name && x.steps.length).slice(0, 4) });
+    if (mode === 'pillars') return res.status(200).json({ reply: s(out.reply, 400), items: (out.items || []).filter(x => PILS.includes(x.pillar)).map(x => ({ pillar: x.pillar, text: s(x.text, 300), rating: Math.min(10, Math.max(0, Math.round(+x.rating || 0))) })).filter(x => x.text || x.rating).slice(0, 24) });
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
     const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 120), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0) })).filter(a => a.name).slice(0, 8) : [];
     return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });

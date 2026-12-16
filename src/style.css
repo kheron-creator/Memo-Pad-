@@ -1443,3 +1443,9 @@ body.padmode .title .sub{display:none}
 .pilnotes .pilx{margin-left:auto;background:none;border:0;color:#666;font-size:16px;padding:0 4px;cursor:pointer}
 .pilone{margin:0 0 10px}
 @media (max-width:520px){.pnglow .ppil.pfull{grid-template-columns:96px 1fr 40px 36px;gap:8px}}
+/* easy way back to your favourites */
+.favgo{display:flex;justify-content:center;padding:2px 20px 10px}
+.favgo button{background:none;border:0;color:#ff7ac8;font-weight:700;font-size:14px;padding:8px 14px;border-radius:999px;cursor:pointer;text-shadow:0 0 10px #E1019555}
+.favgo button:hover{background:#E1019514}
+.favgo span{color:#ffb3df;font-weight:600}
+#cats .favcat{color:#ff7ac8;border-color:#E1019566}

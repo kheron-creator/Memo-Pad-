@@ -1186,3 +1186,11 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pnglow .ppil:last-of-type{border-bottom:0}
 .pnglow .ckday span{border-color:#25DD5F55;color:#bdeccb}
 .pnglow .cksave{box-shadow:0 0 16px #25DD5F55}
+/* Pad day switcher: go back to yesterday (or any day) and finish it */
+.pdaybar{display:flex;align-items:center;gap:6px;margin:2px 0 8px}
+.pdaybar .pdn{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid #2E2E38;background:#15151C;color:#F2F2F5;font-size:20px;line-height:1;cursor:pointer}
+.pdaybar .pdn:disabled{opacity:.3;cursor:default}
+.pdaybar .pdl{position:relative;flex:1;min-width:0;text-align:center;font-weight:700;font-size:14px;color:#C4C4CC;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pdaybar .pdl input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.pdaybar.away .pdl{color:#25DD5F}
+.pdaybar .pdtoday{flex:none;height:32px;padding:0 12px;border-radius:999px;border:0;background:#25DD5F;color:#000;font:700 12px Poppins,sans-serif;cursor:pointer}

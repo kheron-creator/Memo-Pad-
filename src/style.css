@@ -1243,3 +1243,4 @@ body.padmode .padlist{overscroll-behavior:contain}
 .pcalb{display:flex;gap:8px}
 .pcalgo{flex:1;height:50px;border:0;border-radius:999px;background:linear-gradient(90deg,#E10195,#EB7100);color:#fff;font:800 15px Poppins,sans-serif;cursor:pointer}
 .pcalx{height:50px;padding:0 18px;border-radius:999px;border:1px solid #2E2E38;background:none;color:#F2F2F5;font:600 14px Poppins,sans-serif;cursor:pointer}
+.pdate.pdmini{padding:0 6px;min-width:30px}.pdate.pdmini span{display:none}

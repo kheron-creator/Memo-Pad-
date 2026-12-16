@@ -2249,26 +2249,36 @@ async function calLoad(m) {
   const a = m + '-01', z = dayShift(dayShift(a, 32).slice(0, 7) + '-01', -1), u = user.id;
   const [st, we] = await Promise.all([
     supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', a).lte('on_date', z),
-    supabase.from('writing_entries').select('on_date,kind').eq('user_id', u).gte('on_date', a).lte('on_date', z),
+    supabase.from('writing_entries').select('on_date,kind,title').eq('user_id', u).gte('on_date', a).lte('on_date', z).order('created_at', { ascending: true }),
   ]);
-  if (!padCal) return; const trig = {}, wins = {}, other = {};
+  if (!padCal) return; const trig = {}, wins = {}, other = {}, winList = {};
   (st.data || []).forEach(r => { trig[r.on_date] = (trig[r.on_date] || 0) + 1; });
-  (we.data || []).forEach(r => { if (r.kind === 'done') wins[r.on_date] = (wins[r.on_date] || 0) + 1; else if (r.kind !== 'quotes') other[r.on_date] = (other[r.on_date] || 0) + 1; });
-  padCal = { ...padCal, loading: false, trig, wins, other }; padRender();
+  (we.data || []).forEach(r => { if (r.kind === 'done') { wins[r.on_date] = (wins[r.on_date] || 0) + 1; (winList[r.on_date] = winList[r.on_date] || []).push(r.title || ''); } else if (r.kind !== 'quotes') other[r.on_date] = (other[r.on_date] || 0) + 1; });
+  padCal = { ...padCal, loading: false, trig, wins, other, winList }; padRender();
 }
+// Kheron's pick: opens as F (a pink ring per day that fills as the day gets done); ⤢ opens E, its own page with that day's wins.
+const CAL_FULL = 8; // triggers done + wins that make a full ring
 function calSheet() {
   const C = padCal; if (!C) return '';
   const first = C.m + '-01', lead = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7, last = +dayShift(dayShift(first, 32).slice(0, 7) + '-01', -1).slice(8), t = dayOf();
-  const n = d => (C.trig?.[d] || 0) + (C.wins?.[d] || 0) + (C.other?.[d] || 0), sel = C.sel || padData.day;
-  const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: last }, (_, i) => { const d = C.m + '-' + String(i + 1).padStart(2, '0'), k = n(d);
-    return `<button type="button" class="pcd${d === sel ? ' on' : ''}${d === t ? ' now' : ''}" data-cal="sel" data-d="${d}">${i + 1}<i style="width:${Math.min(16, k * 3)}px"></i></button>`; }).join('');
+  const sel = C.sel || padData.day;
+  const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: last }, (_, i) => { const d = C.m + '-' + String(i + 1).padStart(2, '0'), tr = C.trig?.[d] || 0, w = C.wins?.[d] || 0, f = Math.min(1, (tr + w) / CAL_FULL);
+    return `<button type="button" class="pcd pcr${d === sel ? ' on' : ''}${d === t ? ' now' : ''}${d > t ? ' fut' : ''}${f >= 1 ? ' full' : ''}" style="--p:${Math.round(f * 360)}deg" data-cal="sel" data-d="${d}" aria-label="${padDay(d)}: ${tr} triggers, ${w} wins"><span>${i + 1}</span></button>`; }).join('');
   const sum = C.loading ? 'Loading…' : [`${C.trig?.[sel] || 0} triggers done`, `${C.wins?.[sel] || 0} wins`, C.other?.[sel] ? `${C.other[sel]} other entries` : ''].filter(Boolean).join(' · ');
   const mName = new Date(first + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), prevM = dayShift(first, -1).slice(0, 7), nextM = dayShift(first, 32).slice(0, 7);
+  const head = `<div class="row pcalh"><b>${mName}</b><span><button type="button" data-cal="m" data-m="${prevM}" aria-label="Previous month">‹</button><button type="button" data-cal="m" data-m="${nextM}" aria-label="Next month">›</button><button type="button" class="pcalfs" data-cal="full" aria-label="${C.full ? 'Back to the small calendar' : 'Full screen'}">${C.full ? '⤡' : '⤢'}</button></span></div>
+    <div class="pcalw">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div><div class="pcalg">${cells}</div>`;
+  const go = `<div class="row pcalb"><button type="button" class="pcalgo" data-cal="go">Open ${sel === t ? 'today' : padDay(sel)}</button><button type="button" class="pcalx" data-cal="close">Close</button></div>`;
+  if (C.full) {
+    const wl = (C.winList?.[sel] || []).filter(Boolean);
+    const wins = C.loading ? '<p class="pcalnone">Loading…</p>' : wl.length ? wl.map(x => `<div class="pcalwin">${esc(x)}</div>`).join('') : '<p class="pcalnone">No wins logged that day.</p>';
+    return `<div class="pcalpage" role="dialog" aria-label="Calendar"><div class="pcalcard">${head}</div>
+      <div class="pcalcard pcalwins"><div class="pcalwh"><b>${padDay(sel)}</b><span>${sum}</span></div>${wins}</div>${go}</div>`;
+  }
   return `<div class="pcalbg" data-cal="close"></div><div class="pcal" role="dialog" aria-label="Calendar"><div class="pcalgrab"></div>
-    <div class="row pcalh"><b>${mName}</b><span><button type="button" data-cal="m" data-m="${prevM}" aria-label="Previous month">‹</button><button type="button" data-cal="m" data-m="${nextM}" aria-label="Next month">›</button></span></div>
-    <div class="pcalw">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<span>${x}</span>`).join('')}</div><div class="pcalg">${cells}</div>
+    ${head}
     <div class="pcals"><b>${padDay(sel)}</b><span>${sum}</span></div>
-    <div class="row pcalb"><button type="button" class="pcalgo" data-cal="go">Open ${sel === t ? 'today' : padDay(sel)}</button><button type="button" class="pcalx" data-cal="close">Close</button></div></div>`;
+    ${go}</div>`;
 }
 // Today's one add box: ＋ on a card or the Trigger / Mind Sweep switch picks what it adds
 $('padList').addEventListener('click', e => {
@@ -2282,6 +2292,7 @@ $('padList').addEventListener('click', e => {
   const b = e.target.closest('[data-cal]'); if (!b || !padData || !user) return; e.stopPropagation(); const a = b.dataset.cal;
   if (a === 'open') { padCal = { sel: padData.day }; calLoad(padData.day.slice(0, 7)); return; }
   if (a === 'close') { padCal = null; padRender(); return; }
+  if (a === 'full') { padCal.full = !padCal.full; padRender(); return; }
   if (a === 'm') { calLoad(b.dataset.m); return; }
   if (a === 'sel') { padCal.sel = b.dataset.d; padRender(); return; }
   if (a === 'go') { const d = padCal.sel || padData.day; padCal = null; padGoDay(d); }

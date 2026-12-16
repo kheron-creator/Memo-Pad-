@@ -2592,11 +2592,15 @@ function padTabs() {
     requestAnimationFrame(() => padPage(PAD_PAGES.findIndex(pg => pg.includes(padSec)), false));
   }
   box.querySelectorAll('button[data-s]').forEach(b => b.classList.toggle('on', b.dataset.s === padSec));
-  if (padTabsSec && padTabsSec !== padSec) { const i = PAD_PAGES.findIndex(pg => pg.includes(padSec)), cur = Math.round(box.scrollLeft / Math.max(1, box.clientWidth)); if (i !== cur) padPage(i, true); }
+  if (padTabsSec && padTabsSec !== padSec && $('waveWrap').classList.contains('pad')) padPage(0, true);
+  else if (padTabsSec && padTabsSec !== padSec) { const i = PAD_PAGES.findIndex(pg => pg.includes(padSec)), cur = Math.round(box.scrollLeft / Math.max(1, box.clientWidth)); if (i !== cur) padPage(i, true); }
   padTabsSec = padSec;
 }
 let padTabsSec = '';
-function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0; box.scrollTo({ left: i * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); padDots(i); }
+function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0;
+  // slim header: tabs are one row of words, so bring the chosen tab into view instead of paging
+  if ($('waveWrap').classList.contains('pad')) { const a = box.querySelector('button.on') || box.querySelectorAll('.padpg')[i]?.firstElementChild; if (a) { const br = box.getBoundingClientRect(), ar = a.getBoundingClientRect(); if (ar.left < br.left + 4 || ar.right > br.right - 4) box.scrollTo({ left: Math.max(0, box.scrollLeft + ar.left - br.left - 40), behavior: smooth ? 'smooth' : 'auto' }); } return; }
+  box.scrollTo({ left: i * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); padDots(i); }
 function padDots(i) { document.querySelectorAll('#padDots button').forEach((d, j) => d.classList.toggle('on', j === i)); }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());

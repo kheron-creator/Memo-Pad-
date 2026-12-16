@@ -1251,3 +1251,13 @@ body.padmode .padlist{overscroll-behavior:contain}
 .tdsw button.on{background:#F4F4F6;color:#0B0B10}
 .tdsw .tdql{margin-left:auto;color:#25DD5F;font-size:12px;padding:6px 4px}
 .tdadd .padadd{margin-top:6px}
+
+/* Six Pillars: your day as a grid of check-ins */
+.ckgrid{margin-top:12px;overflow-x:auto}
+.ckgrid table{border-collapse:separate;border-spacing:3px;font-size:13px;width:100%}
+.ckgrid th{font-weight:600;color:#8b8b94;font-size:11px;text-align:center;white-space:nowrap;padding:2px 4px}
+.ckgrid tbody th{text-align:left}
+.ckgrid td{text-align:center;border-radius:8px;padding:5px 0;min-width:34px;font-weight:700}
+.ckgrid td.ckn{color:#55555c}
+.ckgrid tr.ckavg td{color:#25DD5F;font-weight:800;background:none}
+.ckpast{color:#EB7100}.ckpast .pdtoday{margin-left:6px}

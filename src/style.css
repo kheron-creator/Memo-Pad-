@@ -1288,3 +1288,12 @@ body.padmode .padlist{overscroll-behavior:contain}
 .ckgrid td.ckn{color:#55555c}
 .ckgrid tr.ckavg td{color:#25DD5F;font-weight:800;background:none}
 .ckpast{color:#EB7100}.ckpast .pdtoday{margin-left:6px}
+
+/* Month calendar sheet: the Done list's pink glow */
+.pcal{border:1px solid #E1019566;border-bottom:0;box-shadow:0 -10px 50px #E1019533,0 -20px 60px #000c}
+.pcalh button{color:#ff8fcf}
+.pcd i{background:#E10195;box-shadow:0 0 6px #E10195}
+.pcd.now{box-shadow:inset 0 0 0 1.5px #E10195;color:#ff8fcf}
+.pcd.on{background:#E10195;color:#fff;box-shadow:0 0 18px #E10195aa}.pcd.on i{background:#fff;box-shadow:none}
+.pcals{background:none;border:1px solid #E1019555;box-shadow:0 0 22px #E1019522}.pcals span{color:#f3b6d8}
+.pcalgo{background:#E10195;box-shadow:0 0 20px #E1019566}

@@ -1341,3 +1341,13 @@ body.padmode .title .sub{display:none}
 .pcalnone{color:#9A9AA6;margin:4px 0}
 .padv:has(.pcalpage),.padv:has(.pcal){z-index:1000}
 .pcalpage .pcalg,.pcalpage .pcalw{max-width:460px;width:100%;margin:0 auto}
+/* Week strip in pink (Kheron: a different colour from the green) */
+.pweek .pwd.now{box-shadow:inset 0 0 0 1.5px #E10195}
+.pweek .pwd.on{background:#E10195;color:#fff;box-shadow:0 0 16px #E1019588}
+.pwdots i{background:#E10195;box-shadow:0 0 4px #E10195}
+.pwd.on .pwdots i{background:#fff;box-shadow:none}
+#waveWrap.pad .pweek .pwd.on b{color:#ff4fb8;text-shadow:0 0 10px #E10195cc}
+#waveWrap.pad .pwdots i:first-child{background:#E10195;box-shadow:0 0 5px #E10195}
+#waveWrap.pad .pwd.on .pwdots{background:#E10195;box-shadow:0 0 8px #E10195}
+#waveWrap.pad .pweek .pwn{color:#b0498a}
+.pdcal{color:#ff8fcf}

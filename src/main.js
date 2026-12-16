@@ -2198,6 +2198,12 @@ const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const padAdd = (kind, ph) => `<form class="padadd" data-k="${kind}"><input type="text" maxlength="500" placeholder="${ph}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Add">Add</button></form>`;
 const padH = t => `<div class="ph">${t}</div>`;
+// tap to expand (Kheron): a squished box opens full width so it reads properly, tap its title again to shrink it back
+const padBig = {};
+const bigH = (key, t, big) => `<button type="button" class="ph bigh" data-big="${key}" aria-expanded="${big}">${t}<span class="bigi" aria-hidden="true">${big ? '⤡' : '⤢'}</span></button>`;
+document.addEventListener('click', e => { const b = e.target.closest('#padList [data-big]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const [g, v] = b.dataset.big.split(':'); padBig[g] = padBig[g] === v ? '' : v; padRender();
+  if (padBig[g]) requestAnimationFrame(() => $('padList').querySelector(`[data-big="${g}:${v}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, true);
 // Journal: a bigger box for longer writing. The first line becomes the title on the pad, the whole text goes in its notes.
 const padJournalBox = () => `<form class="padadd pjbox" data-k="journal"><textarea rows="5" maxlength="20000" placeholder="What’s on your mind today?" aria-label="Journal entry"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save to Journal</button></div></form>`;
 const padJournal = x => { const body = x.notes && x.notes.trim().startsWith((x.title || '').replace(/…$/, '').trim()) ? x.notes : [x.title, x.notes].filter(Boolean).join('\n\n');
@@ -2385,9 +2391,9 @@ function todayPart() {
   const rated = PILLARS.filter(p => P.pillars[p] != null).length;
   return `<div class="tdhead"><b>${dayTitle()}</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
     + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
-    + `<div class="tdgrid"><div class="lcard tdc"><div class="phrow">${padH('Triggers')}<button type="button" class="pkopen" data-qadd="trig" aria-label="Add a trigger">＋</button></div>`
+    + `<div class="tdgrid${padBig.today ? ' hasbig' : ''}"><div class="lcard tdc${padBig.today === 'trig' ? ' big' : padBig.today ? ' shut' : ''}"><div class="phrow">${bigH('today:trig', 'Triggers', padBig.today === 'trig')}<button type="button" class="pkopen" data-qadd="trig" aria-label="Add a trigger">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Add one below, or tap ＋ for your list.</div>')
-    + `</div><div class="lcard tdc"><div class="phrow">${padH(`Mind Sweep · ${open.length}`)}<button type="button" class="pkopen" data-qadd="sweep" aria-label="Add to Mind Sweep">＋</button></div>`
+    + `</div><div class="lcard tdc${padBig.today === 'sweep' ? ' big' : padBig.today ? ' shut' : ''}"><div class="phrow">${bigH('today:sweep', `Mind Sweep · ${open.length}`, padBig.today === 'sweep')}<button type="button" class="pkopen" data-qadd="sweep" aria-label="Add to Mind Sweep">＋</button></div>`
     + (open.map(x => sweepRow(x, false)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
     + `</div></div><div class="lcard tdadd"><div class="tdsw">${[['trig', 'Trigger'], ['sweep', 'Mind Sweep']].map(([k, n]) => `<button type="button" data-addk="${k}" class="${padAddK === k ? 'on' : ''}">${n}</button>`).join('')}${padAddK === 'trig' ? '<button type="button" class="tdql" data-pk="open">My list ›</button>' : ''}</div>${padAddK === 'trig' ? padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ') : padAdd('sweep', 'Add to Mind Sweep…')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
@@ -2458,10 +2464,11 @@ const eisItem = x => `<div class="eit" data-id="${x.id}">${padRow('sweep', x.id,
 function sweepPart() {
   const P = padData, todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
   const loose = open.filter(x => !x.priority);
-  const box = ([q, l, sub]) => { const items = open.filter(x => x.priority === q); return `<div class="ebox eq-${q}" data-q="${q}"><div class="eh"><b>${l}</b><small>${sub}</small></div>${items.map(eisItem).join('') || '<div class="edrop">Drop here</div>'}</div>`; };
+  const box = ([q, l, sub]) => { const items = open.filter(x => x.priority === q), big = padBig.eis === q, shut = padBig.eis && !big;
+    return `<div class="ebox eq-${q}${big ? ' big' : ''}${shut ? ' shut' : ''}" data-q="${q}"><button type="button" class="eh" data-big="eis:${q}" aria-expanded="${big}"><b>${l}${shut ? ` <i class="ebn">${items.length}</i>` : ''}</b>${shut ? '' : `<small>${sub}</small>`}<span class="bigi" aria-hidden="true">${big ? '⤡' : '⤢'}</span></button>${shut ? '' : items.map(eisItem).join('') || '<div class="edrop">Drop here</div>'}</div>`; };
   return padAdd('sweep', 'Add to Mind Sweep…')
     + (open.length >= 2 ? `<button type="button" class="swspr" data-spgo="1">✦ Turn these into micro sprints</button>` : '')
-    + `<div class="phrow">${padH(`Eisenhower · ${open.length - loose.length} sorted`)}</div><div class="emx">${EIS.map(box).join('')}</div>`
+    + `<div class="phrow">${padH(`Eisenhower · ${open.length - loose.length} sorted`)}</div><div class="emx${padBig.eis ? ' hasbig' : ''}">${EIS.map(box).join('')}</div>`
     + `<div class="eloose" data-q="">${padH(`To sort · ${loose.length}`)}${loose.map(x => `<div class="erow">${sweepRow(x, false)}${gripBtn(x.id)}</div>${eisChoices(x)}`).join('') || '<div class="pempty">Everything is sorted. Lovely.</div>'}</div>`
     + (later.length ? padH(`Later · ${later.length}`) + later.map(x => sweepRow(x, false)).join('') : '')
     + (got.length ? padH('Done today') + got.map(x => sweepRow(x, true)).join('') : '');

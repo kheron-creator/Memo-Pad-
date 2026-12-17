@@ -86,8 +86,8 @@ function memPart() {
 }
 // what they usually do on this weekday: achieved and planned triggers on the same weekday over the last six weeks
 let pat = null, patDay = '';
-async function weekdayPatterns() {
-  const today = localDay(); if (pat && patDay === today) return pat;
+async function weekdayPatterns(forDay) {
+  const today = forDay || localDay(); if (pat && patDay === today) return pat;
   const days = [1, 2, 3, 4, 5, 6].map(w => addDays(today, -7 * w));
   const [st, as] = await Promise.all([
     supabase.from('date_trigger_states').select('on_date,trigger_id').eq('status', 'achieved').in('on_date', days),
@@ -160,12 +160,15 @@ export function padGaps() {
       : hr >= 12 && P.trig.some(t => !t.done) && { key: 'triggers', label: 'Tick my triggers', say: 'Let’s go through my triggers for today', why: `ticking today's triggers (${P.trig.filter(t => t.done).length} of ${P.trig.length} done)` },
     sprints: { key: 'sprints', label: 'Next step on a sprint', say: 'What’s the next step on one of my sprints?', why: 'their micro sprints: the next small step on one, or a new sprint for something big on their Mind Sweep tasks' },
     quotes: !(P.quotes || []).some(x => x.on_date === P.day) && { key: 'quotes', label: 'A quote for today', say: 'Help me find a quote for today', why: 'a quote for today (none yet): something they read, heard or said that is worth keeping' },
+    winddown: hr >= 19 && { key: 'winddown', label: 'Wind down with me', say: 'Wind down with me', why: 'an evening wind-down: replay today’s wins, then one gratitude and one reflection' },
+    weekly: (wd === 0 || (wd === 6 && hr >= 17)) && { key: 'weekly', label: 'Weekly review', say: 'Do my weekly review with me', why: 'the weekly review: their week in pillars, wins and quotes, then plan Monday’s triggers' },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
   };
   // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
-  const order = hr < 12 ? ['week', 'triggers', 'gratitude', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
+  let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
     : hr < 17 ? ['week', 'triggers', 'done', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
-    : ['reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'tomorrow'];
+    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'tomorrow'];
+  if (g.weekly) order.unshift('weekly');
   return order.map(k => g[k]).filter(Boolean);
 }
 function dayHello() {
@@ -180,6 +183,8 @@ function dayHello() {
     : first.key === 'reflect' ? 'How did today go? Tell me one thing that went well.'
     : first.key === 'pillars' ? 'How are you feeling in yourself today?'
     : first.key === 'triggers' ? (P0.trig?.length ? 'How are your triggers going today? Tell me what you’ve done.' : 'Shall we set up today’s triggers? I can suggest the ones you usually do.')
+    : first.key === 'weekly' ? 'Shall we look back on your week together, and set up Monday?'
+    : first.key === 'winddown' ? 'Time to wind down. Shall we look back on today together?'
     : first.key === 'sprints' ? 'What’s the next small step on one of your sprints?'
     : first.key === 'quotes' ? 'Heard or read anything today worth keeping as a quote?'
     : first.key === 'journal' ? "What's been on your mind today?"
@@ -325,6 +330,18 @@ function bindConv(root) {
   const list = document.getElementById('padList');
   if (convStick && list) { list.scrollTop = list.scrollHeight; convStick = false; }
 }
+// weekly review: the last seven days in numbers PT can talk through (pillar averages, trigger counts); wins and quotes come from recent entries
+async function weekSummary() {
+  const today = localDay(), from = addDays(today, -6);
+  const [pi, st] = await Promise.all([
+    supabase.from('pillar_entries').select('on_date,pillar_id,rating').gte('on_date', from).lte('on_date', today),
+    supabase.from('date_trigger_states').select('trigger_id,times_done').eq('status', 'achieved').gte('on_date', from).lte('on_date', today),
+  ]);
+  const avg = {}; (pi.data || []).forEach(r => { (avg[r.pillar_id] ||= []).push(r.rating); });
+  const L = await triggerLib().catch(() => []), name = Object.fromEntries(L.map(t => [t.id, t.name])), cnt = {};
+  (st.data || []).forEach(r => { const n = name[r.trigger_id]; if (n) cnt[n] = (cnt[n] || 0) + (r.times_done || 1); });
+  return { from, to: today, pillars_avg: Object.fromEntries(Object.entries(avg).map(([k, v]) => [k, Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10])), triggers_done: Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([n, c]) => `${n} ×${c}`) };
+}
 async function talk(text) {
   text = String(text || '').trim(); if (!text || convBusy) return;
   if (!conv) conv = [];
@@ -333,8 +350,12 @@ async function talk(text) {
   try {
     const entries = await recentEntries().catch(() => []);
     const trigLib = (await triggerLib().catch(() => [])).map(t => t.name).slice(0, 200);
-    const [memory, patterns] = await Promise.all([memLoad().then(m => m.map(x => x.note)).catch(() => []), weekdayPatterns().catch(() => [])]);
-    r = await ask({ mode: 'talk', entries, library: trigLib, memory, patterns, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    const wantWeek = /week/i.test(text) || conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) || new Date().getDay() === 0;
+    const week = wantWeek ? await weekSummary().catch(() => null) : null;
+    // weekly review plans Monday, so on a Sunday PT sees Monday's usual triggers
+    const pday = conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) && new Date().getDay() === 0 ? addDays(localDay(), 1) : undefined;
+    const [memory, patterns] = await Promise.all([memLoad().then(m => m.map(x => x.note)).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
+    r = await ask({ mode: 'talk', entries, library: trigLib, memory, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();

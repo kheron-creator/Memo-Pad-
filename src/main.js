@@ -2556,13 +2556,15 @@ function sprLine(d) {
   return `<div class="spline">${t.map((x, i) => `${i ? `<i class="spseg${!t[i - 1].draft && spIsDone(t, i - 1) && !x.draft ? ' d' : ''}"></i>` : ''}${dot(x, i)}`).join('')}${t.length ? `<i class="spseg${all ? ' d' : ''}"></i>` : ''}<b class="spend${all || d.status === 'done' ? ' d' : ''}"></b></div>`;
 }
 function spCount(t, i) { let n = 0, k = 0; for (let j = i + 1; j < t.length && !t[j].cp; j++) { if (t[j].draft) continue; n++; if (t[j].done) k++; } return n ? ` <small>${k}/${n}</small>` : ''; }
-function sprStep(x, y, i, t) {
+// the next step to do on a line: first kept step that is not a milestone and not ticked
+const spNext = t => t.findIndex(y => !y.cp && !y.draft && !y.done);
+function sprStep(x, y, i, t, flat) {
   if (y.cp) return y.draft
     ? `<button type="button" class="spst spm dr" data-sp="keep" data-id="${x.id}" data-i="${i}"><span class="spk">◆</span><span class="spx">${esc(y.text)}</span><small class="spg">tap to keep</small></button>`
     : `<div class="spst spm${msDone(t, i) ? ' done' : ''}"><span class="spk">◆</span><span class="spx">${esc(y.text)}${spCount(t, i)}</span></div>`;
   return y.draft
     ? `<button type="button" class="spst dr${i && t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="keep" data-id="${x.id}" data-i="${i}"><span class="spk">✦</span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span><small class="spg">tap to keep</small></button>`
-    : `<button type="button" class="spst${y.done ? ' done' : ''}${t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="tick" data-id="${x.id}" data-i="${i}"><span class="ptk"></span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span></button>`;
+    : `<button type="button" class="spst${y.done ? ' done' : ''}${!flat && t.slice(0, i).some(z => z.cp) ? ' in' : ''}${!y.done && i === spNext(t) ? ' next' : ''}${spr.rise === x.id + ':' + i ? ' rise' : ''}" data-sp="tick" data-id="${x.id}" data-i="${i}"><span class="ptk"></span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span></button>`;
 }
 function sprCard(x) {
   const d = x.data, t = d.tasks || [], w = spWork(d), n = w.filter(spDone).length, open = spr.open === x.id, drafts = t.filter(y => y.draft).length, busy = spr.busy[x.id];
@@ -2574,6 +2576,15 @@ function sprCard(x) {
     h += `<form class="spadd" data-id="${x.id}"><input type="text" maxlength="160" placeholder="Add a step…" enterkeyhint="done" autocomplete="off" aria-label="Add a step"><button type="submit">Add</button></form>`;
     const lbl = !w.length ? '✦ Lay out the line with PT' : !ms ? '✦ Add milestones and missing steps' : '✦ Guess the steps I’ll need';
     h += `<div class="spbtns"><button type="button" class="spguess" data-sp="guess" data-id="${x.id}"${busy ? ' disabled' : ''}>${busy ? 'PT is thinking…' : lbl}</button>${w.length && n === w.length && !drafts ? `<button type="button" class="spfin" data-sp="finish" data-id="${x.id}">Finish sprint ✓</button>` : ''}</div>`;
+  } else {
+    // sprint sweep: every open step is tickable straight from the list; done steps fold away (Kheron picked 1B)
+    const todo = t.map((y, i) => [y, i]).filter(([y]) => !y.cp && !y.draft && !y.done), MAX = 4;
+    h += `<div class="spsteps spsw">${todo.slice(0, MAX).map(([y, i]) => sprStep(x, y, i, t, true)).join('')}`;
+    const more = [n ? `${n} done` : '', todo.length > MAX ? `${todo.length - MAX} more` : '', drafts ? `✦ ${drafts} PT draft${drafts > 1 ? 's' : ''}` : ''].filter(Boolean);
+    if (!w.length && !drafts) more.push('No steps yet · add some');
+    else if (w.length && n === w.length && !drafts) more.push('All ticked · finish it');
+    if (more.length) h += `<button type="button" class="spmore" data-sp="open" data-id="${x.id}">${more.join(' · ')} · show</button>`;
+    h += '</div>';
   }
   return h + '</div>';
 }
@@ -2664,7 +2675,8 @@ async function sprTick(x, st, offerUndo) {
   if (st.done && !st.logged && padData) { const w = await supabase.from('writing_entries').insert({ user_id: user.id, on_date: dayOf(), kind: 'done', title: st.text.slice(0, 500), notes: `Micro sprint: ${d.name}` }).select('id,title,created_at').single(); if (!w.error) { st.logged = true; st.doneId = w.data.id; padData.done.unshift(w.data); } }
   if (!st.done && st.doneId) { await supabase.from('writing_entries').delete().eq('id', st.doneId).eq('user_id', user.id); if (padData) padData.done = padData.done.filter(z => z.id !== st.doneId); delete st.doneId; delete st.logged; }
   await sprSave(x);
-  if (offerUndo) { const was = st.done; undoToast(was ? `Done ✓ ${st.text}` : `Unticked: ${st.text}`, () => sprTick(x, st, false).then(() => toast(was ? 'Unticked ✓' : 'Ticked again ✓', false, 1500))); }
+  if (st.done && offerUndo) { const t = d.tasks || [], k = spNext(t); if (k >= 0) { spr.rise = x.id + ':' + k; padRender(); setTimeout(() => { if (spr.rise === x.id + ':' + k) spr.rise = ''; }, 1600); } }
+  if (offerUndo) { const was = st.done, nx = (d.tasks || [])[spNext(d.tasks || [])]; undoToast(was ? (nx ? `Done ✓ · Next: ${nx.text}${nx.mins ? ` · ${nx.mins} min` : ''}` : `Done ✓ ${st.text}`) : `Unticked: ${st.text}`, () => sprTick(x, st, false).then(() => toast(was ? 'Unticked ✓' : 'Ticked again ✓', false, 1500))); }
 }
 async function sprCreate(name, more) {
   const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36);

@@ -295,6 +295,7 @@ function allCats() {
 }
 function renderCats() {
   const C = $('cats'); C.innerHTML = '';
+  const fb = document.createElement('button'); fb.className = 'favcat'; fb.textContent = '★ Favourites'; fb.onclick = () => openFavs(); C.appendChild(fb);
   ['', NEWEST, LOVED, PLS, ...allCats()].forEach(c => {
     const b = document.createElement('button'); b.textContent = c === NEWEST ? '🆕 Recently added' : c === LOVED ? '♥ Loved' : c === PLS ? '▶ Playlists' : c || 'All'; b.className = (c === catFilter ? 'on' : '') + (c === LOVED ? ' lovedcat' : c === PLS ? ' plcat' : '');
     b.onclick = () => { catFilter = c; renderCats(); renderLib(); }; C.appendChild(b);
@@ -1861,6 +1862,11 @@ function toggleChFav(f) {
 const chFavList = () => chFavs.filter(f => tracks.some(t => t.id === f.m));
 function openFavs() { renderFavDlg(); $('favDlg').classList.add('open'); }
 $('favBtn').onclick = openFavs;
+// easy way back to your favourites (Kheron): a link under the big ☆ FAVOURITE button, a ★ chip in the library, and /?fav=1 from Reader and Play
+$('favGo').onclick = openFavs;
+function favGoCount() { const n = (favs?.length || 0) + (chFavs?.length || 0); $('favGoN').textContent = n ? `· ${n}` : ''; }
+setInterval(favGoCount, 2000);
+if (new URLSearchParams(location.search).get('fav')) { history.replaceState(null, '', '/'); const t = setInterval(() => { if (user && !$('app').hidden) { clearInterval(t); setTimeout(openFavs, 400); } }, 300); setTimeout(() => clearInterval(t), 20000); }
 $('favClose').onclick = favClose;
 $('favDlg').addEventListener('click', e => { if (e.target.id === 'favDlg') favClose(); });
 $('favCopyAll').onclick = () => copyText(favList().map(f => `“${f.text}”`).join('\n\n'));

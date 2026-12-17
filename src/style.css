@@ -1461,3 +1461,13 @@ body.padmode .title .sub{display:none}
 .pilwhy.up .pwlab{color:#8ff5b0}.pilwhy.dn .pwlab{color:#ff7ac8}
 .pilwhy input{flex:1;min-width:0}
 .pilwhy .pwskip{background:none;border:0;color:#777;font-size:16px;padding:0 6px;cursor:pointer}
+/* PT memory: what PT knows about you */
+.ptmem{display:flex;flex-direction:column;gap:8px;padding:4px 2px 12px}
+.ptmemhint{margin:0 0 4px;font-size:13px;opacity:.7;line-height:1.45}
+.ptmemrow{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);font-size:14px;line-height:1.4}
+.ptmemrow span{flex:1}
+.ptmemrow button{background:none;border:0;color:inherit;opacity:.5;font-size:18px;line-height:1;cursor:pointer;padding:0 2px}
+.ptmemrow button:hover{opacity:1}
+.ptmemadd{display:flex;gap:8px;margin-top:6px}
+.ptmemadd input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:transparent;color:inherit;font:inherit;font-size:14px}
+.ptmemadd button{padding:0 14px;border-radius:12px;border:0;background:#25DD5F;color:#000;font-weight:600;cursor:pointer}

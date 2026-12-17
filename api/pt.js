@@ -29,10 +29,11 @@ const PILL = { type: 'object', additionalProperties: false, required: ['reply', 
   items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['pillar', 'text', 'rating'], properties: { pillar: { type: 'string', enum: PILS }, text: { type: 'string' }, rating: { type: 'integer' } } } },
 } };
 const ACTS = ['add_trigger', 'tick_trigger', 'rate_pillar', 'tick_sweep'];
-const TALK = { type: 'object', additionalProperties: false, required: ['items', 'reply', 'actions'], properties: {
+const TALK = { type: 'object', additionalProperties: false, required: ['items', 'reply', 'actions', 'remember'], properties: {
   reply: { type: 'string' },
   items: SORT.properties.items,
   actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'name', 'dates', 'value'], properties: { type: { type: 'string', enum: ACTS }, name: { type: 'string' }, dates: { type: 'array', items: { type: 'string' } }, value: { type: 'integer' } } } },
+  remember: { type: 'array', items: { type: 'string' } },
 } };
 const STEPS = { type: 'object', additionalProperties: false, required: ['reply', 'steps'], properties: {
   reply: { type: 'string' },
@@ -75,8 +76,10 @@ export default async function handler(req, res) {
     const merged = []; for (const m of hist) { const l = merged[merged.length - 1]; if (l && l.role === m.role) l.content += '\n\n' + m.content; else merged.push({ ...m }); }
     if (!merged.length || merged[merged.length - 1].role !== 'user') return res.status(400).json({ error: 'no_message' });
     const library = s(JSON.stringify(Array.isArray(b?.library) ? b.library.slice(0, 200) : []), 5000);
-    const gaps = s((Array.isArray(b?.gaps) ? b.gaps.slice(0, 8) : []).join('; '), 900);
-    merged[0].content = `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nStill to fill on today's pad, most fitting first: ${gaps || 'nothing, it is full'}\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
+    const gaps = s((Array.isArray(b?.gaps) ? b.gaps.slice(0, 10) : []).join('; '), 1600);
+    const memory = (Array.isArray(b?.memory) ? b.memory : []).slice(0, 60).map(x => '- ' + s(x, 200)).join('\n');
+    const habits = (Array.isArray(b?.patterns) ? b.patterns : []).slice(0, 25).map(x => '- ' + s(x, 160)).join('\n');
+    merged[0].content = `What you remember about them (your own notes from earlier talks, newest first):\n${memory || '(nothing yet)'}\nTheir usual triggers on this weekday (from the last six weeks; planned = already on today's list):\n${habits || '(no pattern yet)'}\n` + `Time now: ${now}. Today's date: ${s(b?.today, 10)}.\nStill to fill on today's pad, most fitting first: ${gaps || 'nothing, it is full'}\nTheir trigger library (names): ${library}\nToday's pad (JSON): ${pad}\nTheir entries from the last two weeks, newest first (d = date, k = section, t = entry, n = longer text): ${entries}\n\n` + merged[0].content;
     messages = merged;
   } else if (mode === 'plan') {
     const sw = (Array.isArray(b?.sweep) ? b.sweep : []).slice(0, 60).map((x, i) => `${i}. ${s(x.title, 200)}${x.priority ? ` [${s(x.priority, 10)}]` : ''}${x.on_date ? ` (for ${s(x.on_date, 10)})` : ''}`).join('\n');
@@ -128,6 +131,10 @@ export default async function handler(req, res) {
   2. "Anything else on your mind for <day>?" File each thing they mention as its own sweep item.
   3. A gentle journal prompt, e.g. "How did today go, in a sentence or two?" File their answer as a journal item.
   Then wrap up in one or two warm sentences saying what's set up. Use the right dates for the day they're planning (tomorrow's date if planning tomorrow).
+- You ARE their mind sweep. The aim is to get everything out of their head and onto the pad, so they feel clear. Keep gently drawing it out ("What else is on your mind?", "Anything nagging at you for this week?", "Who are you waiting on?") until they say that's everything, then reflect back how much they've cleared. Each to-do they mention is its own sweep item. Work through every part of their pad over the day, not just tasks: today's triggers, Mind Sweep tasks, Done wins, micro sprints (the next step on one), Journal, Reflect, Gratitude, Six Pillars and Quotes, plus business on the days that suit it.
+- Quotes: when they say something quote-worthy (a line that's wise, funny, bold or that they'll want to read again, theirs or someone else's), file it as a quotes item in their exact words and say briefly that you kept it. At most one quote per turn, and never ordinary sentences.
+- Triggers, a little agentic: you can see which triggers they usually do on this weekday. When today's list is missing ones they usually do, suggest them by name in one short question ("You usually do Prayer and Gym on a Wednesday. Shall I add them?") and add_trigger them when they say yes. If they've told you before (see what you remember) that PT may add their usual triggers without asking, add them and say so. Suggest a new trigger when a routine keeps coming up in what they say.
+- remember: short notes for your long-term memory, so you know them better next time: preferences ("prefers one question at a time"), routines ("gym on Tuesday and Thursday mornings"), people and projects ("Novash is their assistant"), goals and what helps them. Only new, lasting facts they've shown or told you, each one line in the third person, never anything already in what you remember, never passing moods or one-off tasks. Most turns have none. If they ask you to remember something, always add it and say so. If they ask you to forget something, say they can remove it under "What PT knows".
 - items: only when they clearly share something new worth logging (a win, a gratitude, a to-do, a reflection, a journal thought, a quote). Use their own words, one idea each. Never re-file anything already in their pad or entries, never file questions or chit-chat. Most turns have no items.`;
   const extra = mode === 'talk' ? talkExtra : mode === 'chat' ? `\nYou reply in a chat. Alongside your short reply you can show small working cards the person can use right in the chat:
 pillars (six sliders to rate today), triggers (today's triggers to tick), sweep (open Mind Sweep items in an Eisenhower grid), done (today's wins), gratitude (today's gratitude).
@@ -152,7 +159,8 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
     if (mode === 'pillars') return res.status(200).json({ reply: s(out.reply, 400), items: (out.items || []).filter(x => PILS.includes(x.pillar)).map(x => ({ pillar: x.pillar, text: s(x.text, 300), rating: Math.min(10, Math.max(0, Math.round(+x.rating || 0))) })).filter(x => x.text || x.rating).slice(0, 24) });
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
     const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 120), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0) })).filter(a => a.name).slice(0, 8) : [];
-    return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });
+    const remember = mode === 'talk' ? (out.remember || []).map(x => s(x, 200)).filter(Boolean).slice(0, 4) : [];
+    return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, remember, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'busy' });
     if (e instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: 'bad_key' });

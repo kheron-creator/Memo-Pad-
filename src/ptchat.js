@@ -7,7 +7,7 @@ import { supabase } from './cloud.js';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
-const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'] };
+const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'], memory: ['PT remembers', 'g'] };
 const QUADS = [['do', 'Do'], ['schedule', 'Schedule'], ['delegate', 'Delegate'], ['drop', 'Drop']];
 const STARTERS = ['Evening check-in', 'Sweep my mind', 'Log a win', 'How am I doing today?'];
 const MIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -47,13 +47,59 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  return `<div class="pt" id="ptRoot">${hist ? histPart() : `<div class="pthead">${conv && conv.length ? '<button type="button" class="pthbtn" data-new="1">＋ New talk</button>' : ''}<button type="button" class="pthbtn" data-hist="open">🕘 History</button></div>${convPart()}`}</div>`;
+  return `<div class="pt" id="ptRoot">${memView ? memPart() : hist ? histPart() : `<div class="pthead">${conv && conv.length ? '<button type="button" class="pthbtn" data-new="1">＋ New talk</button>' : ''}<button type="button" class="pthbtn" data-hist="open">🕘 History</button><button type="button" class="pthbtn" data-mem="open">🧠 What PT knows</button></div>${convPart()}`}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
   root.querySelectorAll('[data-hist]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.hist; if (v === 'open') openHist(); else if (v === 'close') { hist = null; rerender(); } else if (v === 'days') { hist = { days: hist.days }; rerender(); } else openDay(v); });
+  root.querySelectorAll('[data-mem]').forEach(b => b.onclick = async e => { e.stopPropagation(); const v = b.dataset.mem;
+    if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); } else if (v === 'close') { memView = false; rerender(); } else { await memForget(v); rerender(); } });
+  const mf = root.querySelector('.ptmemadd'); if (mf) mf.onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { await memSave([t]); rerender(); } };
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
   if (!hist) bindConv(root);
+}
+
+// ---------- PT memory: short notes PT keeps about you (preferences, routines, people), read every talk (memopad_pt_memory) ----------
+let mem = null, memErr = '', memView = false;
+async function memLoad() {
+  if (mem) return mem;
+  const q = await supabase.from('memopad_pt_memory').select('id,note,created_at').order('created_at', { ascending: false }).limit(80);
+  memErr = q.error ? (/memopad_pt_memory|relation|schema cache|404/i.test(q.error.message || q.error.code || '') ? 'PT’s memory is almost ready: it needs one setup step in Supabase.' : 'Could not load what PT knows (' + q.error.message + ').') : '';
+  mem = q.error ? [] : q.data; return mem;
+}
+async function memSave(notes) {
+  const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u || !notes?.length) return [];
+  const have = new Set((await memLoad()).map(x => norm(x.note))), add = notes.map(x => String(x).trim().slice(0, 200)).filter(x => x && !have.has(norm(x)));
+  if (!add.length) return [];
+  const r = await supabase.from('memopad_pt_memory').insert(add.map(note => ({ user_id: u, note }))).select('id,note,created_at');
+  if (r.error) return [];
+  mem = [...r.data, ...mem]; return r.data;
+}
+async function memForget(id) { const r = await supabase.from('memopad_pt_memory').delete().eq('id', id); if (r.error) toast('Could not forget that: ' + r.error.message, true); else mem = (mem || []).filter(x => x.id !== id); }
+function memPart() {
+  return `<div class="pthead"><b>What PT knows about you</b><button type="button" class="pthbtn" data-mem="close">Talk to PT</button></div>
+    <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks (your routines, preferences and people) and reads them every time, so it gets to know you. Remove anything that's wrong.</p>
+    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : mem.length ? mem.map(x => `<div class="ptmemrow"><span>${esc(x.note)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
+    ${memErr ? '' : '<form class="ptmemadd"><input type="text" maxlength="200" placeholder="Tell PT something to remember…" aria-label="Something for PT to remember"><button type="submit">Add</button></form>'}</div>`;
+}
+// what they usually do on this weekday: achieved and planned triggers on the same weekday over the last six weeks
+let pat = null, patDay = '';
+async function weekdayPatterns() {
+  const today = localDay(); if (pat && patDay === today) return pat;
+  const days = [1, 2, 3, 4, 5, 6].map(w => addDays(today, -7 * w));
+  const [st, as] = await Promise.all([
+    supabase.from('date_trigger_states').select('on_date,trigger_id').eq('status', 'achieved').in('on_date', days),
+    supabase.from('date_assignments').select('on_date,trigger_id').eq('kind', 'trigger').in('on_date', [...days, today]),
+  ]);
+  const L = await triggerLib().catch(() => []), name = Object.fromEntries(L.map(t => [t.id, t.name]));
+  const done = {}, planned = {}; (st.data || []).forEach(r => { (done[r.trigger_id] ||= new Set()).add(r.on_date); });
+  (as.data || []).forEach(r => { if (r.trigger_id) (planned[r.trigger_id] ||= new Set()).add(r.on_date); });
+  const wd = WD[new Date(today + 'T12:00').getDay()];
+  pat = [...new Set([...Object.keys(done), ...Object.keys(planned)])].filter(id => name[id])
+    .map(id => ({ id, d: done[id]?.size || 0, p: [...(planned[id] || [])].filter(x => x !== today).length, now: planned[id]?.has(today) }))
+    .filter(x => x.d >= 2 || x.p >= 3).sort((a, b) => b.d - a.d || b.p - a.p).slice(0, 25)
+    .map(x => `${name[x.id]}: done ${x.d} of the last 6 ${wd}s${x.now ? ' (planned today)' : ' (NOT on today’s list)'}`);
+  patDay = today; return pat;
 }
 
 // ---------- PT chat history: one thread per day, synced through Supabase (memopad_pt_log) ----------
@@ -108,25 +154,32 @@ export function padGaps() {
     pillars: rated < 6 && { key: 'pillars', label: 'Check in on my pillars', say: 'Check in on my six pillars with me', why: `the Six Pillars (${rated} of 6 rated today)` },
     reflect: hr >= 12 && !P.reflections.length && { key: 'reflect', label: hr < 17 ? 'How’s today going?' : 'Reflect on today', say: hr < 17 ? 'Help me take stock of how today is going' : 'Help me reflect on today', why: 'a reflection (none today): ask it indirectly, e.g. what went well, what they would do differently, what they learned, and file their answer as reflections' },
     journal: !(P.journal || []).some(x => x.on_date === P.day) && { key: 'journal', label: hr < 12 ? 'How am I feeling?' : 'Journal for a minute', say: hr < 12 ? 'Ask me how I’m feeling today' : 'Give me something to journal about', why: 'a journal entry about their feelings and thoughts (none today): invite it indirectly, e.g. how something left them feeling, what is on their mind, and file the answer as journal' },
+    triggers: !(P.trig || []).length ? { key: 'triggers', label: 'Set my triggers', say: 'Which triggers should I do today?', why: `today's triggers (none planned yet): suggest the ones they usually do on a ${WD[wd]}` }
+      : hr >= 12 && P.trig.some(t => !t.done) && { key: 'triggers', label: 'Tick my triggers', say: 'Let’s go through my triggers for today', why: `ticking today's triggers (${P.trig.filter(t => t.done).length} of ${P.trig.length} done)` },
+    sprints: { key: 'sprints', label: 'Next step on a sprint', say: 'What’s the next step on one of my sprints?', why: 'their micro sprints: the next small step on one, or a new sprint for something big on their Mind Sweep tasks' },
+    quotes: !(P.quotes || []).some(x => x.on_date === P.day) && { key: 'quotes', label: 'A quote for today', say: 'Help me find a quote for today', why: 'a quote for today (none yet): something they read, heard or said that is worth keeping' },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
   };
   // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
-  const order = hr < 12 ? ['week', 'gratitude', 'journal', 'sweep', 'pillars']
-    : hr < 17 ? ['week', 'done', 'journal', 'sweep', 'reflect', 'pillars', 'gratitude']
-    : ['reflect', 'journal', 'week', 'done', 'pillars', 'gratitude', 'tomorrow'];
+  const order = hr < 12 ? ['week', 'triggers', 'gratitude', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
+    : hr < 17 ? ['week', 'triggers', 'done', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
+    : ['reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'tomorrow'];
   return order.map(k => g[k]).filter(Boolean);
 }
 function dayHello() {
   const d = new Date(), hr = d.getHours(), wd = d.getDay(), part = hr < 5 ? 'Late night' : hr < 12 ? 'morning' : hr < 17 ? 'afternoon' : 'evening', name = WD[wd];
-  const first = padGaps()[0];
+  const first = padGaps()[0], P0 = getPad() || {};
   const lead = hr < 5 ? `${name}, late night.` : `${name} ${part}.`;
   const ask = !first ? 'Your pad is looking full today. Lovely work. Anything else on your mind?'
     : first.key === 'week' ? (wd === 1 ? "New week. Shall we set it up together, starting with business?" : "Let's get you ready for the week ahead, starting with business.")
     : first.key === 'gratitude' ? 'Shall we start gently? What are you grateful for today?'
-    : first.key === 'sweep' ? "What's on your plate today? Say it all and I'll sort it."
+    : first.key === 'sweep' ? "Let's clear your head. What's on your plate? Say it all and I'll sort it."
     : first.key === 'done' ? "What have you got done so far? Small wins count."
     : first.key === 'reflect' ? 'How did today go? Tell me one thing that went well.'
     : first.key === 'pillars' ? 'How are you feeling in yourself today?'
+    : first.key === 'triggers' ? (P0.trig?.length ? 'How are your triggers going today? Tell me what you’ve done.' : 'Shall we set up today’s triggers? I can suggest the ones you usually do.')
+    : first.key === 'sprints' ? 'What’s the next small step on one of your sprints?'
+    : first.key === 'quotes' ? 'Heard or read anything today worth keeping as a quote?'
     : first.key === 'journal' ? "What's been on your mind today?"
     : 'Shall we plan tomorrow together?';
   return `${lead} ${ask}`;
@@ -253,7 +306,8 @@ async function talk(text) {
   try {
     const entries = await recentEntries().catch(() => []);
     const trigLib = (await triggerLib().catch(() => [])).map(t => t.name).slice(0, 200);
-    r = await ask({ mode: 'talk', entries, library: trigLib, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    const [memory, patterns] = await Promise.all([memLoad().then(m => m.map(x => x.note)).catch(() => []), weekdayPatterns().catch(() => [])]);
+    r = await ask({ mode: 'talk', entries, library: trigLib, memory, patterns, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();
@@ -263,7 +317,8 @@ async function talk(text) {
   const saved = [];
   for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
   const acted = await doActions(r.actions || []);
-  m.items = [...saved, ...acted]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  const learnt = await memSave(r.remember || []).catch(() => []);
+  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: x.note }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
   logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }

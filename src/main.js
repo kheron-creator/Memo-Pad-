@@ -2775,23 +2775,30 @@ $('padList').addEventListener('click', async e => {
 // Swipe a little to show Delete, swipe far to delete at once. Every delete offers UNDO.
 let padSw = null, padSwAt = 0;
 const swClose = (except) => $('padList').querySelectorAll('.prw.swo').forEach(w => { if (w !== except) { w.classList.remove('swo'); w.style.removeProperty('--sx'); } });
-$('padList').addEventListener('pointerdown', e => {
+// iPhone Safari/Chrome often cancel pointer events once a finger moves, so touch uses touch events
+// (touchmove is not passive, so a sideways swipe can stop the page from taking the gesture).
+const swStart = (e, x, y) => {
   const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]');
-  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); return; }
-  swClose(w); padSw = { w, k: r.dataset.k, id: r.dataset.id, x: e.clientX, y: e.clientY, dx: w.classList.contains('swo') ? -84 : 0, base: w.classList.contains('swo') ? -84 : 0, on: false };
-});
-addEventListener('pointermove', e => {
-  const s = padSw; if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y;
-  if (!s.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { padSw = null; return; } if (Math.abs(dx) < 10) return; s.on = true; s.w.classList.add('swing'); }
-  s.dx = Math.min(0, Math.max(-s.w.clientWidth * 0.8, s.base + dx)); s.w.style.setProperty('--sx', s.dx + 'px');
-}, true);
-const swEnd = e => {
+  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
+  swClose(w); const o = w.classList.contains('swo') ? -84 : 0; padSw = { w, k: r.dataset.k, id: r.dataset.id, x, y, dx: o, base: o, on: false };
+};
+const swMove = (x, y) => {
+  const s = padSw; if (!s) return false; const dx = x - s.x, dy = y - s.y;
+  if (!s.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { padSw = null; return false; } if (Math.abs(dx) < 10) return false; s.on = true; s.w.classList.add('swing'); }
+  s.dx = Math.min(0, Math.max(-s.w.clientWidth * 0.9, s.base + dx)); s.w.style.setProperty('--sx', s.dx + 'px'); return true;
+};
+const swEnd = () => {
   const s = padSw; padSw = null; if (!s || !s.on) return; padSwAt = Date.now(); s.w.classList.remove('swing');
-  if (s.dx < -Math.min(170, s.w.clientWidth * 0.45)) { s.w.style.setProperty('--sx', -s.w.clientWidth + 'px'); setTimeout(() => padDel(s.k, s.id), 160); }
-  else if (s.dx < -50) { s.w.classList.add('swo'); s.w.style.setProperty('--sx', '-84px'); }
+  if (s.dx < -Math.max(120, s.w.clientWidth * 0.7)) { s.w.style.setProperty('--sx', -s.w.clientWidth + 'px'); setTimeout(() => padDel(s.k, s.id), 160); }
+  else if (s.dx < -40) { s.w.classList.add('swo'); s.w.style.setProperty('--sx', '-84px'); }
   else { s.w.classList.remove('swo'); s.w.style.removeProperty('--sx'); }
 };
-addEventListener('pointerup', swEnd, true); addEventListener('pointercancel', swEnd, true);
+$('padList').addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') swStart(e, e.clientX, e.clientY); });
+addEventListener('pointermove', e => { if (e.pointerType !== 'touch') swMove(e.clientX, e.clientY); }, true);
+addEventListener('pointerup', e => { if (e.pointerType !== 'touch') swEnd(); }, true); addEventListener('pointercancel', e => { if (e.pointerType !== 'touch') swEnd(); }, true);
+$('padList').addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length === 1) swStart(e, t.clientX, t.clientY); else padSw = null; }, { passive: true });
+addEventListener('touchmove', e => { const t = e.touches[0]; if (padSw && t && swMove(t.clientX, t.clientY) && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
+addEventListener('touchend', swEnd, true); addEventListener('touchcancel', swEnd, true);
 // the click that follows a swipe must not tick the row or open/fold a card
 document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !e.target.closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pswdel'); if (!b) return; e.preventDefault(); e.stopPropagation(); const r = b.closest('.prw')?.querySelector('.prow'); if (r) padDel(r.dataset.k, r.dataset.id); }, true);

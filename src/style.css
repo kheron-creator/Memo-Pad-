@@ -1485,3 +1485,10 @@ body.padmode .title .sub{display:none}
 .ptpt.ptfmt p{margin:0 0 9px}
 .ptpt.ptfmt p:last-child{margin-bottom:0}
 .ptpt.ptfmt .ptq{font-weight:700;color:#fff;margin-top:12px}
+/* swipe left to delete a trigger or a to-do */
+.prw{position:relative;overflow:hidden;touch-action:pan-y}
+.prw > :not(.pswdel){transform:translateX(var(--sx,0));transition:transform .2s ease;background:inherit;position:relative;z-index:1}
+.prw.swing > :not(.pswdel){transition:none}
+.prw:has(.pswdel){background:#141417}
+.pswdel{position:absolute;right:0;top:0;bottom:0;width:84px;border:0;background:#e5484d;color:#fff;font-weight:700;font-size:14px;cursor:pointer;z-index:0}
+.prw:not(.swo):not(.swing) .pswdel{visibility:hidden}

@@ -2186,7 +2186,7 @@ async function padLoad() {
     const busy = {}; [...(ws.data || []), ...(wd.data || [])].forEach(r => { busy[r.on_date] = (busy[r.on_date] || 0) + 1; });
     const sm = Object.fromEntries((st.data || []).map(x => [x.trigger_id, x]));
     padData = {
-      day, lib: lib.data || [], busy, pweek: pw.data || [], carry: yc, trig: trig.map(t => ({ id: t.id, name: t.name, at: sm[t.id]?.updated_at || '', done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
+      day, asg: as.data || [], lib: lib.data || [], busy, pweek: pw.data || [], carry: yc, trig: trig.map(t => ({ id: t.id, name: t.name, at: sm[t.id]?.updated_at || '', done: sm[t.id]?.status === 'achieved', times: sm[t.id]?.status === 'achieved' ? sm[t.id].times_done || 1 : 0 })),
       sweep: (ms.data || []).sort((a, b) => (a.status === b.status ? 0 : a.status === 'todo' ? -1 : 1) || ((a.sort_order ?? 1e9) - (b.sort_order ?? 1e9)) || (a.on_date < b.on_date ? 1 : -1)),
       done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])), pnotes: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.notes || ''])),
     };
@@ -2198,7 +2198,7 @@ const PAD_PEN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" str
 let padEdit = null; // { k, id } of the line being edited
 const padEditBox = (k, id, text) => `<form class="padedit" data-k="${k}" data-id="${id}"><input type="text" maxlength="500" value="${esc(text)}" enterkeyhint="done" autocomplete="off" aria-label="Edit"><button type="submit">Save</button><button type="button" class="pcancel">Cancel</button></form>`;
 const padPenBtn = (k, id) => `<button type="button" class="pedit" data-k="${k}" data-id="${id}" aria-label="Edit">${PAD_PEN}</button>`;
-const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw"><button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}</div>`;
+const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}</div>`;
 const padText = (kind, x, inner) => padEdit && padEdit.k === kind && padEdit.id === x.id ? padEditBox(kind, x.id, x.title) : `<div class="pq${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}"><div class="pqt">${inner}</div>${padPenBtn(kind, x.id)}</div>`;
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -2766,11 +2766,58 @@ $('padView').addEventListener('pointerdown', e => e.stopPropagation()); $('padVi
 $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
   if (e.target.closest('.pcancel')) { padEdit = null; padRender(); return; }
-  const r = e.target.closest('.prow'); if (!r || !padData || r.disabled) return;
+  const r = e.target.closest('.prow'); if (!r || !padData || r.disabled || Date.now() - padSwAt < 450 || r.closest('.prw.swo')) return;
   r.disabled = true;
   try { await padTick(r.dataset.k, r.dataset.id, true); }
   catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); r.disabled = false; }
 });
+// ---------- swipe left to delete a trigger (from this day) or a to-do (Kheron) ----------
+// Swipe a little to show Delete, swipe far to delete at once. Every delete offers UNDO.
+let padSw = null, padSwAt = 0;
+const swClose = (except) => $('padList').querySelectorAll('.prw.swo').forEach(w => { if (w !== except) { w.classList.remove('swo'); w.style.removeProperty('--sx'); } });
+$('padList').addEventListener('pointerdown', e => {
+  const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]');
+  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); return; }
+  swClose(w); padSw = { w, k: r.dataset.k, id: r.dataset.id, x: e.clientX, y: e.clientY, dx: w.classList.contains('swo') ? -84 : 0, base: w.classList.contains('swo') ? -84 : 0, on: false };
+});
+addEventListener('pointermove', e => {
+  const s = padSw; if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y;
+  if (!s.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { padSw = null; return; } if (Math.abs(dx) < 10) return; s.on = true; s.w.classList.add('swing'); }
+  s.dx = Math.min(0, Math.max(-s.w.clientWidth * 0.8, s.base + dx)); s.w.style.setProperty('--sx', s.dx + 'px');
+}, true);
+const swEnd = e => {
+  const s = padSw; padSw = null; if (!s || !s.on) return; padSwAt = Date.now(); s.w.classList.remove('swing');
+  if (s.dx < -Math.min(170, s.w.clientWidth * 0.45)) { s.w.style.setProperty('--sx', -s.w.clientWidth + 'px'); setTimeout(() => padDel(s.k, s.id), 160); }
+  else if (s.dx < -50) { s.w.classList.add('swo'); s.w.style.setProperty('--sx', '-84px'); }
+  else { s.w.classList.remove('swo'); s.w.style.removeProperty('--sx'); }
+};
+addEventListener('pointerup', swEnd, true); addEventListener('pointercancel', swEnd, true);
+// the click that follows a swipe must not tick the row or open/fold a card
+document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !e.target.closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
+$('padList').addEventListener('click', e => { const b = e.target.closest('.pswdel'); if (!b) return; e.preventDefault(); e.stopPropagation(); const r = b.closest('.prw')?.querySelector('.prow'); if (r) padDel(r.dataset.k, r.dataset.id); }, true);
+async function padDel(k, id, quiet) {
+  if (!padData || !user) return; const u = user.id, day = padData.day;
+  try {
+    if (k === 'sweep') {
+      const i = padData.sweep.findIndex(y => y.id === id), x = padData.sweep[i]; if (!x) return;
+      const full = await supabase.from('mind_sweep_items').select('*').eq('id', id).eq('user_id', u).single();
+      const q = await supabase.from('mind_sweep_items').delete().eq('id', id).eq('user_id', u); if (q.error) throw q.error;
+      padData.sweep.splice(i, 1); padRender();
+      undoToast(`Deleted: ${x.title}`, async () => { const row = full.data || { id: x.id, user_id: u, on_date: x.on_date, title: x.title, status: x.status, sort_order: x.sort_order, priority: x.priority };
+        const r = await supabase.from('mind_sweep_items').insert(row).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) { toast('Could not bring it back: ' + r.error.message, true); return; }
+        padData.sweep.splice(Math.min(i, padData.sweep.length), 0, r.data); padRender(); toast('Back ✓', false, 1400); });
+    } else {
+      const t = padData.trig.find(y => y.id === id); if (!t) return;
+      const mine = (padData.asg || []).filter(a => a.kind === 'trigger' && a.trigger_id === id);
+      if (!mine.length) { padRender(); toast(`${t.name} comes from a scenario planned today. Remove the scenario in Plan your day (＋).`, false, 4500); return; }
+      const q = await supabase.from('date_assignments').delete().eq('user_id', u).eq('on_date', day).eq('kind', 'trigger').eq('trigger_id', id); if (q.error) throw q.error;
+      padData.asg = padData.asg.filter(a => !mine.includes(a)); const ti = padData.trig.indexOf(t); padData.trig.splice(ti, 1); padRender();
+      undoToast(`Removed from ${day === dayOf() ? 'today' : 'this day'}: ${t.name}`, async () => {
+        const r = await supabase.from('date_assignments').insert(mine.map(a => ({ user_id: u, on_date: day, kind: 'trigger', trigger_id: id, position: a.position }))); if (r.error) { toast('Could not bring it back: ' + r.error.message, true); return; }
+        padData.asg.push(...mine); padData.trig.splice(Math.min(ti, padData.trig.length), 0, t); padRender(); toast('Back ✓', false, 1400); });
+    }
+  } catch (err) { padRender(); toast('Could not delete that: ' + (err.message || err), true); }
+}
 // tick or untick a trigger / Mind Sweep item. Every change offers UNDO for a few seconds (Kheron: grace for accidental ticks)
 async function padTick(k, id, offerUndo) {
   const day = padData.day, u = user.id; let name = '', now = false;

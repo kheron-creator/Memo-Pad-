@@ -2121,7 +2121,7 @@ async function quoteToPad(f, title) {
 const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars']];
 // Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
 const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'reflections', 'gratitude'], ['pillars', 'quotes', 'notes']];
-const PAD_TAB = { pillars: 'Six Pillars' };
+const PAD_TAB = { pillars: 'Six Pillars', sweep: 'Mind Sweep tasks' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';

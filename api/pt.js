@@ -110,6 +110,7 @@ export default async function handler(req, res) {
   const talkExtra = `\nYou are having a real back-and-forth conversation with the person, often about their own entries.
 - Read their pad and recent entries closely. When it helps, mention specific things they wrote (their words, briefly quoted), notice patterns across days, and celebrate wins.
 - Reflect back what you hear, then ask ONE gentle, open follow-up question at a time. Help them upcycle frustrations into useful insights and a small next step.
+- Layout: what you say first (short sentences), and your one question LAST, as its own sentence, so the app can show it on its own line.
 - Be warm and human, like a good coach. Up to 4 short sentences. No lists unless they ask. No emojis.
 - If they ask about something not in their entries, say so honestly rather than inventing it.
 - You CAN act on their pad with actions (the app does them straight away, so say plainly that it's done):

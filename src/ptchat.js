@@ -20,8 +20,9 @@ const fromUrl = new URLSearchParams(location.search).get('look');
 let look = fromUrl === '3' || fromUrl === '6' ? fromUrl : localStorage.getItem('mp.ptlook') || '6';
 localStorage.setItem('mp.ptlook', look);
 
+let goTo = () => {}, tickSweep = async () => false;
 let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {}, openPt = () => {}, reload = () => {};
-export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; }
+export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; goTo = o.go || goTo; tickSweep = o.tickSweep || tickSweep; }
 
 // practice copies of today's pad, so the cards can be used without saving anything
 let prac = null;
@@ -56,6 +57,7 @@ export function ptMount() {
     if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); } else if (v === 'close') { memView = false; rerender(); } else { await memForget(v); rerender(); } });
   const mf = root.querySelector('.ptmemadd'); if (mf) mf.onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { await memSave([t]); rerender(); } };
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
+  bindGo(root);
   if (!hist) bindConv(root);
 }
 
@@ -127,7 +129,7 @@ function histPart() {
     const rows = hist.rows;
     return `<div class="pthead"><button type="button" class="pthbtn" data-hist="days">‹ All days</button><b>${esc(dayName(hist.day))}</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
       <div class="ptthread">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
-        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt">${esc(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span><span class="ptok">✓</span></div>`; }).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
+        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt ptfmt">${fmtReply(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(chipRow).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
   }
   const days = hist.days;
   return `<div class="pthead"><b>Your PT threads</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
@@ -228,6 +230,7 @@ async function doActions(acts) {
         const L = await triggerLib(), t = L.find(x => norm(x.name) === norm(a.name)) || L.find(x => norm(x.name).includes(norm(a.name)) || norm(a.name).includes(norm(x.name))); if (!t) continue;
         const times = Math.max(1, Math.min(20, +a.value || 1));
         const r = await supabase.from('date_trigger_states').upsert({ user_id: u, on_date: today, trigger_id: t.id, status: 'achieved', times_done: times, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,trigger_id' }); if (r.error) throw r.error;
+        const P = getPad(); if (P && !P.done.some(d => d.title === t.name)) await supabase.from('writing_entries').insert({ user_id: u, on_date: today, kind: 'done', title: t.name.slice(0, 500), notes: 'Trigger · MemoPad' });
         done.push({ kind: 'tick', text: t.name + (times > 1 ? ` ×${times}` : '') });
       } else if (a.type === 'rate_pillar') {
         const p = norm(a.name).split(' ')[0], v = Math.round(+a.value); if (!PILL.includes(p) || !(v >= 1 && v <= 10)) continue;
@@ -252,10 +255,34 @@ async function recentEntries() {
   recent = q.error ? [] : q.data.map(x => ({ d: x.on_date, k: x.kind, t: x.title, n: x.notes && x.notes !== x.title && !/^(MemoPad|Ticked off in MemoPad|Added in MemoPad)$/.test(x.notes) ? String(x.notes).slice(0, 400) : undefined }));
   recentAt = Date.now(); return recent;
 }
+// a filed entry in the chat is tappable: it opens that tab with the entry lit up; an open Mind Sweep task can be ticked right here (it goes on the Done list)
+const nrm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Kheron: PT's reply laid out so it's easy to take in: what PT says in short lines, then the question on its own line in bold
+function fmtReply(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  const paras = t.includes('\n') ? t.split(/\n+/) : [t];
+  const sents = paras.flatMap(p => p.match(/[^.!?]+(?:[.!?]+["'”’)]*|$)\s*/g) || [p]).map(x => x.trim()).filter(Boolean);
+  let q = sents.length; while (q > 0 && /\?["'”’)]*$/.test(sents[q - 1])) q--;
+  if (q === sents.length || q === 0) q = sents.length > 1 && /\?/.test(sents[sents.length - 1]) ? sents.length - 1 : q;
+  const say = sents.slice(0, q), ask = sents.slice(q);
+  const lines = []; for (let i = 0; i < say.length; i += 2) lines.push(say.slice(i, i + 2).join(' '));
+  return lines.map(l => `<p>${esc(l)}</p>`).join('') + (ask.length ? `<p class="ptq">${esc(ask.join(' '))}</p>` : '');
+}
+function chipRow(x) {
+  const k = KIND[x.kind] || [x.kind, 'b'], P = getPad();
+  const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.text));
+  const tick = open ? `<button type="button" class="ptftk${open.status === 'achieved' ? ' on' : ''}" data-tk="${esc(x.text)}" aria-label="${open.status === 'achieved' ? 'Done' : 'Tick it off'}"></button>` : '<span class="ptok">✓</span>';
+  const go = x.kind === 'memory' ? 'data-mem="open"' : `data-go="${esc(x.kind)}" data-gt="${esc(x.text)}"`;
+  return `<div class="ptf ptgo" ${go} role="button" tabindex="0"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${tick}<span class="ptarr">›</span></div>`;
+}
+function bindGo(root) {
+  root.querySelectorAll('[data-tk]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (b.classList.contains('on')) return; b.disabled = true; try { if (await tickSweep(b.dataset.tk)) { b.classList.add('on'); } } catch (err) { toast('Could not tick that: ' + (err.message || err), true); } b.disabled = false; });
+  root.querySelectorAll('.ptgo[data-go]').forEach(b => b.onclick = e => { e.stopPropagation(); hist = null; goTo(b.dataset.go, b.dataset.gt); });
+}
 function bubble(m, i) {
   if (m.role === 'user') return `<div class="ptu">${esc(m.text)}</div>`;
   const items = m.items || [];
-  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : ''}${m.err ? ' err' : ''}" data-ci="${i}">${esc(m.shown ?? m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span><span class="ptok">✓</span></div>`; }).join('')}</div>` : ''}</div></div>`;
+  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : m.err ? ' err' : ' ptfmt'}" data-ci="${i}">${m.typing || m.err ? esc(m.shown ?? m.text) : fmtReply(m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(chipRow).join('')}</div>` : ''}</div></div>`;
 }
 function convPart() {
   if (h.target !== 'pt') { if (h.state === 'listening') stopRec(); h = fresh('pt'); }

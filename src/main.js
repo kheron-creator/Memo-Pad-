@@ -2704,7 +2704,25 @@ function padRender(msg) {
 }
 // day arrows and date picker on the Pad
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });
-ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
+// tap something PT filed in the chat: jump to that tab and light the entry up
+const GO_SEC = { sweep: 'sweep', journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', done: 'done', quotes: 'quotes', trigger: 'today', tick: 'today', pillar: 'pillars' };
+function padGo(kind, text) {
+  const sec = GO_SEC[kind]; if (!sec) return;
+  padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec); padRender();
+  const L = $('padList'); if (!L) return; L.scrollTop = 0;
+  const want = String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/ · .*$/, '').replace(/ ×\d+$/, '').trim().slice(0, 40);
+  const els = [...L.querySelectorAll('.ptx, .pqt, .pjt, summary, .pilnotes li, .pilrow b, .tdtxt, button')];
+  const hit = want && els.find(el => el.textContent.toLowerCase().replace(/\s+/g, ' ').includes(want));
+  if (!hit) return; const box = hit.closest('.prw, .pq, details, .pilrow, .eit, li') || hit;
+  if (box.tagName === 'DETAILS') box.open = true;
+  box.scrollIntoView({ block: 'center', behavior: 'smooth' }); box.classList.add('pflash'); setTimeout(() => box.classList.remove('pflash'), 2200);
+}
+async function padTickSweepByTitle(title) {
+  const n = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const x = padData?.sweep.find(y => y.status === 'todo' && n(y.title) === n(title)); if (!x) return false;
+  await padTick('sweep', x.id, true); return true;
+}
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {
@@ -2756,6 +2774,10 @@ async function padTick(k, id, offerUndo) {
     const next = !t.done, row = { user_id: u, on_date: day, trigger_id: id, status: next ? 'achieved' : 'todo', times_done: 1, updated_at: new Date().toISOString() };
     const q = await supabase.from('date_trigger_states').upsert(row, { onConflict: 'user_id,on_date,trigger_id' }); if (q.error) throw q.error;
     t.done = next; t.times = next ? 1 : 0; name = t.name; now = next;
+    // Kheron: whatever you actually do goes on the Done list too (untick takes it off again)
+    const dk = 't:' + id;
+    if (now && !padData.done.some(d => d.title === t.name)) { const w = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind: 'done', title: t.name.slice(0, 500), notes: 'Trigger · MemoPad' }).select('id,title,created_at').single(); if (!w.error) { padDone[dk] = w.data.id; padData.done.unshift(w.data); } }
+    else if (!now && padDone[dk]) { await supabase.from('writing_entries').delete().eq('id', padDone[dk]).eq('user_id', u); padData.done = padData.done.filter(d => d.id !== padDone[dk]); delete padDone[dk]; }
   } else {
     const x = padData.sweep.find(y => y.id === id); if (!x) return;
     const next = x.status === 'todo' ? 'achieved' : 'todo';

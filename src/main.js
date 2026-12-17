@@ -2330,9 +2330,10 @@ const pillarSliders = (full) => { const g = padData.checkins?.[0]?.ratings || nu
   const tick = o != null ? `<b class="pghost" style="left:calc(${(o - 1) / 9} * (100% - 22px) + 10px)"></b>` : '';
   const chg = o != null && v != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : '';
   const row = `<label class="ppil${v == null ? ' unset' : ''}${full ? ' pfull' : ''}"><span>${p[0].toUpperCase() + p.slice(1)}</span><span class="prng"><input type="range" min="1" max="10" step="1" value="${v ?? 5}" data-p="${p}" aria-label="${p} rating">${tick}</span><em>${v ?? '–'}${chg}</em>${full ? `<button type="button" class="pilmic${pilPt.open === p ? ' on' : ''}" data-pm="${p}" aria-label="Talk to PT about ${p}">${SpeechRec ? PAD_MIC : '✦'}</button>` : ''}</label>`;
-  if (!full) return row;
+  const why = pilWhy?.p === p ? pilWhyBox(p) : '';
+  if (!full) return row + why;
   const ns = pilNotes(p);
-  return `<div class="pilrow">${row}${ns.length ? `<ul class="pilnotes">${ns.map((n, i) => `<li>${esc(n)}<button type="button" class="pilx" data-px="${p}" data-i="${i}" aria-label="Remove">×</button></li>`).join('')}</ul>` : ''}${pilPt.open === p ? `<form class="padadd pilpt pilone" data-k="pilpt" data-p="${p}"><input type="text" maxlength="1000" placeholder="${pilPt.busy === p ? 'Sorting…' : `Say or type anything for ${p}`}" enterkeyhint="done" autocomplete="off"${pilPt.busy ? ' disabled' : ''}>${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Sort with PT">✦</button></form>` : ''}</div>`; }).join('')
+  return `<div class="pilrow">${row}${why}${ns.length ? `<ul class="pilnotes">${ns.map((n, i) => `<li>${esc(n)}<button type="button" class="pilx" data-px="${p}" data-i="${i}" aria-label="Remove">×</button></li>`).join('')}</ul>` : ''}${pilPt.open === p ? `<form class="padadd pilpt pilone" data-k="pilpt" data-p="${p}"><input type="text" maxlength="1000" placeholder="${pilPt.busy === p ? 'Sorting…' : `Say or type anything for ${p}`}" enterkeyhint="done" autocomplete="off"${pilPt.busy ? ' disabled' : ''}>${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Sort with PT">✦</button></form>` : ''}</div>`; }).join('')
   + (g ? `<div class="ckhint">White tick = your first check-in today (${ckTime(padData.checkins[0].at)})</div>` : ''); };
 // Six Pillars check-ins (Kheron): every save keeps a timed snapshot, so the day builds a timeline of how you feel
 const ckTime = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -2959,6 +2960,19 @@ async function pilAsk(text, focus) {
     pilPt.busy = ''; pilPt.open = ''; padRender(); return true;
   } catch (err) { pilPt.busy = ''; padRender(); toast('PT couldn’t sort that: ' + (err.message || err), true); return false; }
 }
+// why did it move? one line (typed or said), saved as "↑ 6→8 · 14:05 · reason" in that pillar's notes
+var pilWhy = null;
+const pilWhyBox = p => { const w = pilWhy, up = w.to > w.from;
+  return `<form class="padadd pilwhy ${up ? 'up' : 'dn'}" data-p="${p}"><span class="pwlab">${up ? '↑' : '↓'} ${w.from}→${w.to} · why?</span><input type="text" maxlength="300" placeholder="${up ? 'What lifted it?' : 'What brought it down?'}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Say why">${PAD_MIC}</button>` : ''}<button type="submit">Save</button><button type="button" class="pwskip" data-pwskip="1" aria-label="Skip">✕</button></form>`; };
+$('padList').addEventListener('click', e => { if (!e.target.closest('[data-pwskip]')) return; e.preventDefault(); e.stopPropagation(); padMicStop(); pilWhy = null; padRender(); }, true);
+$('padList').addEventListener('submit', async e => {
+  const f = e.target.closest('.pilwhy'); if (!f) return;
+  e.preventDefault(); e.stopImmediatePropagation(); padMicStop();
+  const inp = f.querySelector('input'), text = inp.value.trim(), w = pilWhy; if (!text || !w || !padData || !user) return; inp.disabled = true;
+  const line = `${w.to > w.from ? '↑' : '↓'} ${w.from}→${w.to} · ${ckTime(Date.now())} · ${text.slice(0, 300)}`;
+  try { await pilSaveNotes({ [w.p]: [...pilNotes(w.p), line].join('\n') }, {}); pilWhy = null; padRender(); toast(`Saved to ${pLbl(w.p)} ✓`, false, 1600); }
+  catch (err) { inp.disabled = false; toast('Could not save that: ' + (err.message || err), true); }
+});
 $('padList').addEventListener('submit', async e => {
   const f = e.target.closest('.pilpt'); if (!f) return;
   e.preventDefault(); e.stopImmediatePropagation(); padMicStop();
@@ -3008,6 +3022,8 @@ $('padList').addEventListener('change', async e => {
   const p = r.dataset.p, v = +r.value, was = padData.pillars[p]; padData.pillars[p] = v;
   const q = await supabase.from('pillar_entries').upsert({ user_id: user.id, on_date: padData.day, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' });
   if (q.error) { padData.pillars[p] = was; toast('Could not save that rating: ' + q.error.message, true); padRender(); return; }
+  // moved it again today: ask why it went up or down (Kheron), saved into that pillar's notes
+  if (was != null && was !== v) { pilWhy = { p, from: was, to: v }; padRender(); $('padList').querySelector('.pilwhy input')?.focus({ preventScroll: true }); }
   if (was != null && was - v >= 3) toast(`${p[0].toUpperCase() + p.slice(1)} dropped ${was - v} points. Be gentle with yourself today.`, false, 4000);
   else toast(`${p[0].toUpperCase() + p.slice(1)}: ${v} saved ✓`, false, 1800);
 });

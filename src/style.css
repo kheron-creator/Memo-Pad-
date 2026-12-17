@@ -1454,3 +1454,10 @@ body.padmode .title .sub{display:none}
 .pkgrp{margin-bottom:6px}
 .pkgh{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:1;background:#141416;padding:8px 2px 4px;font-size:12.5px;font-weight:700;letter-spacing:.04em;color:#bdbdc2;border-bottom:1px solid #24242a}
 .pkgh button{background:none;border:1px solid #2f2f36;color:#8ff5b0;border-radius:12px;padding:2px 10px;font-size:12px;cursor:pointer}
+/* why did this pillar move? */
+.pilwhy{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 10px;padding:8px;border-radius:12px;background:#ffffff08;border:1px solid #2a2a30}
+.pilwhy.up{border-color:#25DD5F55}.pilwhy.dn{border-color:#E1019555}
+.pilwhy .pwlab{flex-basis:100%;font-size:12.5px;font-weight:700;color:#bdbdc2}
+.pilwhy.up .pwlab{color:#8ff5b0}.pilwhy.dn .pwlab{color:#ff7ac8}
+.pilwhy input{flex:1;min-width:0}
+.pilwhy .pwskip{background:none;border:0;color:#777;font-size:16px;padding:0 6px;cursor:pointer}

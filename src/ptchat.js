@@ -47,13 +47,13 @@ async function padExtra() {
   const nudges = [];
   overdue.slice(0, 3).forEach(x => nudges.push(`overdue to-do: "${x.title}" (was for ${dd(x.on_date)})`));
   sprints.filter(x => x.quiet_days >= 3 && x.next).slice(0, 2).forEach(x => nudges.push(`sprint gone quiet: "${x.name}" (${x.quiet_days} days), next step "${x.next}"`));
-  if (hr >= 17) now.slice(0, 3).forEach(x => nudges.push(`still open today, could go on tomorrow: "${x.title}"`));
-  if (hr < 12 && later.some(x => x.on_date === addDays(today, 1))) nudges.push(`tomorrow already has: ${later.filter(x => x.on_date === addDays(today, 1)).map(x => '"' + x.title + '"').slice(0, 3).join(', ')}`);
+  // quick wins: the shortest open to-dos for now (overdue first) and each sprint's next step, so PT can offer one easy thing to do now
+  const quick_wins = [...overdue, ...now].sort((a, b) => a.title.length - b.title.length).slice(0, 4).map(x => x.title).concat(sprints.filter(x => x.next).slice(0, 2).map(x => `${x.next} (sprint: ${x.name})`));
   return {
     todo_overdue: overdue.slice(0, 10).map(x => `${x.title} (${dd(x.on_date)})`), todo_later: later.slice(0, 12).map(x => `${x.title} (${dd(x.on_date)})`),
     sprints: sprints.slice(0, 8).map(x => `${x.name}: ${x.done}/${x.of} steps${x.next ? `, next "${x.next}"` : ''}`),
     notes: (P.notes || []).slice(0, 12).map(x => x.title), pillar_notes_today: P.pnotes || {}, quotes_recent: (P.quotes || []).slice(0, 5).map(x => x.title),
-    held, nudges,
+    held, nudges, quick_wins,
   };
 }
 export async function ptAsk(body) { return ask(body); }
@@ -185,13 +185,13 @@ export function padGaps() {
     quotes: !(P.quotes || []).some(x => x.on_date === P.day) && { key: 'quotes', label: 'A quote for today', say: 'Help me find a quote for today', why: 'a quote for today (none yet): something they read, heard or said that is worth keeping' },
     winddown: hr >= 19 && { key: 'winddown', label: 'Wind down with me', say: 'Wind down with me', why: 'an evening wind-down: replay today’s wins, then one gratitude and one reflection' },
     weekly: (wd === 0 || (wd === 6 && hr >= 17)) && { key: 'weekly', label: 'Weekly review', say: 'Do my weekly review with me', why: 'the weekly review: their week in pillars, wins and quotes, then plan Monday’s triggers' },
-    moveon: hr >= 17 && open > 0 && { key: 'moveon', label: 'Move what’s left to tomorrow', say: 'Help me move what’s left today to tomorrow', why: `what's still open today (${open} to-dos): gently offer to put the ones that can wait on tomorrow (move_sweep)` },
+    quick: open > 0 && hr < 22 && { key: 'quick', label: 'A quick win now', say: 'Give me a quick win I can do now', why: `a quick win: one small, easy to-do or sprint step they could do in the next few minutes (${open} open)` },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
   };
   // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
-  let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
-    : hr < 17 ? ['week', 'triggers', 'done', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
-    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'moveon', 'tomorrow'];
+  let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'quick', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
+    : hr < 17 ? ['week', 'triggers', 'done', 'quick', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
+    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quick', 'quotes', 'tomorrow'];
   if (g.weekly) order.unshift('weekly');
   return order.map(k => g[k]).filter(Boolean);
 }

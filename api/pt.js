@@ -28,11 +28,11 @@ const PILL = { type: 'object', additionalProperties: false, required: ['reply', 
   reply: { type: 'string' },
   items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['pillar', 'text', 'rating'], properties: { pillar: { type: 'string', enum: PILS }, text: { type: 'string' }, rating: { type: 'integer' } } } },
 } };
-const ACTS = ['add_trigger', 'tick_trigger', 'rate_pillar', 'tick_sweep'];
+const ACTS = ['add_trigger', 'tick_trigger', 'rate_pillar', 'tick_sweep', 'add_sweep', 'move_sweep', 'add_note', 'pillar_note', 'add_sprint', 'add_sprint_step', 'hold', 'resolve_hold'];
 const TALK = { type: 'object', additionalProperties: false, required: ['items', 'reply', 'actions', 'remember'], properties: {
   reply: { type: 'string' },
   items: SORT.properties.items,
-  actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'name', 'dates', 'value'], properties: { type: { type: 'string', enum: ACTS }, name: { type: 'string' }, dates: { type: 'array', items: { type: 'string' } }, value: { type: 'integer' } } } },
+  actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'name', 'dates', 'value', 'text'], properties: { type: { type: 'string', enum: ACTS }, name: { type: 'string' }, dates: { type: 'array', items: { type: 'string' } }, value: { type: 'integer' }, text: { type: 'string' } } } },
   remember: { type: 'array', items: { type: 'string' } },
 } };
 const STEPS = { type: 'object', additionalProperties: false, required: ['reply', 'steps'], properties: {
@@ -66,7 +66,7 @@ export default async function handler(req, res) {
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
   const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : 'chat';
-  const pad = s(JSON.stringify(b?.pad || {}), 6000);
+  const pad = s(JSON.stringify(b?.pad || {}), 9000);
   const now = s(b?.now, 40);
   let messages;
   const entries = s(JSON.stringify(Array.isArray(b?.entries) ? b.entries.slice(0, 120) : []), 14000);
@@ -118,8 +118,18 @@ export default async function handler(req, res) {
   add_trigger: add a trigger and plan it. name = short trigger name in their words (reuse the exact library name if one matches). dates = list of days: "today", "tomorrow" or YYYY-MM-DD (up to 31; for "every day this week" list each date). If they don't say when, use ["today"]. value = 0.
   tick_trigger: mark a trigger done today. name = the trigger. value = how many times (1 if not said).
   rate_pillar: name = one of mentally, emotionally, professionally, physically, socially, romantically. value = 1 to 10.
-  tick_sweep: tick off an open Mind Sweep item. name = the item as written in mind_sweep_open.
-  Only act when they ask for it or clearly say they did it. Never claim you can't add triggers.
+  tick_sweep: tick off an open To-do (Mind Sweep) item. name = the item as written in mind_sweep_open.
+  add_sweep: add a to-do with a day. name = the task in their words. dates = [the day it should be done: "today", "tomorrow" or YYYY-MM-DD]. Use this (not a sweep item) whenever a day is mentioned or agreed.
+  move_sweep: put an existing open to-do on another day. name = the item as written in the pad (mind_sweep_open, overdue or later). dates = [new day].
+  add_note: save a note in their Notes (how-tos, ideas, lists, anything to come back to that isn't a feeling or a task). name = a short title. text = the full note in their words.
+  pillar_note: a note under one of the Six Pillars for today (what's behind a rating, or what would lift it). name = the pillar. text = the note in their words.
+  add_sprint: start a micro sprint for something bigger with several steps. name = the sprint name. text = its first small steps, separated by " | " (3 to 6 steps, each a few words, the first one doable today).
+  add_sprint_step: add a step to one of their sprints. name = the sprint name as in sprints. text = the step.
+  hold: when you are NOT sure where something goes, or what they meant (which day, which section, a to-do or just a thought), don't guess: hold it and ask one short question. name = your best guess of the section. text = what they said, in their words. It is kept safe (they can see it under "What PT knows") until it is sorted.
+  resolve_hold: once a held thing is filed (or they say drop it), remove it from held. name = the held text exactly as in held. In the same turn, file it with the right item or action.
+  Only act when they ask for it or clearly say they did it. Never claim you can't add triggers, to-dos, notes or sprints. Everything filed must land in the right place: to-dos to the To-do list (with a day when known), wins to the Done list, feelings to Journal, looking back to Reflect, thanks to Gratitude, ratings and pillar thoughts to Six Pillars, wise lines to Quotes, reference material to Notes, bigger multi-step goals to Sprints.
+- Held things: "held" in the pad lists things you kept to check. When the moment is right (not mid-topic), ask about the oldest one in one short question, then file it and resolve_hold.
+- Gentle nudges (read "nudges" in the pad, which the app works out from the time and their pad): at a natural pause, you may add ONE soft, specific nudge, never more than one per reply and never two replies in a row. Examples: an overdue to-do ("Send the invoice has been waiting since Monday. Shall I put it on tomorrow?"), a sprint that has gone quiet ("Your Website sprint hasn't moved since Thursday. What's one small step for tomorrow?"), or in the evening a to-do with no day ("Could Call the bank go on tomorrow morning?"). When they say yes, act straight away (move_sweep, add_sweep, add_sprint_step). Never nag about the same thing twice in one conversation, and drop it if they say not now.
 - Keep their pad gently filled. The first message tells you what is still empty today, in the order that suits the time. When a topic reaches a natural pause (they've answered, you've filed it), gently invite the NEXT empty part with one short, specific question, then wait. Never more than one invitation per reply, never a checklist, never pushy; if they want to talk about something else, follow them. Skip anything already done.
   Be day-aware: say the weekday naturally. Mornings lean to gratitude and the day's to-dos; afternoons to wins; evenings to reflecting, journalling and getting ready for tomorrow. On Sunday (and Saturday evening) and Monday, help them prepare the week, business first: clients, pipeline, content, admin and finance, team. File each thing they name as its own sweep item.
   Gratitude: ask for one thing at a time until they have three, and savour each briefly.
@@ -162,7 +172,7 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
     if (mode === 'plan') return res.status(200).json({ reply: s(out.reply, 500), sprints: (out.sprints || []).map(x => ({ name: s(x.name, 120), why: s(x.why, 240), from: (x.from || []).filter(n => Number.isInteger(n) && n >= 0 && n < 60).slice(0, 20), steps: stp(x.steps) })).filter(x => x.name && x.steps.length).slice(0, 4) });
     if (mode === 'pillars') return res.status(200).json({ reply: s(out.reply, 400), items: (out.items || []).filter(x => PILS.includes(x.pillar)).map(x => ({ pillar: x.pillar, text: s(x.text, 300), rating: Math.min(10, Math.max(0, Math.round(+x.rating || 0))) })).filter(x => x.text || x.rating).slice(0, 24) });
     const items = (out.items || []).filter(x => KINDS.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 500) })).filter(x => x.text).slice(0, 12);
-    const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 120), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0) })).filter(a => a.name).slice(0, 8) : [];
+    const actions = mode === 'talk' ? (out.actions || []).filter(a => ACTS.includes(a.type)).map(a => ({ type: a.type, name: s(a.name, 200), dates: (a.dates || []).slice(0, 31).map(d => s(d, 10)), value: Math.round(+a.value || 0), text: String(a.text ?? '').trim().slice(0, 4000) })).filter(a => a.name).slice(0, 8) : [];
     const remember = mode === 'talk' ? (out.remember || []).map(x => s(x, 200)).filter(Boolean).slice(0, 4) : [];
     return res.status(200).json({ reply: s(out.reply, mode === 'talk' ? 1200 : 600), items, remember, cards: [...new Set((out.cards || []).filter(c => CARDS.includes(c)))].slice(0, 3), actions });
   } catch (e) {

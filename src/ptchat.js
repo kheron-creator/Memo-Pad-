@@ -7,7 +7,7 @@ import { supabase } from './cloud.js';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
-const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'], memory: ['PT remembers', 'g'] };
+const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['To-do list', 'a'], notes: ['Notes', 'b'], sprint: ['Sprints', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'], memory: ['PT remembers', 'g'] };
 const QUADS = [['do', 'Do'], ['schedule', 'Schedule'], ['delegate', 'Delegate'], ['drop', 'Drop']];
 const STARTERS = ['Evening check-in', 'Sweep my mind', 'Log a win', 'How am I doing today?'];
 const MIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -35,11 +35,32 @@ function snapshot() {
   const P = getPad(), p = practice(); if (!P) return {};
   return { triggers: p.trig.map(t => `${t.name}${t.done ? ' (done)' : ''}`), mind_sweep_open: p.sweep.map(x => x.title).slice(0, 20), done_today: P.done.map(x => x.title).slice(0, 15), gratitude_today: P.gratitude.map(x => x.title).slice(0, 10), reflections_today: P.reflections.map(x => x.title).slice(0, 5), pillars_today: p.pillars, journal_today: (P.journal || []).filter(x => x.on_date === P.day).map(x => x.title).slice(0, 3) };
 }
+// what PT needs beyond today's snapshot: to-dos by day, sprints, notes, held things, and gentle nudges worked out from the time
+async function padExtra() {
+  const P = getPad(); if (!P) return {};
+  const today = localDay(), hr = new Date().getHours(), open = (P.sweep || []).filter(x => x.status === 'todo');
+  const dd = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const overdue = open.filter(x => x.on_date && x.on_date < today), later = open.filter(x => x.on_date && x.on_date > today), now = open.filter(x => !x.on_date || x.on_date === today);
+  let sprints = [];
+  try { const r = await supabase.from('micro_sprints').select('id,data,updated_at').order('updated_at', { ascending: false }).limit(20); sprints = (r.data || []).filter(x => (x.data?.status || 'active') === 'active').map(x => { const t = (x.data.tasks || []).filter(y => !y.draft && !y.cp); const next = t.find(y => !y.done); return { name: x.data.name, done: t.filter(y => y.done).length, of: t.length, next: next?.text || '', quiet_days: Math.floor((Date.now() - new Date(x.updated_at).getTime()) / 864e5) }; }); } catch {}
+  const held = ((await memLoad().catch(() => [])) || []).filter(isHeld).map(x => x.note.slice(2)).slice(0, 8);
+  const nudges = [];
+  overdue.slice(0, 3).forEach(x => nudges.push(`overdue to-do: "${x.title}" (was for ${dd(x.on_date)})`));
+  sprints.filter(x => x.quiet_days >= 3 && x.next).slice(0, 2).forEach(x => nudges.push(`sprint gone quiet: "${x.name}" (${x.quiet_days} days), next step "${x.next}"`));
+  if (hr >= 17) now.slice(0, 3).forEach(x => nudges.push(`still open today, could go on tomorrow: "${x.title}"`));
+  if (hr < 12 && later.some(x => x.on_date === addDays(today, 1))) nudges.push(`tomorrow already has: ${later.filter(x => x.on_date === addDays(today, 1)).map(x => '"' + x.title + '"').slice(0, 3).join(', ')}`);
+  return {
+    todo_overdue: overdue.slice(0, 10).map(x => `${x.title} (${dd(x.on_date)})`), todo_later: later.slice(0, 12).map(x => `${x.title} (${dd(x.on_date)})`),
+    sprints: sprints.slice(0, 8).map(x => `${x.name}: ${x.done}/${x.of} steps${x.next ? `, next "${x.next}"` : ''}`),
+    notes: (P.notes || []).slice(0, 12).map(x => x.title), pillar_notes_today: P.pnotes || {}, quotes_recent: (P.quotes || []).slice(0, 5).map(x => x.title),
+    held, nudges,
+  };
+}
 export async function ptAsk(body) { return ask(body); }
 async function ask(body) {
   const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token;
   if (!tok) throw new Error('Sign in to talk to PT.');
-  const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: snapshot(), today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
+  const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: { ...snapshot(), ...(body.extra || {}) }, today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error === 'not_configured' || j.error === 'bad_key' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
   return j;
@@ -78,10 +99,12 @@ async function memSave(notes) {
   mem = [...r.data, ...mem]; return r.data;
 }
 async function memForget(id) { const r = await supabase.from('memopad_pt_memory').delete().eq('id', id); if (r.error) toast('Could not forget that: ' + r.error.message, true); else mem = (mem || []).filter(x => x.id !== id); }
+const isHeld = x => String(x?.note || x || '').startsWith('⏳ ');
 function memPart() {
   return `<div class="pthead"><b>What PT knows about you</b><button type="button" class="pthbtn" data-mem="close">Talk to PT</button></div>
     <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks (your routines, preferences and people) and reads them every time, so it gets to know you. Remove anything that's wrong.</p>
-    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : mem.length ? mem.map(x => `<div class="ptmemrow"><span>${esc(x.note)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
+    ${(mem || []).some(isHeld) ? `<h6 class="ptmemh">Waiting to check with you</h6>${mem.filter(isHeld).map(x => `<div class="ptmemrow held"><span>${esc(x.note.slice(2))}</span><button type="button" data-mem="${x.id}" aria-label="Drop this">×</button></div>`).join('')}<h6 class="ptmemh">What PT knows</h6>` : ''}
+    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : mem.some(x => !isHeld(x)) ? mem.filter(x => !isHeld(x)).map(x => `<div class="ptmemrow"><span>${esc(x.note)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
     ${memErr ? '' : '<form class="ptmemadd"><input type="text" maxlength="200" placeholder="Tell PT something to remember…" aria-label="Something for PT to remember"><button type="submit">Add</button></form>'}</div>`;
 }
 // what they usually do on this weekday: achieved and planned triggers on the same weekday over the last six weeks
@@ -162,12 +185,13 @@ export function padGaps() {
     quotes: !(P.quotes || []).some(x => x.on_date === P.day) && { key: 'quotes', label: 'A quote for today', say: 'Help me find a quote for today', why: 'a quote for today (none yet): something they read, heard or said that is worth keeping' },
     winddown: hr >= 19 && { key: 'winddown', label: 'Wind down with me', say: 'Wind down with me', why: 'an evening wind-down: replay today’s wins, then one gratitude and one reflection' },
     weekly: (wd === 0 || (wd === 6 && hr >= 17)) && { key: 'weekly', label: 'Weekly review', say: 'Do my weekly review with me', why: 'the weekly review: their week in pillars, wins and quotes, then plan Monday’s triggers' },
+    moveon: hr >= 17 && open > 0 && { key: 'moveon', label: 'Move what’s left to tomorrow', say: 'Help me move what’s left today to tomorrow', why: `what's still open today (${open} to-dos): gently offer to put the ones that can wait on tomorrow (move_sweep)` },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
   };
   // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
   let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
     : hr < 17 ? ['week', 'triggers', 'done', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
-    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'tomorrow'];
+    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'moveon', 'tomorrow'];
   if (g.weekly) order.unshift('weekly');
   return order.map(k => g[k]).filter(Boolean);
 }
@@ -208,6 +232,7 @@ async function triggerLib() {
   lib = q.error ? [] : q.data; libAt = Date.now(); return lib;
 }
 const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const dayWord = (d, today) => d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const addDays = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 function dayFrom(v, today) {
   v = String(v || '').trim().toLowerCase();
@@ -241,6 +266,42 @@ async function doActions(acts) {
         const p = norm(a.name).split(' ')[0], v = Math.round(+a.value); if (!PILL.includes(p) || !(v >= 1 && v <= 10)) continue;
         const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
         done.push({ kind: 'pillar', text: `${cap(p)} ${v}/10` });
+      } else if (a.type === 'add_sweep' || a.type === 'move_sweep') {
+        const day = dayFrom((a.dates || [])[0] || 'today', today) || today, P = getPad();
+        if (a.type === 'add_sweep') {
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: String(a.name).slice(0, 500), status: 'todo' }); if (r.error) throw r.error;
+        } else {
+          const open = (P?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === norm(a.name)) || open.find(y => norm(y.title).includes(norm(a.name)) || norm(a.name).includes(norm(y.title))); if (!x) continue;
+          const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title;
+        }
+        done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}` });
+      } else if (a.type === 'add_note') {
+        const title = String(a.name).slice(0, 200), body = String(a.text || '').trim();
+        const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }); if (r.error) throw r.error;
+        done.push({ kind: 'notes', text: title });
+      } else if (a.type === 'pillar_note') {
+        const p = norm(a.name).split(' ')[0], t = String(a.text || '').trim(); if (!PILL.includes(p) || !t) continue;
+        const q = await supabase.from('pillar_entries').select('rating,notes').eq('user_id', u).eq('on_date', today).eq('pillar_id', p).maybeSingle();
+        const notes = [q.data?.notes, t].filter(Boolean).join('\n').slice(0, 4000);
+        const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: q.data?.rating ?? 5, notes, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
+        done.push({ kind: 'pillar', text: `${cap(p)}: ${t}` });
+      } else if (a.type === 'add_sprint') {
+        const name = String(a.name).slice(0, 120), steps = String(a.text || '').split('|').map(x => x.trim()).filter(Boolean).slice(0, 12);
+        const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36);
+        const r = await supabase.from('micro_sprints').insert({ user_id: u, id, data: { name, start: today, status: 'active', tasks: steps.map(x => ({ text: x.slice(0, 160) })), activity: [] } }); if (r.error) throw r.error;
+        done.push({ kind: 'sprint', text: `${name}${steps.length ? ` · ${steps.length} steps` : ''}` });
+      } else if (a.type === 'add_sprint_step') {
+        const t = String(a.text || '').trim(); if (!t) continue;
+        const q = await supabase.from('micro_sprints').select('id,data').eq('user_id', u); const L = q.data || [];
+        const x = L.find(y => norm(y.data?.name) === norm(a.name)) || L.find(y => norm(y.data?.name).includes(norm(a.name)) || norm(a.name).includes(norm(y.data?.name))); if (!x) continue;
+        const d = x.data, tk = d.tasks || (d.tasks = []), at = tk.findIndex(y => y.draft); tk.splice(at < 0 ? tk.length : at, 0, { text: t.slice(0, 160) });
+        const r = await supabase.from('micro_sprints').update({ data: d }).eq('user_id', u).eq('id', x.id); if (r.error) throw r.error;
+        done.push({ kind: 'sprint', text: `${d.name}: ${t}` });
+      } else if (a.type === 'hold') {
+        const t = String(a.text || a.name).trim(); if (!t) continue;
+        const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80) });
+      } else if (a.type === 'resolve_hold') {
+        const M = (await memLoad()).filter(isHeld), x = M.find(y => norm(y.note.slice(2)) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note.slice(2)))); if (x) await memForget(x.id);
       } else if (a.type === 'tick_sweep') {
         const P = getPad(), x = (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title) === norm(a.name)) || (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title).includes(norm(a.name))); if (!x) continue;
         const r = await supabase.from('mind_sweep_items').update({ status: 'achieved', updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
@@ -355,7 +416,8 @@ async function talk(text) {
     // weekly review plans Monday, so on a Sunday PT sees Monday's usual triggers
     const pday = conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) && new Date().getDay() === 0 ? addDays(localDay(), 1) : undefined;
     const [memory, patterns] = await Promise.all([memLoad().then(m => m.map(x => x.note)).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
-    r = await ask({ mode: 'talk', entries, library: trigLib, memory, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    const extra = await padExtra().catch(() => ({}));
+    r = await ask({ mode: 'talk', extra, entries, library: trigLib, memory: memory.filter(x => !isHeld(x)), patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();

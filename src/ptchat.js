@@ -129,7 +129,7 @@ function histPart() {
     const rows = hist.rows;
     return `<div class="pthead"><button type="button" class="pthbtn" data-hist="days">‹ All days</button><b>${esc(dayName(hist.day))}</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
       <div class="ptthread">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
-        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt">${esc(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(chipRow).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
+        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt ptfmt">${fmtReply(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(chipRow).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
   }
   const days = hist.days;
   return `<div class="pthead"><b>Your PT threads</b><button type="button" class="pthbtn" data-hist="close">Talk to PT</button></div>
@@ -257,6 +257,17 @@ async function recentEntries() {
 }
 // a filed entry in the chat is tappable: it opens that tab with the entry lit up; an open Mind Sweep task can be ticked right here (it goes on the Done list)
 const nrm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Kheron: PT's reply laid out so it's easy to take in: what PT says in short lines, then the question on its own line in bold
+function fmtReply(t) {
+  t = String(t || '').trim(); if (!t) return '';
+  const paras = t.includes('\n') ? t.split(/\n+/) : [t];
+  const sents = paras.flatMap(p => p.match(/[^.!?]+(?:[.!?]+["'”’)]*|$)\s*/g) || [p]).map(x => x.trim()).filter(Boolean);
+  let q = sents.length; while (q > 0 && /\?["'”’)]*$/.test(sents[q - 1])) q--;
+  if (q === sents.length || q === 0) q = sents.length > 1 && /\?/.test(sents[sents.length - 1]) ? sents.length - 1 : q;
+  const say = sents.slice(0, q), ask = sents.slice(q);
+  const lines = []; for (let i = 0; i < say.length; i += 2) lines.push(say.slice(i, i + 2).join(' '));
+  return lines.map(l => `<p>${esc(l)}</p>`).join('') + (ask.length ? `<p class="ptq">${esc(ask.join(' '))}</p>` : '');
+}
 function chipRow(x) {
   const k = KIND[x.kind] || [x.kind, 'b'], P = getPad();
   const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.text));
@@ -271,7 +282,7 @@ function bindGo(root) {
 function bubble(m, i) {
   if (m.role === 'user') return `<div class="ptu">${esc(m.text)}</div>`;
   const items = m.items || [];
-  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : ''}${m.err ? ' err' : ''}" data-ci="${i}">${esc(m.shown ?? m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(chipRow).join('')}</div>` : ''}</div></div>`;
+  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : m.err ? ' err' : ' ptfmt'}" data-ci="${i}">${m.typing || m.err ? esc(m.shown ?? m.text) : fmtReply(m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(chipRow).join('')}</div>` : ''}</div></div>`;
 }
 function convPart() {
   if (h.target !== 'pt') { if (h.state === 'listening') stopRec(); h = fresh('pt'); }

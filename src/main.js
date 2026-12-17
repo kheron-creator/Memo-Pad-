@@ -2547,7 +2547,7 @@ const spIsDone = (t, i) => t[i].cp ? msDone(t, i) : !!t[i].done;
 async function sprLoad() {
   spr = { ...(spr || { open: '', busy: {} }), loading: true };
   const r = await supabase.from('micro_sprints').select('id,data,updated_at').eq('user_id', user.id).order('updated_at', { ascending: false });
-  spr = { ...spr, loading: false, err: r.error ? r.error.message : '', list: r.data || [] }; padRender();
+  spr = { ...spr, loading: false, err: r.error ? r.error.message : '', list: r.data || [] }; sprPlanRestore(); padRender();
 }
 async function sprSave(x) { const r = await supabase.from('micro_sprints').update({ data: x.data }).eq('user_id', user.id).eq('id', x.id); if (r.error) toast('Could not save the sprint: ' + r.error.message, true); }
 function sprLine(d) {
@@ -2582,7 +2582,7 @@ function sprPlanPart() {
   const P = spr.plan; if (!P) return '';
   if (P.busy) return `<div class="spplan"><div class="pempty">PT is reading your Mind Sweep and drawing the lines…</div></div>`;
   if (!P.list.length) return '';
-  return `<div class="spplan">${padH(`PT’s sprint ideas · ${P.list.length}`)}${P.list.map((p, i) => `<div class="spp"><b>${esc(p.name)}</b>${p.why ? `<small>${esc(p.why)}</small>` : ''}${sprLine({ tasks: p.steps.map(z => z.milestone ? { text: z.text, cp: true } : { text: z.text }) })}`
+  return `<div class="spplan">${padH(`PT’s sprint ideas · ${P.list.length}`)}${P.list.length > 1 ? `<div class="spbtns"><button type="button" class="spfin" data-sp="pall">Start all ${P.list.length}</button></div>` : ''}${P.list.map((p, i) => `<div class="spp"><b>${esc(p.name)}</b>${p.why ? `<small>${esc(p.why)}</small>` : ''}${sprLine({ tasks: p.steps.map(z => z.milestone ? { text: z.text, cp: true } : { text: z.text }) })}`
     + `<div class="spsteps">${p.steps.map(z => z.milestone ? `<div class="spst spm"><span class="spk">◆</span><span class="spx">${esc(z.text)}</span></div>` : `<div class="spst in"><span class="ptk"></span><span class="spx">${esc(z.text)} <small>· ${z.mins} min</small></span></div>`).join('')}</div>`
     + (p.items.length ? `<div class="sppfrom">From your sweep: ${p.items.map(y => esc(y.title)).join(' · ')}</div>` : '')
     + `<div class="spbtns"><button type="button" class="spfin" data-sp="pstart" data-i="${i}">Start this sprint</button><button type="button" data-sp="pskip" data-i="${i}">Not now</button></div></div>`).join('')}</div>`;
@@ -2615,6 +2615,10 @@ async function sprGuess(x) {
   } catch (err) { toast(err.message || 'PT could not guess steps.', true); }
   spr.busy[x.id] = false; padRender();
 }
+// PT's sprint ideas are kept on this device until you start or skip them (Kheron lost a whole set when the page reloaded)
+const sprPlanKey = () => 'mp.sprplan.' + (user?.id || '');
+function sprPlanStore() { try { const l = spr?.plan?.list || []; if (l.length && !spr.plan.busy) localStorage.setItem(sprPlanKey(), JSON.stringify(l)); else localStorage.removeItem(sprPlanKey()); } catch {} }
+function sprPlanRestore() { if (spr?.plan) return; try { const l = JSON.parse(localStorage.getItem(sprPlanKey()) || 'null'); if (Array.isArray(l) && l.length) spr.plan = { busy: false, list: l }; } catch {} }
 async function sprPlan() {
   if (!spr?.list || spr.plan?.busy) return; const items = spOpenSweep().slice(0, 60); if (!items.length) { toast('Your Mind Sweep has nothing open to plan.', false, 2200); return; }
   spr.plan = { busy: true, list: [] }; padRender();
@@ -2623,20 +2627,21 @@ async function sprPlan() {
     spr.plan = { busy: false, list: (j.sprints || []).map(p => ({ ...p, items: [...new Set(p.from)].map(n => items[n]).filter(Boolean) })) };
     spr.msg = j.reply || (spr.plan.list.length ? 'Here’s how I’d draw your sweep as sprints.' : 'Nothing on your sweep needs a sprint right now.');
   } catch (err) { spr.plan = null; toast(err.message || 'PT could not plan sprints.', true); }
-  padRender();
+  sprPlanStore(); padRender();
 }
 async function sprStartPlan(i) {
-  const p = spr.plan?.list[i]; if (!p) return; spr.plan.list.splice(i, 1); padRender();
+  const p = spr.plan?.list[i]; if (!p) return; spr.plan.list.splice(i, 1); sprPlanStore(); padRender();
   const tasks = p.steps.map(z => z.milestone ? { text: z.text, cp: true } : { text: z.text, mins: z.mins });
   try { await sprCreate(p.name, { tasks, sweepIds: p.items.map(y => y.id), askPTNote: p.why }); toast(`Sprint started: ${p.name} ✓`, false, 2000); }
-  catch (err) { spr.plan.list.splice(i, 0, p); padRender(); toast('Could not start the sprint: ' + (err.message || err), true); }
+  catch (err) { spr.plan.list.splice(i, 0, p); sprPlanStore(); padRender(); toast('Could not start the sprint: ' + (err.message || err), true); }
 }
 $('padList').addEventListener('click', async e => {
   const b = e.target.closest('[data-sp]'); if (!b || !spr?.list || !user) return; e.stopPropagation();
   const a = b.dataset.sp;
   if (a === 'plan') { sprPlan(); return; }
   if (a === 'pstart') { sprStartPlan(+b.dataset.i); return; }
-  if (a === 'pskip') { spr.plan?.list.splice(+b.dataset.i, 1); padRender(); return; }
+  if (a === 'pskip') { spr.plan?.list.splice(+b.dataset.i, 1); sprPlanStore(); padRender(); return; }
+  if (a === 'pall') { const n = spr.plan?.list.length || 0; for (let k = 0; k < n; k++) await sprStartPlan(0); return; }
   const x = spr.list.find(y => y.id === b.dataset.id); if (!x) return; const d = x.data, t = d.tasks || (d.tasks = []), i = +b.dataset.i;
   if (a === 'open') { spr.open = spr.open === x.id ? '' : x.id; padRender(); return; }
   if (a === 'guess') { sprGuess(x); return; }
@@ -3086,16 +3091,33 @@ $('padList').addEventListener('submit', async e => {
 // rate the six Life Pillars: saves when you let go of the slider
 $('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; const l = r.closest('.ppil'); l.classList.remove('unset'); const o = padData?.checkins?.[0]?.ratings?.[r.dataset.p], v = +r.value; l.querySelector('em').innerHTML = v + (o != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : '');
   const ring = $('padList').querySelector('.pnring'); if (ring && padData) { const keep = padData.pillars[r.dataset.p]; padData.pillars[r.dataset.p] = v; ring.outerHTML = pilRing(false); padData.pillars[r.dataset.p] = keep; } });
-$('padList').addEventListener('change', async e => {
-  const r = e.target.closest('input[type=range][data-p]'); if (!r || !padData || !user) return;
-  const p = r.dataset.p, v = +r.value, was = padData.pillars[p]; padData.pillars[p] = v;
+// saves as soon as you let go (change), with a short-pause fallback while sliding and on finger lift,
+// because iPhone doesn't always fire 'change' on a slider. The whole Pad then refreshes (ring, week trend, other tabs).
+const pilSaved = {}, pilTimer = {}, pilStart = {}; let pilDirty = false;
+async function pilCommit(r, quiet) {
+  if (!r || !padData || !user) return; const p = r.dataset.p, v = +r.value;
+  clearTimeout(pilTimer[p]);
+  if (pilSaved[p] === v && padData.pillars[p] === v) { if (!quiet && (pilDirty || p in pilStart)) { const had = p in pilStart && pilStart[p] !== v; pilFinish(p, v, !had); } return; }
+  const was = padData.pillars[p]; if (!(p in pilStart)) pilStart[p] = was ?? null; padData.pillars[p] = v; pilSaved[p] = v;
   const q = await supabase.from('pillar_entries').upsert({ user_id: user.id, on_date: padData.day, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' });
-  if (q.error) { padData.pillars[p] = was; toast('Could not save that rating: ' + q.error.message, true); padRender(); return; }
+  if (q.error) { padData.pillars[p] = was; delete pilSaved[p]; toast('Could not save that rating: ' + q.error.message, true); padRender(); return; }
+  const pw = padData.pweek || (padData.pweek = []), row = pw.find(x => x.on_date === padData.day && x.pillar_id === p); if (row) row.rating = v; else pw.push({ on_date: padData.day, pillar_id: p, rating: v });
+  if (quiet) { pilDirty = true; return; }
+  pilFinish(p, v);
+}
+function pilFinish(p, v, quietToast) {
+  // the rating before this slide began, so a pause mid-slide doesn't count as a second move
+  const was = p in pilStart ? pilStart[p] : null; delete pilStart[p];
   // moved it again today: ask why it went up or down (Kheron), saved into that pillar's notes
-  if (was != null && was !== v) { pilWhy = { p, from: was, to: v }; padRender(); $('padList').querySelector('.pilwhy input')?.focus({ preventScroll: true }); }
+  if (was != null && was !== v) pilWhy = { p, from: was, to: v };
+  { pilDirty = false; padRender(); if (pilWhy?.p === p) $('padList').querySelector('.pilwhy input')?.focus({ preventScroll: true }); }
+  if (quietToast) return;
   if (was != null && was - v >= 3) toast(`${p[0].toUpperCase() + p.slice(1)} dropped ${was - v} points. Be gentle with yourself today.`, false, 4000);
   else toast(`${p[0].toUpperCase() + p.slice(1)}: ${v} saved ✓`, false, 1800);
-});
+}
+$('padList').addEventListener('change', e => { const r = e.target.closest('input[type=range][data-p]'); if (r) pilCommit(r); });
+$('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; if (!(r.dataset.p in pilStart)) pilStart[r.dataset.p] = padData?.pillars[r.dataset.p] ?? null; clearTimeout(pilTimer[r.dataset.p]); pilTimer[r.dataset.p] = setTimeout(() => pilCommit(r, true), 700); });
+['pointerup', 'touchend', 'pointercancel'].forEach(t => $('padList').addEventListener(t, e => { const r = e.target.closest?.('input[type=range][data-p]'); if (r) setTimeout(() => pilCommit(r), 60); }));
 padShow(vizStyle === 'pad');
 let padHidAt = 0;
 document.addEventListener('visibilitychange', () => {

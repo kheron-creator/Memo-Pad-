@@ -1449,3 +1449,8 @@ body.padmode .title .sub{display:none}
 .favgo button:hover{background:#E1019514}
 .favgo span{color:#ffb3df;font-weight:600}
 #cats .favcat{color:#ff7ac8;border-color:#E1019566}
+
+/* trigger picker: other triggers grouped by scenario */
+.pkgrp{margin-bottom:6px}
+.pkgh{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:1;background:#141416;padding:8px 2px 4px;font-size:12.5px;font-weight:700;letter-spacing:.04em;color:#bdbdc2;border-bottom:1px solid #24242a}
+.pkgh button{background:none;border:1px solid #2f2f36;color:#8ff5b0;border-radius:12px;padding:2px 10px;font-size:12px;cursor:pointer}

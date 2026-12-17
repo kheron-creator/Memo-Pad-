@@ -3039,16 +3039,33 @@ $('padList').addEventListener('submit', async e => {
 // rate the six Life Pillars: saves when you let go of the slider
 $('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; const l = r.closest('.ppil'); l.classList.remove('unset'); const o = padData?.checkins?.[0]?.ratings?.[r.dataset.p], v = +r.value; l.querySelector('em').innerHTML = v + (o != null ? (v > o ? `<i class="pchg up">↑${v - o}</i>` : v < o ? `<i class="pchg dn">↓${o - v}</i>` : '<i class="pchg eq">=</i>') : '');
   const ring = $('padList').querySelector('.pnring'); if (ring && padData) { const keep = padData.pillars[r.dataset.p]; padData.pillars[r.dataset.p] = v; ring.outerHTML = pilRing(false); padData.pillars[r.dataset.p] = keep; } });
-$('padList').addEventListener('change', async e => {
-  const r = e.target.closest('input[type=range][data-p]'); if (!r || !padData || !user) return;
-  const p = r.dataset.p, v = +r.value, was = padData.pillars[p]; padData.pillars[p] = v;
+// saves as soon as you let go (change), with a short-pause fallback while sliding and on finger lift,
+// because iPhone doesn't always fire 'change' on a slider. The whole Pad then refreshes (ring, week trend, other tabs).
+const pilSaved = {}, pilTimer = {}, pilStart = {}; let pilDirty = false;
+async function pilCommit(r, quiet) {
+  if (!r || !padData || !user) return; const p = r.dataset.p, v = +r.value;
+  clearTimeout(pilTimer[p]);
+  if (pilSaved[p] === v && padData.pillars[p] === v) { if (!quiet && (pilDirty || p in pilStart)) { const had = p in pilStart && pilStart[p] !== v; pilFinish(p, v, !had); } return; }
+  const was = padData.pillars[p]; if (!(p in pilStart)) pilStart[p] = was ?? null; padData.pillars[p] = v; pilSaved[p] = v;
   const q = await supabase.from('pillar_entries').upsert({ user_id: user.id, on_date: padData.day, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' });
-  if (q.error) { padData.pillars[p] = was; toast('Could not save that rating: ' + q.error.message, true); padRender(); return; }
+  if (q.error) { padData.pillars[p] = was; delete pilSaved[p]; toast('Could not save that rating: ' + q.error.message, true); padRender(); return; }
+  const pw = padData.pweek || (padData.pweek = []), row = pw.find(x => x.on_date === padData.day && x.pillar_id === p); if (row) row.rating = v; else pw.push({ on_date: padData.day, pillar_id: p, rating: v });
+  if (quiet) { pilDirty = true; return; }
+  pilFinish(p, v);
+}
+function pilFinish(p, v, quietToast) {
+  // the rating before this slide began, so a pause mid-slide doesn't count as a second move
+  const was = p in pilStart ? pilStart[p] : null; delete pilStart[p];
   // moved it again today: ask why it went up or down (Kheron), saved into that pillar's notes
-  if (was != null && was !== v) { pilWhy = { p, from: was, to: v }; padRender(); $('padList').querySelector('.pilwhy input')?.focus({ preventScroll: true }); }
+  if (was != null && was !== v) pilWhy = { p, from: was, to: v };
+  { pilDirty = false; padRender(); if (pilWhy?.p === p) $('padList').querySelector('.pilwhy input')?.focus({ preventScroll: true }); }
+  if (quietToast) return;
   if (was != null && was - v >= 3) toast(`${p[0].toUpperCase() + p.slice(1)} dropped ${was - v} points. Be gentle with yourself today.`, false, 4000);
   else toast(`${p[0].toUpperCase() + p.slice(1)}: ${v} saved ✓`, false, 1800);
-});
+}
+$('padList').addEventListener('change', e => { const r = e.target.closest('input[type=range][data-p]'); if (r) pilCommit(r); });
+$('padList').addEventListener('input', e => { const r = e.target.closest('input[type=range][data-p]'); if (!r) return; if (!(r.dataset.p in pilStart)) pilStart[r.dataset.p] = padData?.pillars[r.dataset.p] ?? null; clearTimeout(pilTimer[r.dataset.p]); pilTimer[r.dataset.p] = setTimeout(() => pilCommit(r, true), 700); });
+['pointerup', 'touchend', 'pointercancel'].forEach(t => $('padList').addEventListener(t, e => { const r = e.target.closest?.('input[type=range][data-p]'); if (r) setTimeout(() => pilCommit(r), 60); }));
 padShow(vizStyle === 'pad');
 let padHidAt = 0;
 document.addEventListener('visibilitychange', () => {

@@ -2547,7 +2547,7 @@ const spIsDone = (t, i) => t[i].cp ? msDone(t, i) : !!t[i].done;
 async function sprLoad() {
   spr = { ...(spr || { open: '', busy: {} }), loading: true };
   const r = await supabase.from('micro_sprints').select('id,data,updated_at').eq('user_id', user.id).order('updated_at', { ascending: false });
-  spr = { ...spr, loading: false, err: r.error ? r.error.message : '', list: r.data || [] }; sprPlanRestore(); padRender();
+  spr = { ...spr, loading: false, err: r.error ? r.error.message : '', list: r.data || [] }; padRender(); sprPlanRestore();
 }
 async function sprSave(x) { const r = await supabase.from('micro_sprints').update({ data: x.data }).eq('user_id', user.id).eq('id', x.id); if (r.error) toast('Could not save the sprint: ' + r.error.message, true); }
 function sprLine(d) {
@@ -2578,22 +2578,24 @@ function sprCard(x) {
   return h + '</div>';
 }
 const spOpenSweep = () => { const used = new Set((spr?.list || []).filter(x => x.data.status !== 'done').flatMap(x => x.data.sweepIds || [])); return (padData?.sweep || []).filter(x => x.status === 'todo' && !used.has(x.id)); };
+const sprIdeas = () => (spr?.list || []).filter(x => x.data.status === 'idea');
 function sprPlanPart() {
-  const P = spr.plan; if (!P) return '';
-  if (P.busy) return `<div class="spplan"><div class="pempty">PT is reading your Mind Sweep and drawing the lines…</div></div>`;
-  if (!P.list.length) return '';
-  return `<div class="spplan">${padH(`PT’s sprint ideas · ${P.list.length}`)}${P.list.length > 1 ? `<div class="spbtns"><button type="button" class="spfin" data-sp="pall">Start all ${P.list.length}</button></div>` : ''}${P.list.map((p, i) => `<div class="spp"><b>${esc(p.name)}</b>${p.why ? `<small>${esc(p.why)}</small>` : ''}${sprLine({ tasks: p.steps.map(z => z.milestone ? { text: z.text, cp: true } : { text: z.text }) })}`
-    + `<div class="spsteps">${p.steps.map(z => z.milestone ? `<div class="spst spm"><span class="spk">◆</span><span class="spx">${esc(z.text)}</span></div>` : `<div class="spst in"><span class="ptk"></span><span class="spx">${esc(z.text)} <small>· ${z.mins} min</small></span></div>`).join('')}</div>`
-    + (p.items.length ? `<div class="sppfrom">From your sweep: ${p.items.map(y => esc(y.title)).join(' · ')}</div>` : '')
-    + `<div class="spbtns"><button type="button" class="spfin" data-sp="pstart" data-i="${i}">Start this sprint</button><button type="button" data-sp="pskip" data-i="${i}">Not now</button></div></div>`).join('')}</div>`;
+  if (spr.planBusy) return `<div class="spplan"><div class="pempty">PT is reading your Mind Sweep and drawing the lines…</div></div>`;
+  const L = sprIdeas(); if (!L.length) return '';
+  const title = id => (padData?.sweep || []).find(y => y.id === id)?.title;
+  return `<div class="spplan">${padH(`PT’s sprint ideas · ${L.length}`)}${L.length > 1 ? `<div class="spbtns"><button type="button" class="spfin" data-sp="pall">Start all ${L.length}</button></div>` : ''}${L.map(x => { const d = x.data, from = (d.fromTitles && d.fromTitles.length ? d.fromTitles : (d.sweepIds || []).map(title).filter(Boolean));
+    return `<div class="spp"><b>${esc(d.name)}</b>${d.askPTNote ? `<small>${esc(d.askPTNote)}</small>` : ''}${sprLine({ tasks: d.tasks || [] })}`
+    + `<div class="spsteps">${(d.tasks || []).map(z => z.cp ? `<div class="spst spm"><span class="spk">◆</span><span class="spx">${esc(z.text)}</span></div>` : `<div class="spst in"><span class="ptk"></span><span class="spx">${esc(z.text)}${z.mins ? ` <small>· ${z.mins} min</small>` : ''}</span></div>`).join('')}</div>`
+    + (from.length ? `<div class="sppfrom">From your sweep: ${from.map(esc).join(' · ')}</div>` : '')
+    + `<div class="spbtns"><button type="button" class="spfin" data-sp="pstart" data-id="${x.id}">Start this sprint</button><button type="button" data-sp="pskip" data-id="${x.id}">Not now</button></div></div>`; }).join('')}</div>`;
 }
 function sprintsPart() {
   if (!spr || (!spr.list && !spr.loading)) { if (user) sprLoad(); return '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>'; }
   if (spr.loading && !spr.list) return '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>';
   if (spr.err) return `<div class="lcards">${padH('Sprints')}<div class="pempty">Sprints need a one-time setup in Supabase before they can show. ${/relation|does not exist|schema cache|not find/i.test(spr.err) ? '' : esc(spr.err)}</div></div>`;
-  const act = spr.list.filter(x => x.data.status !== 'done'), fin = spr.list.filter(x => x.data.status === 'done'), sw = spOpenSweep().length;
+  const act = spr.list.filter(x => x.data.status !== 'done' && x.data.status !== 'idea'), fin = spr.list.filter(x => x.data.status === 'done'), sw = spOpenSweep().length;
   const msg = spr.msg || 'Think in sprints: one outcome, a few milestones along the line, and short tasks that get you to each one. Name a sprint and I’ll lay out the line.';
-  return `<div class="sppt"><i>PT</i><div>${esc(msg)}${sw ? `<div class="spbtns"><button type="button" class="spguess" data-sp="plan"${spr.plan?.busy ? ' disabled' : ''}>${spr.plan?.busy ? 'PT is thinking…' : `✦ Turn my Mind Sweep into sprints (${sw})`}</button></div>` : ''}</div></div>`
+  return `<div class="sppt"><i>PT</i><div>${esc(msg)}${sw ? `<div class="spbtns"><button type="button" class="spguess" data-sp="plan"${spr.planBusy ? ' disabled' : ''}>${spr.planBusy ? 'PT is thinking…' : `✦ Turn my Mind Sweep into sprints (${sw})`}</button></div>` : ''}</div></div>`
     + `<div class="lcards">${sprPlanPart()}${padAdd('sprint', 'Start a new sprint…')}${padH(`The T · ${act.length} active`)}<div class="spt"></div>${act.map(sprCard).join('') || '<div class="pempty">No sprints on the go.</div>'}`
     + (fin.length ? `<details class="spfinished"><summary>${padH(`Finished · ${fin.length}`)}</summary>${fin.map(x => `<div class="spfn">✓ ${esc(x.data.name || '')}<button type="button" data-sp="reopen" data-id="${x.id}">Reopen</button></div>`).join('')}</details>` : '') + '</div>';
 }
@@ -2616,32 +2618,52 @@ async function sprGuess(x) {
   spr.busy[x.id] = false; padRender();
 }
 // PT's sprint ideas are kept on this device until you start or skip them (Kheron lost a whole set when the page reloaded)
+// PT's sprint ideas are saved as micro_sprints rows with status 'idea' (synced, kept until started or skipped; Kheron lost them twice when they lived on one device)
 const sprPlanKey = () => 'mp.sprplan.' + (user?.id || '');
-function sprPlanStore() { try { const l = spr?.plan?.list || []; if (l.length && !spr.plan.busy) localStorage.setItem(sprPlanKey(), JSON.stringify(l)); else localStorage.removeItem(sprPlanKey()); } catch {} }
-function sprPlanRestore() { if (spr?.plan) return; try { const l = JSON.parse(localStorage.getItem(sprPlanKey()) || 'null'); if (Array.isArray(l) && l.length) spr.plan = { busy: false, list: l }; } catch {} }
+const sprIdeaRow = p => ({ name: p.name, start: dayOf(), status: 'idea', tasks: p.steps.map(z => z.milestone ? { text: z.text, cp: true } : { text: z.text, mins: z.mins }), activity: [], sweepIds: (p.items || []).map(y => y.id), fromTitles: (p.items || []).map(y => y.title), askPTNote: p.why || '' });
+async function sprAddIdeas(list) {
+  const have = new Set(spr.list.map(x => String(x.data.name || '').toLowerCase().trim())), rows = [];
+  for (const p of list) { const k = String(p.name || '').toLowerCase().trim(); if (!k || have.has(k)) continue; have.add(k);
+    rows.push({ user_id: user.id, id: (k.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36) + rows.length, data: sprIdeaRow(p) }); }
+  if (!rows.length) return 0;
+  const r = await supabase.from('micro_sprints').insert(rows).select('id,data,updated_at'); if (r.error) throw r.error;
+  spr.list.unshift(...(r.data || [])); return rows.length;
+}
+async function sprPlanRestore() { // move ideas left on this device from before into the saved list
+  let l; try { l = JSON.parse(localStorage.getItem(sprPlanKey()) || 'null'); } catch {} if (!Array.isArray(l) || !l.length) return;
+  try { await sprAddIdeas(l); localStorage.removeItem(sprPlanKey()); padRender(); } catch {}
+}
 async function sprPlan() {
-  if (!spr?.list || spr.plan?.busy) return; const items = spOpenSweep().slice(0, 60); if (!items.length) { toast('Your Mind Sweep has nothing open to plan.', false, 2200); return; }
-  spr.plan = { busy: true, list: [] }; padRender();
+  if (!spr?.list || spr.planBusy) return; const items = spOpenSweep().slice(0, 60); if (!items.length) { toast('Everything on your Mind Sweep is already in a sprint or a sprint idea.', false, 2600); return; }
+  spr.planBusy = true; padRender();
   try {
     const j = await ptAsk({ mode: 'plan', sweep: items.map(x => ({ title: x.title, priority: x.priority || '', on_date: (x.on_date || '').slice(0, 10) })), sprints: spr.list.filter(x => x.data.status !== 'done').map(x => x.data.name) });
-    spr.plan = { busy: false, list: (j.sprints || []).map(p => ({ ...p, items: [...new Set(p.from)].map(n => items[n]).filter(Boolean) })) };
-    spr.msg = j.reply || (spr.plan.list.length ? 'Here’s how I’d draw your sweep as sprints.' : 'Nothing on your sweep needs a sprint right now.');
-  } catch (err) { spr.plan = null; toast(err.message || 'PT could not plan sprints.', true); }
-  sprPlanStore(); padRender();
+    const n = await sprAddIdeas((j.sprints || []).map(p => ({ ...p, items: [...new Set(p.from)].map(k => items[k]).filter(Boolean) })));
+    spr.msg = j.reply || (n ? 'Here’s how I’d draw your sweep as sprints.' : 'Nothing on your sweep needs a sprint right now.');
+  } catch (err) { toast(err.message || 'PT could not plan sprints.', true); }
+  spr.planBusy = false; padRender();
 }
-async function sprStartPlan(i) {
-  const p = spr.plan?.list[i]; if (!p) return; spr.plan.list.splice(i, 1); sprPlanStore(); padRender();
-  const tasks = p.steps.map(z => z.milestone ? { text: z.text, cp: true } : { text: z.text, mins: z.mins });
-  try { await sprCreate(p.name, { tasks, sweepIds: p.items.map(y => y.id), askPTNote: p.why }); toast(`Sprint started: ${p.name} ✓`, false, 2000); }
-  catch (err) { spr.plan.list.splice(i, 0, p); sprPlanStore(); padRender(); toast('Could not start the sprint: ' + (err.message || err), true); }
+async function sprStartPlan(id, quiet) {
+  const x = spr.list.find(y => y.id === id); if (!x || x.data.status !== 'idea') return;
+  x.data.status = 'active'; x.data.start = dayOf(); padRender();
+  const r = await supabase.from('micro_sprints').update({ data: x.data }).eq('user_id', user.id).eq('id', id);
+  if (r.error) { x.data.status = 'idea'; padRender(); toast('Could not start the sprint: ' + r.error.message, true); return; }
+  if (!quiet) { spr.open = id; padRender(); toast(`Sprint started: ${x.data.name} ✓`, false, 2000); }
+}
+async function sprSkipIdea(id) {
+  const i = spr.list.findIndex(y => y.id === id), x = spr.list[i]; if (!x) return;
+  spr.list.splice(i, 1); padRender();
+  const r = await supabase.from('micro_sprints').delete().eq('user_id', user.id).eq('id', id);
+  if (r.error) { spr.list.splice(i, 0, x); padRender(); toast('Could not remove it: ' + r.error.message, true); return; }
+  undoToast(`Removed idea: ${x.data.name}`, async () => { const q = await supabase.from('micro_sprints').insert({ user_id: user.id, id: x.id, data: x.data }).select('id,data,updated_at').single(); if (q.error) { toast('Could not bring it back: ' + q.error.message, true); return; } spr.list.splice(Math.min(i, spr.list.length), 0, q.data); padRender(); toast('Back ✓', false, 1400); });
 }
 $('padList').addEventListener('click', async e => {
   const b = e.target.closest('[data-sp]'); if (!b || !spr?.list || !user) return; e.stopPropagation();
   const a = b.dataset.sp;
   if (a === 'plan') { sprPlan(); return; }
-  if (a === 'pstart') { sprStartPlan(+b.dataset.i); return; }
-  if (a === 'pskip') { spr.plan?.list.splice(+b.dataset.i, 1); sprPlanStore(); padRender(); return; }
-  if (a === 'pall') { const n = spr.plan?.list.length || 0; for (let k = 0; k < n; k++) await sprStartPlan(0); return; }
+  if (a === 'pstart') { sprStartPlan(b.dataset.id); return; }
+  if (a === 'pskip') { sprSkipIdea(b.dataset.id); return; }
+  if (a === 'pall') { const L = sprIdeas(); for (const x of L) await sprStartPlan(x.id, true); padRender(); toast(`${L.length} sprints started ✓`, false, 2000); return; }
   const x = spr.list.find(y => y.id === b.dataset.id); if (!x) return; const d = x.data, t = d.tasks || (d.tasks = []), i = +b.dataset.i;
   if (a === 'open') { spr.open = spr.open === x.id ? '' : x.id; padRender(); return; }
   if (a === 'guess') { sprGuess(x); return; }

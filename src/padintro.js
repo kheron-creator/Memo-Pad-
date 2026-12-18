@@ -197,7 +197,7 @@ export function tutPaint(sec = curSec) {
 export function initPadIntroSettings(open) {
   const p = $('pop'); if (!p || $('tutRow')) return;
   const h = [...p.querySelectorAll('h5')].find(x => x.textContent.trim() === 'Progress Pad'); if (!h) return;
-  h.insertAdjacentHTML('afterend', '<div class="row" id="tutRow"><span>Tutorial mode (tips on each Pad tab)</span><input type="checkbox" class="tutsw" aria-label="Tutorial mode"></div><button class="act" id="ppIntroBtn" type="button">🌱 Pad introduction: pick triggers and prompts</button>');
+  h.insertAdjacentHTML('afterend', '<div class="row" id="tutRow"><span>Tutorial mode (tips on each Pad tab)</span><input type="checkbox" class="tutsw" aria-label="Tutorial mode"></div><button class="act" id="ppIntroBtn" type="button">🌱 Pad introduction: pick triggers and prompts</button><a class="act" id="tutVidBtn" href="/tutorials/" style="display:block;text-align:center;text-decoration:none">🎬 Tutorial videos</a>');
   const sw = p.querySelector('#tutRow .tutsw'); sw.checked = tutorialOn(); sw.onchange = e => setTutorial(e.target.checked);
   $('ppIntroBtn').onclick = e => { e.stopPropagation(); p.classList.remove('open'); open(); };
 }

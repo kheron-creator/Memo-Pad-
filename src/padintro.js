@@ -38,7 +38,7 @@ export function setTutorial(on) { localStorage.setItem(K.tut, on ? '1' : '0'); i
 
 /* ---------- the introduction ---------- */
 const SHOW = 4; let open = new Set();
-const SAMPLE = 3;
+const SAMPLE = 12;
 let dlg = null, ctx = null, step = 0, picks = new Set(), said = '', tutPick = true;
 function build() {
   if (dlg) return dlg;
@@ -80,7 +80,7 @@ function paint() {
     body.innerHTML = `<h3>Pick your triggers</h3>
       <p class="lead">These are real triggers from the Pad. Tick any that sound like you. There's no right number.</p>
       ${TRIGGER_GROUPS.map(g => { const all = open.has(g.k) || g.items.length <= SHOW + 1, items = all ? g.items : g.items.filter(([, n], i) => i < SHOW || picks.has(n)); return `<h5>${esc(g.t)}</h5><div class="ppinch">${items.map(([e, n]) => `<button type="button" data-n="${esc(n)}" aria-pressed="${picks.has(n)}" class="${picks.has(n) ? 'on' : ''}"><span>${e}</span>${esc(n)}</button>`).join('')}${all ? '' : `<button type="button" class="ppinmore" data-more="${g.k}">＋ ${g.items.length - items.length} more</button>`}</div>`; }).join('')}
-      <p class="ppinsm">They all go into your trigger library, ready to plan any day. If today is empty, we'll put 3 on today so you can see how it looks. Keep or remove them, and plan tomorrow from your library.</p>`;
+      <p class="ppinsm">They all go into your trigger library, ready to plan any day. If today is empty, we'll put up to 12 on today so you can see how it looks. Keep or remove them, and plan tomorrow from your library.</p>`;
     acts.innerHTML = `<button type="button" class="ppingh" data-a="back">Back</button><span class="ppinn">${picks.size} picked</span><button type="button" class="pill" data-a="next">Next</button>`;
   } else if (step === 2) {
     body.innerHTML = `<h3>What would you like to hear?</h3>

@@ -38,7 +38,8 @@ export function setTutorial(on) { localStorage.setItem(K.tut, on ? '1' : '0'); i
 
 /* ---------- the introduction ---------- */
 const SHOW = 4; let open = new Set();
-let dlg = null, ctx = null, step = 0, picks = new Set(), addToday = true, said = '', tutPick = true;
+const SAMPLE = 3;
+let dlg = null, ctx = null, step = 0, picks = new Set(), said = '', tutPick = true;
 function build() {
   if (dlg) return dlg;
   dlg = document.createElement('div'); dlg.className = 'cv ppin'; dlg.id = 'ppIntro';
@@ -46,11 +47,11 @@ function build() {
   document.body.appendChild(dlg);
   dlg.addEventListener('click', onClick);
   dlg.addEventListener('input', e => { if (e.target.id === 'ppinSaid') { said = e.target.value; paintPrompts(); } });
-  dlg.addEventListener('change', e => { if (e.target.id === 'ppinToday') addToday = e.target.checked; if (e.target.id === 'ppinTut') tutPick = e.target.checked; });
+  dlg.addEventListener('change', e => { if (e.target.id === 'ppinTut') tutPick = e.target.checked; });
   return dlg;
 }
 export function openPadIntro(c) {
-  ctx = c; build(); step = 0; picks = new Set(); open = new Set(); said = ''; addToday = true; tutPick = true;
+  ctx = c; build(); step = 0; picks = new Set(); open = new Set(); said = ''; tutPick = true;
   const have = new Set((c.libNames || []).map(n => n.toLowerCase()));
   TRIGGER_GROUPS.forEach(g => g.items.forEach(([, n]) => { if (have.has(n.toLowerCase())) picks.add(n); }));
   paint(); dlg.classList.add('open');
@@ -79,7 +80,7 @@ function paint() {
     body.innerHTML = `<h3>Pick your triggers</h3>
       <p class="lead">These are real triggers from the Pad. Tick any that sound like you. There's no right number.</p>
       ${TRIGGER_GROUPS.map(g => { const all = open.has(g.k) || g.items.length <= SHOW + 1, items = all ? g.items : g.items.filter(([, n], i) => i < SHOW || picks.has(n)); return `<h5>${esc(g.t)}</h5><div class="ppinch">${items.map(([e, n]) => `<button type="button" data-n="${esc(n)}" aria-pressed="${picks.has(n)}" class="${picks.has(n) ? 'on' : ''}"><span>${e}</span>${esc(n)}</button>`).join('')}${all ? '' : `<button type="button" class="ppinmore" data-more="${g.k}">＋ ${g.items.length - items.length} more</button>`}</div>`; }).join('')}
-      <label class="ppinrow"><input type="checkbox" id="ppinToday" ${addToday ? 'checked' : ''}> Put them on today's list too</label>`;
+      <p class="ppinsm">They all go into your trigger library, ready to plan any day. If today is empty, we'll put 3 on today so you can see how it looks. Keep or remove them, and plan tomorrow from your library.</p>`;
     acts.innerHTML = `<button type="button" class="ppingh" data-a="back">Back</button><span class="ppinn">${picks.size} picked</span><button type="button" class="pill" data-a="next">Next</button>`;
   } else if (step === 2) {
     body.innerHTML = `<h3>What would you like to hear?</h3>
@@ -134,11 +135,12 @@ async function finish(andClose) {
       const by = Object.fromEntries((lib.data || []).map(t => [t.name.toLowerCase(), t.id]));
       const fresh = names.filter(n => !by[n.toLowerCase()]);
       if (fresh.length) { const r = await supabase.from('triggers').insert(fresh.map(n => ({ user_id: uid, name: n, emoji: emo[n] || null }))).select('id,name'); if (r.error) throw r.error; (r.data || []).forEach(t => { by[t.name.toLowerCase()] = t.id; }); made = fresh.length; }
-      if (addToday) {
-        const a = await supabase.from('date_assignments').select('position,trigger_id').eq('user_id', uid).eq('on_date', day);
-        if (a.error) throw a.error;
-        const on = new Set((a.data || []).map(x => x.trigger_id)); let pos = (a.data || []).reduce((m, x) => Math.max(m, x.position), -1) + 1;
-        const add = names.map(n => by[n.toLowerCase()]).filter(id => id && !on.has(id)).map(id => ({ user_id: uid, on_date: day, kind: 'trigger', trigger_id: id, position: pos++ }));
+      // a small taste of today (only if today has nothing planned yet); everything else waits in the library
+      const a = await supabase.from('date_assignments').select('position,trigger_id').eq('user_id', uid).eq('on_date', day);
+      if (a.error) throw a.error;
+      if (!(a.data || []).length) {
+        let pos = 0;
+        const add = names.map(n => by[n.toLowerCase()]).filter(Boolean).slice(0, SAMPLE).map(id => ({ user_id: uid, on_date: day, kind: 'trigger', trigger_id: id, position: pos++ }));
         if (add.length) { const r = await supabase.from('date_assignments').insert(add); if (r.error) throw r.error; planned = add.length; }
       }
     }
@@ -151,7 +153,7 @@ async function finish(andClose) {
   localStorage.setItem(K.intro(uid), 'done'); setTutorial(tutPick);
   savePrompts(uid, prompts(), day);
   if (andClose) close();
-  const bits = [made ? `${made} new trigger${made > 1 ? 's' : ''}` : '', planned ? `${planned} on today` : '', note ? 'your prompts are pinned in Notes' : ''].filter(Boolean);
+  const bits = [picks.size ? `${picks.size} trigger${picks.size > 1 ? 's' : ''} in your library` : '', planned ? `${planned} on today to try` : '', note ? 'your prompts are pinned in Notes' : ''].filter(Boolean);
   ctx.toast?.(bits.length ? `Your Pad is ready: ${bits.join(', ')}.` : 'Your Pad is ready.');
   ctx.onDone?.();
 }

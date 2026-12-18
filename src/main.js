@@ -2283,6 +2283,7 @@ function padGreet(k) {
   if (k === 'reflections') return 'What went well today? What would you change?';
   if (k === 'quotes') return 'Say a line worth keeping, or press ☆ FAVOURITE while you listen.';
   if (k === 'pillars') return 'How are you today? Slide each pillar, or just tell me.';
+  if (k === 'notes') return 'Ideas, plans, anything to think through. Talk it out with me and I’ll keep the good bits in Notes.';
   return '';
 }
 // Which day the Pad shows (Kheron: go back and finish yesterday). null = today; resets to today when the app is reopened.
@@ -2366,7 +2367,7 @@ function padPart0(k) {
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
   if (k === 'pillars') return pillarsPart();
-  if (k === 'notes') return `<div class="lcards">${notesPart()}</div>`;
+  if (k === 'notes') return ringPart(k, padGreet(k)) + `<div class="lcards">${notesPart()}</div>`;
   if (k === 'sprints') return sprintsPart();
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
 }

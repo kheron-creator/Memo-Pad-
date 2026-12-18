@@ -11,6 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
+import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -121,6 +122,7 @@ async function start(u) {
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
   initTips();
+  try { initPadIntroSettings(padIntro); } catch {}
 }
 // light list first; the big parts (transcript, waveform, script) only for memos that changed since this device saw them
 const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_shared,is_public,created_at,updated_at';
@@ -2134,9 +2136,17 @@ function drawPadWave(cv, wx, d, band) {
   for (let i = 0; i < n; i++) { const v = band(i % 32), bh = Math.max(2 * d, v * h); wx.fillStyle = i < n / 2 ? '#ffffff' : '#ffffff55'; wx.fillRect(i * 6 * d + d, y - bh / 2, 3 * d, bh); }
 }
 function padShow(on) {
-  const v = $('padView'); if (!v) return; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
+  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
+  tutPaint(padSec);
+  if (!on) nudgePaint({});
 }
+// the Progress Pad introduction: pick triggers, say what you want to hear (prompts → Notes), tutorial mode on/off
+function padIntro() {
+  if (!user) return;
+  openPadIntro({ supabase, uid: user.id, day: dayOf(), libNames: (padData?.lib || []).map(t => t.name), toast, onDone: () => { padAt = 0; padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); if (vizStyle === 'pad') padLoad(); } });
+}
+let padIntroAsked = false;
 // the triggers planned on a day: ones planned on their own, plus the ones inside any planned routine
 async function trigList(rows) {
   const ids = []; rows.filter(a => a.kind === 'trigger' && a.trigger_id).forEach(a => ids.push(a.trigger_id));
@@ -2191,6 +2201,7 @@ async function padLoad() {
       done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])), pnotes: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.notes || ''])),
     };
     padAt = Date.now(); padRender();
+    if (!padIntroAsked && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
   padBusy = false;
 }
@@ -2761,9 +2772,15 @@ function padKeep(L, html, keep) {
   return true;
 }
 let padDragging = false;
+// PT chat opens at the newest message and stays at the bottom while you're there, like Claude chat (Kheron)
+let ptBottom = true;
+const padScroller = () => { const L = $('padList'); if (!L) return null; if (L.scrollHeight > L.clientHeight + 2 && getComputedStyle(L).overflowY !== 'visible') return L; return L.closest('.card') || L; };
+const atBottom = S => S.scrollHeight - S.scrollTop - S.clientHeight < 90;
+function ptToBottom() { const S = padScroller(); if (!S) return; const go = () => { S.scrollTop = S.scrollHeight; }; go(); requestAnimationFrame(go); setTimeout(go, 250); }
 function padRender(msg) {
   if (!$('padView') || $('padView').hidden || padDragging) return;
   padTabs();
+  const S0 = padScroller(), stickPt = padSec === 'pt' && (ptBottom || (S0 && atBottom(S0)));
   const L = $('padList'), top = L.scrollTop;
   const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   // typing to PT: never rebuild the box you're typing in (that dropped the keyboard and your words). Update everything around it.
@@ -2772,8 +2789,11 @@ function padRender(msg) {
   if (!keep || !padKeep(L, html, keep)) L.innerHTML = html;
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
+  if (stickPt && !msg) { ptToBottom(); if (padData) ptBottom = false; }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
   if (padMulti) padSelPaint();
+  tutPaint(padData && !msg ? padSec : '');
+  nudgePaint({ uid: user?.id, day: dayOf(), sec: padData && !msg ? padSec : '', onWrite: g => { sessionStorage.setItem('mp.write', g); location.href = '/reader.html?write=1'; } });
 }
 // day arrows and date picker on the Pad
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });
@@ -2795,7 +2815,7 @@ async function padTickSweepByTitle(title) {
   const x = padData?.sweep.find(y => y.status === 'todo' && n(y.title) === n(title)); if (!x) return false;
   await padTick('sweep', x.id, true); return true;
 }
-ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); ptBottom = true; padRender(); } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {
@@ -2818,7 +2838,7 @@ function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0;
   if ($('waveWrap').classList.contains('pad')) { const a = box.querySelector('button.on') || box.querySelectorAll('.padpg')[i]?.firstElementChild; if (a) { const br = box.getBoundingClientRect(), ar = a.getBoundingClientRect(); if (ar.left < br.left + 4 || ar.right > br.right - 4) box.scrollTo({ left: Math.max(0, box.scrollLeft + ar.left - br.left - 40), behavior: smooth ? 'smooth' : 'auto' }); } return; }
   box.scrollTo({ left: i * box.clientWidth, behavior: smooth ? 'smooth' : 'auto' }); padDots(i); }
 function padDots(i) { document.querySelectorAll('#padDots button').forEach((d, j) => d.classList.toggle('on', j === i)); }
-$('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
+$('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; if (padSec === 'pt') ptBottom = true; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
 $('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
 $('padList').addEventListener('change', async e => {

@@ -2711,7 +2711,7 @@ function padRender(msg) {
 // day arrows and date picker on the Pad
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });
 // tap something PT filed in the chat: jump to that tab and light the entry up
-const GO_SEC = { sweep: 'sweep', journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', done: 'done', quotes: 'quotes', trigger: 'today', tick: 'today', pillar: 'pillars' };
+const GO_SEC = { notes: 'notes', sprint: 'sprints', sweep: 'sweep', journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', done: 'done', quotes: 'quotes', trigger: 'today', tick: 'today', pillar: 'pillars' };
 function padGo(kind, text) {
   const sec = GO_SEC[kind]; if (!sec) return;
   padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec); padRender();
@@ -2728,7 +2728,7 @@ async function padTickSweepByTitle(title) {
   const x = padData?.sweep.find(y => y.status === 'todo' && n(y.title) === n(title)); if (!x) return false;
   await padTick('sweep', x.id, true); return true;
 }
-ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
+ptInit({ toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); padRender(); const L = $('padList'); if (L) L.scrollTop = L.scrollHeight; } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {

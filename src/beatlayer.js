@@ -28,6 +28,22 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
     if (ypUrl !== url) { ypUrl = url; if (p.list) yp.loadPlaylist({ list: p.list, listType: 'playlist' }); else yp.loadVideoById(p.id); if (audio.paused) setTimeout(() => yp.pauseVideo(), 400); }
     yp.setVolume(Math.round(st.vol * 100)); return true;
   }
+  // iPhones let only one plain <audio>/<video> play at a time, so the voice paused the YouTube beat (or the other way round).
+  // Reader and Play send the voice through Web Audio, which plays alongside YouTube. Do the same here, but only once a
+  // YouTube beat is chosen (and from a tap), so plain listening keeps its lock-screen behaviour.
+  let voiceRouted = false;
+  function routeVoice() {
+    if (voiceRouted) return; graph(); if (!ctx) return;
+    try {
+      if (audio.crossOrigin !== 'anonymous') {
+        const src = audio.currentSrc || audio.src, t = audio.currentTime, wasPlaying = !audio.paused;
+        audio.crossOrigin = 'anonymous';
+        if (src && !src.startsWith('blob:')) { audio.src = src; audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch {} if (wasPlaying) audio.play().catch(() => {}); }, { once: true }); }
+      }
+      ctx.createMediaElementSource(audio).connect(ctx.destination); voiceRouted = true;
+    } catch {}
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
   const ytPlay = () => { try { if (yp && isYt(curBeat)) { yp.setVolume(Math.round(st.vol * 100)); yp.playVideo(); } } catch {} };
   const ytPause = () => { try { yp && yp.pauseVideo(); } catch {} };
 
@@ -52,7 +68,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
   let primed = '';
   function unlock(e) {
     if (!curBeat) return;
-    if (isYt(curBeat)) { if (audio.paused && e?.type !== 'keydown' && e?.target?.closest?.('#play')) ytPlay(); return; }
+    if (isYt(curBeat)) { routeVoice(); if (audio.paused && e?.type !== 'keydown' && e?.target?.closest?.('#play')) ytPlay(); return; }
     graph(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     if (!el.src || primed === el.src || !el.paused) return;
     const src = el.src; el.muted = true;
@@ -60,7 +76,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
   }
   ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, unlock, { capture: true, passive: true }));
   // the phone may pause sound when the screen locks or a call comes in; pick up again when it can
-  const revive = () => { if (ctx && ctx.state !== 'running' && !audio.paused && curBeat) ctx.resume().catch(() => {}); if (curBeat && !audio.paused && el.paused) start(); };
+  const revive = () => { if (ctx && ctx.state !== 'running' && !audio.paused && (curBeat || voiceRouted)) ctx.resume().catch(() => {}); if (curBeat && !audio.paused && el.paused) start(); };
   document.addEventListener('visibilitychange', revive);
 
   // MemoPad's own beats (the ones in Play) are plain files in /beats/, so they act like tracks with a url
@@ -75,7 +91,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
   async function loadBeat(t) {
     if (!t || !isYt(t)) { ytPause(); ytBox(false); }
     if (!t) { el.pause(); el.removeAttribute('src'); el.load(); curBeat = null; label(); return; }
-    if (isYt(t)) { el.pause(); curBeat = t; label(); if (!(await ytLoad(t.yt))) { curBeat = null; label(); } return; }
+    if (isYt(t)) { el.pause(); curBeat = t; label(); routeVoice(); if (!(await ytLoad(t.yt))) { curBeat = null; label(); } return; }
     if (curBeat && curBeat.id === t.id && el.src) { curBeat = t; return; }
     curBeat = t; label();
     const job = loading = (async () => { await null; const u = t.url || (t.blob ? URL.createObjectURL(t.blob) : await signedUrl(t)); if (loading !== job) return; el.src = u; })();
@@ -98,7 +114,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
     el.play().then(() => fade(st.vol, wasPaused ? 1 : 0.2)).catch(() => {});
   }
 
-  audio.addEventListener('play', () => { if (curBeat) start(); });
+  audio.addEventListener('play', () => { if (voiceRouted && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); if (curBeat) start(); });
   audio.addEventListener('pause', () => { if (!audio._gap) stop(0.6); });
   audio.addEventListener('ended', () => stop(1.5));
   audio.addEventListener('loadstart', () => { setTimeout(syncToVoice, 0); });

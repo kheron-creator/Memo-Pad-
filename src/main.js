@@ -2564,14 +2564,26 @@ function sprStep(x, y, i, t) {
     ? `<button type="button" class="spst dr${i && t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="keep" data-id="${x.id}" data-i="${i}"><span class="spk">✦</span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span><small class="spg">tap to keep</small></button>`
     : `<button type="button" class="spst${y.done ? ' done' : ''}${t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="tick" data-id="${x.id}" data-i="${i}"><span class="ptk"></span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span></button>`;
 }
+// edit a sprint: rename, change any step's words or minutes, drag ⠿ to reorder, × to remove (Kheron)
+function sprEditPart(x) {
+  const d = x.data, t = d.tasks || [];
+  return `<div class="sped" data-id="${x.id}"><input class="spedname" data-f="name" value="${esc(d.name || '')}" maxlength="120" aria-label="Sprint name" enterkeyhint="done">`
+    + (t.map((y, i) => `<div class="spedr${y.cp ? ' cp' : ''}${y.done ? ' done' : ''}" data-i="${i}"><span class="spgrip" aria-label="Drag to move">⠿</span>${y.cp ? '<span class="spk">◆</span>' : ''}<input data-f="text" data-i="${i}" value="${esc(y.text || '')}" maxlength="160" aria-label="Step" enterkeyhint="done">`
+      + (y.cp ? '' : `<label class="spmin"><input data-f="mins" data-i="${i}" type="number" inputmode="numeric" min="0" max="600" value="${y.mins || ''}" placeholder="–" aria-label="Minutes">min</label>`)
+      + `<button type="button" class="spdelx" data-sp="sdel" data-id="${x.id}" data-i="${i}" aria-label="Remove step">×</button></div>`).join('') || '<div class="pempty">No steps yet.</div>')
+    + `<div class="spbtns"><button type="button" data-sp="addms" data-id="${x.id}">◆ Add a milestone</button></div></div>`;
+}
 function sprCard(x) {
   const d = x.data, t = d.tasks || [], w = spWork(d), n = w.filter(spDone).length, open = spr.open === x.id, drafts = t.filter(y => y.draft).length, busy = spr.busy[x.id];
   const ms = spReal(d).filter(y => y.cp).length;
   let h = `<div class="sp${open ? ' open' : ''}"><button type="button" class="sph" data-sp="open" data-id="${x.id}"><span>${esc(d.name || 'Untitled sprint')}</span><em>${n} / ${w.length}</em></button>${sprLine(d)}`;
   if (open) {
-    h += `<div class="spsteps">${t.map((y, i) => sprStep(x, y, i, t)).join('') || '<div class="pempty">No steps yet. Let PT lay out the line, or add your own.</div>'}</div>`;
+    const ed = spr.edit === x.id;
+    h += ed ? sprEditPart(x) : `<div class="spsteps">${t.map((y, i) => sprStep(x, y, i, t)).join('') || '<div class="pempty">No steps yet. Let PT lay out the line, or add your own.</div>'}</div>`;
     if (drafts) h += `<div class="spbtns"><button type="button" data-sp="keepall" data-id="${x.id}">Keep all ${drafts}</button><button type="button" data-sp="clear" data-id="${x.id}">Clear</button></div>`;
     h += `<form class="spadd" data-id="${x.id}"><input type="text" maxlength="160" placeholder="Add a step…" enterkeyhint="done" autocomplete="off" aria-label="Add a step"><button type="submit">Add</button></form>`;
+    h += `<div class="spbtns spedb"><button type="button" class="${ed ? 'spfin' : ''}" data-sp="edit" data-id="${x.id}">${ed ? 'Done editing ✓' : '✎ Edit steps'}</button></div>`;
+    if (ed) return h + '</div>';
     const lbl = !w.length ? '✦ Lay out the line with PT' : !ms ? '✦ Add milestones and missing steps' : '✦ Guess the steps I’ll need';
     h += `<div class="spbtns"><button type="button" class="spguess" data-sp="guess" data-id="${x.id}"${busy ? ' disabled' : ''}>${busy ? 'PT is thinking…' : lbl}</button>${w.length && n === w.length && !drafts ? `<button type="button" class="spfin" data-sp="finish" data-id="${x.id}">Finish sprint ✓</button>` : ''}</div>`;
   }
@@ -2668,6 +2680,9 @@ $('padList').addEventListener('click', async e => {
   if (a === 'open') { spr.open = spr.open === x.id ? '' : x.id; padRender(); return; }
   if (a === 'guess') { sprGuess(x); return; }
   if (a === 'tick') { const st = t[i]; if (!st || st.cp) return; await sprTick(x, st, true); return; }
+  if (a === 'edit') { spr.edit = spr.edit === x.id ? '' : x.id; padRender(); return; }
+  if (a === 'sdel') { const [gone] = t.splice(i, 1); if (!gone) return; padRender(); await sprSave(x); undoToast(`Removed: ${gone.text}`, async () => { t.splice(Math.min(i, t.length), 0, gone); padRender(); await sprSave(x); toast('Back ✓', false, 1400); }); return; }
+  if (a === 'addms') { t.push({ text: 'New milestone', cp: true }); padRender(); const L = $('padList').querySelectorAll(`.sped[data-id="${x.id}"] input[data-f="text"]`); const inp = L[L.length - 1]; if (inp) { inp.focus({ preventScroll: false }); inp.select(); } await sprSave(x); return; }
   if (a === 'keep' && t[i]) delete t[i].draft;
   if (a === 'keepall') t.forEach(y => delete y.draft);
   if (a === 'clear') d.tasks = t.filter(y => !y.draft);
@@ -2681,6 +2696,36 @@ $('padList').addEventListener('click', async e => {
   if (!spr?.list) await sprLoad(); else padRender();
   sprPlan();
 }, true);
+$('padList').addEventListener('change', async e => {
+  const inp = e.target.closest('.sped input'); if (!inp || !spr?.list) return;
+  const x = spr.list.find(y => y.id === inp.closest('.sped').dataset.id); if (!x) return; const d = x.data, t = d.tasks || (d.tasks = []), f = inp.dataset.f, i = +inp.dataset.i, v = inp.value.trim();
+  if (f === 'name') { if (!v) { inp.value = d.name || ''; return; } d.name = v.slice(0, 120); }
+  else if (f === 'text') { if (!t[i]) return; if (!v) { inp.value = t[i].text; return; } t[i].text = v.slice(0, 160); }
+  else if (f === 'mins') { if (!t[i]) return; const m = Math.max(0, Math.min(600, Math.round(+v || 0))); if (m) t[i].mins = m; else delete t[i].mins; inp.value = m || ''; }
+  await sprSave(x); toast('Saved ✓', false, 900);
+}, true);
+$('padList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.sped input')) { e.preventDefault(); e.target.blur(); } }, true);
+// drag ⠿ to reorder (pointer events; touch-action:none on the grip keeps iOS from cancelling them)
+let spDrag = null;
+$('padList').addEventListener('pointerdown', e => {
+  const g = e.target.closest('.spgrip'); if (!g) return; e.preventDefault(); e.stopPropagation();
+  const row = g.closest('.spedr'), box = row.closest('.sped'); document.activeElement?.blur?.();
+  spDrag = { row, box, id: box.dataset.id, pid: e.pointerId }; row.classList.add('drag'); try { g.setPointerCapture(e.pointerId); } catch {}
+}, true);
+window.addEventListener('pointermove', e => {
+  if (!spDrag || e.pointerId !== spDrag.pid) return; e.preventDefault();
+  const rows = [...spDrag.box.querySelectorAll('.spedr')], y = e.clientY;
+  for (const r of rows) { if (r === spDrag.row) continue; const b = r.getBoundingClientRect(), mid = b.top + b.height / 2, below = spDrag.row.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING;
+    if (below && y > mid && y < b.bottom) { r.after(spDrag.row); break; } if (!below && y < mid && y > b.top) { r.before(spDrag.row); break; } }
+  const L = $('padList'), lb = L.getBoundingClientRect(); if (y < lb.top + 40) L.scrollTop -= 8; else if (y > lb.bottom - 40) L.scrollTop += 8;
+}, { capture: true, passive: false });
+const spDragEnd = async e => {
+  if (!spDrag || e.pointerId !== spDrag.pid) return; const D = spDrag; spDrag = null; D.row.classList.remove('drag');
+  const x = spr?.list?.find(y => y.id === D.id); if (!x) return; const t = x.data.tasks || [];
+  const order = [...D.box.querySelectorAll('.spedr')].map(r => +r.dataset.i); if (order.every((v, k) => v === k)) return;
+  x.data.tasks = order.map(k => t[k]).filter(Boolean); padRender(); await sprSave(x); toast('Moved ✓', false, 900);
+};
+window.addEventListener('pointerup', spDragEnd, true); window.addEventListener('pointercancel', spDragEnd, true);
 async function sprTick(x, st, offerUndo) {
   const d = x.data; st.done = !st.done; st.doneAt = st.done ? dayOf() : undefined; padRender();
   if (st.done && !st.logged && padData) { const w = await supabase.from('writing_entries').insert({ user_id: user.id, on_date: dayOf(), kind: 'done', title: st.text.slice(0, 500), notes: `Micro sprint: ${d.name}` }).select('id,title,created_at').single(); if (!w.error) { st.logged = true; st.doneId = w.data.id; padData.done.unshift(w.data); } }

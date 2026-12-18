@@ -1510,3 +1510,20 @@ body.padmode .title .sub{display:none}
 .ptdel{flex:none;width:34px;height:34px;margin-right:2px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:20px;line-height:1;cursor:pointer}
 .ptdel:hover,.ptdel:active{color:#e5484d;background:rgba(229,72,77,.12)}
 .selmode .ptdel{visibility:hidden}
+
+/* edit a sprint: words, minutes, drag to reorder */
+.sped{margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.sped input{min-width:0;height:36px;border-radius:10px;border:1px solid #2e2e34;background:#1b1b20;color:#fff;padding:0 10px;font:inherit;font-size:16px;outline:none}
+.sped input:focus{border-color:#25DD5F}
+.spedname{font-weight:700;margin-bottom:4px}
+.spedr{display:flex;align-items:center;gap:6px;background:#141417;border-radius:12px;padding:3px 2px}
+.spedr > input[data-f="text"]{flex:1}
+.spedr.cp > input[data-f="text"]{font-weight:700;color:#25DD5F}
+.spedr.done > input[data-f="text"]{color:#9a9aa2;text-decoration:line-through}
+.spedr .spk{color:#25DD5F;flex:none}
+.spedr.drag{background:#1f2b23;box-shadow:0 6px 18px rgba(0,0,0,.45);position:relative;z-index:2}
+.spgrip{flex:none;width:30px;height:36px;display:grid;place-items:center;color:#77777f;font-size:18px;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.spmin{display:flex;align-items:center;gap:3px;color:#888;font-size:12px;flex:none}
+.spmin input{width:52px;padding:0 6px;text-align:center}
+.spdelx{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:20px;cursor:pointer}
+.spdelx:active,.spdelx:hover{color:#e5484d;background:rgba(229,72,77,.12)}

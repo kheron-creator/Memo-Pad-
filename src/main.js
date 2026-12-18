@@ -2124,7 +2124,7 @@ const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'ref
 const PAD_TAB = { pillars: 'Six Pillars', sweep: 'To-do list', done: 'Done list' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
-let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '';
+let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '', padMulti = null, padSelJust = false;
 let padFocus = false;
 let padAddK = localStorage.getItem('mp.addk') === 'sweep' ? 'sweep' : 'trig'; // Today's one add box: adds a trigger or a Mind Sweep item
 let padNoteQ = '', padNoteDel = ''; // notes search text, and the note waiting for a second tap to delete
@@ -2198,7 +2198,7 @@ const PAD_PEN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" str
 let padEdit = null; // { k, id } of the line being edited
 const padEditBox = (k, id, text) => `<form class="padedit" data-k="${k}" data-id="${id}"><input type="text" maxlength="500" value="${esc(text)}" enterkeyhint="done" autocomplete="off" aria-label="Edit"><button type="submit">Save</button><button type="button" class="pcancel">Cancel</button></form>`;
 const padPenBtn = (k, id) => `<button type="button" class="pedit" data-k="${k}" data-id="${id}" aria-label="Edit">${PAD_PEN}</button>`;
-const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}</div>`;
+const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}${kind === 'trig' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
 const padText = (kind, x, inner) => padEdit && padEdit.k === kind && padEdit.id === x.id ? padEditBox(kind, x.id, x.title) : `<div class="pq${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}"><div class="pqt">${inner}</div>${padPenBtn(kind, x.id)}</div>`;
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -2706,6 +2706,7 @@ function padRender(msg) {
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
+  if (padMulti) padSelPaint();
 }
 // day arrows and date picker on the Pad
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });
@@ -2778,17 +2779,21 @@ const swClose = (except) => $('padList').querySelectorAll('.prw.swo').forEach(w 
 // iPhone Safari/Chrome often cancel pointer events once a finger moves, so touch uses touch events
 // (touchmove is not passive, so a sideways swipe can stop the page from taking the gesture).
 const swStart = (e, x, y) => {
+  if (padMulti) { padSw = null; return; }
   const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]');
-  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
+  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, .ptdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
   swClose(w); const o = w.classList.contains('swo') ? -84 : 0; padSw = { w, k: r.dataset.k, id: r.dataset.id, x, y, dx: o, base: o, on: false };
+  // press and hold (like Reminders): start selecting several
+  if (!padMulti) { const s = padSw; s.hold = setTimeout(() => { if (padSw !== s || s.on) return; padSw = null; padSelJust = true; padMulti = new Set([s.k + ':' + s.id]); navigator.vibrate?.(10); padSelPaint(); }, 480); }
 };
 const swMove = (x, y) => {
   const s = padSw; if (!s) return false; const dx = x - s.x, dy = y - s.y;
+  if (Math.abs(dx) > 8 || Math.abs(dy) > 8) clearTimeout(s.hold);
   if (!s.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { padSw = null; return false; } if (Math.abs(dx) < 10) return false; s.on = true; s.w.classList.add('swing'); }
   s.dx = Math.min(0, Math.max(-s.w.clientWidth * 0.9, s.base + dx)); s.w.style.setProperty('--sx', s.dx + 'px'); return true;
 };
 const swEnd = () => {
-  const s = padSw; padSw = null; if (!s || !s.on) return; padSwAt = Date.now(); s.w.classList.remove('swing');
+  const s = padSw; padSw = null; if (s) clearTimeout(s.hold); if (!s || !s.on) return; padSwAt = Date.now(); s.w.classList.remove('swing');
   if (s.dx < -Math.max(120, s.w.clientWidth * 0.7)) { s.w.style.setProperty('--sx', -s.w.clientWidth + 'px'); setTimeout(() => padDel(s.k, s.id), 160); }
   else if (s.dx < -40) { s.w.classList.add('swo'); s.w.style.setProperty('--sx', '-84px'); }
   else { s.w.classList.remove('swo'); s.w.style.removeProperty('--sx'); }
@@ -2799,9 +2804,77 @@ addEventListener('pointerup', e => { if (e.pointerType !== 'touch') swEnd(); }, 
 $('padList').addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length === 1) swStart(e, t.clientX, t.clientY); else padSw = null; }, { passive: true });
 addEventListener('touchmove', e => { const t = e.touches[0]; if (padSw && t && swMove(t.clientX, t.clientY) && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
 addEventListener('touchend', swEnd, true); addEventListener('touchcancel', swEnd, true);
+// Select several (Kheron: like the Reminders app). Hold a trigger or to-do, tap others, then delete them together.
+function padSelPaint() {
+  const L = $('padList'); if (!L) return; L.classList.toggle('selmode', !!padMulti);
+  L.querySelectorAll('.prw').forEach(w => { const r = w.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]'); w.classList.toggle('psel', !!(padMulti && r && padMulti.has(r.dataset.k + ':' + r.dataset.id))); });
+  let bar = $('padSelBar');
+  if (!padMulti) { bar?.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'padSelBar'; bar.className = 'pselbar'; document.body.appendChild(bar);
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-ps]'); if (!b) return; e.stopPropagation();
+      if (b.dataset.ps === 'all') { $('padList').querySelectorAll('.prow[data-k="trig"], .prow[data-k="sweep"]').forEach(r => padMulti.add(r.dataset.k + ':' + r.dataset.id)); padSelPaint(); }
+      else if (b.dataset.ps === 'del') { const keys = [...padMulti]; padMulti = null; padSelPaint(); padDelMany(keys); }
+      else { padMulti = null; padSelPaint(); } }); }
+  const n = padMulti.size;
+  bar.innerHTML = `<span class="pseln">${n} selected</span><button type="button" data-ps="all">Select all</button><button type="button" data-ps="del" class="pseldel"${n ? '' : ' disabled'}>Delete${n ? ' ' + n : ''}</button><button type="button" data-ps="x">Cancel</button>`;
+}
+$('padList').addEventListener('click', e => {
+  if (padSelJust) { padSelJust = false; if (e.target.closest('.prw')) { e.preventDefault(); e.stopPropagation(); return; } }
+  if (!padMulti) return; const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]'); if (!r) return;
+  e.preventDefault(); e.stopPropagation(); const key = r.dataset.k + ':' + r.dataset.id;
+  if (padMulti.has(key)) padMulti.delete(key); else padMulti.add(key); padSelPaint();
+}, true);
+async function padDelMany(keys) {
+  if (!padData || !user || !keys.length) return; const u = user.id, day = padData.day;
+  const sIds = keys.filter(k => k.startsWith('sweep:')).map(k => k.slice(6)), tIds = keys.filter(k => k.startsWith('trig:')).map(k => k.slice(5));
+  try {
+    const sweepBefore = padData.sweep.slice(); let full = [];
+    if (sIds.length) {
+      full = (await supabase.from('mind_sweep_items').select('*').in('id', sIds).eq('user_id', u)).data || [];
+      const q = await supabase.from('mind_sweep_items').delete().in('id', sIds).eq('user_id', u); if (q.error) throw q.error;
+      padData.sweep = padData.sweep.filter(y => !sIds.includes(y.id));
+    }
+    const tUndo = tIds.length ? await padUnplan(tIds) : null;
+    padRender(); const n = sIds.length + tIds.length;
+    if (!n) return;
+    undoToast(`Deleted ${n} item${n === 1 ? '' : 's'}`, async () => {
+      if (full.length) { const r = await supabase.from('mind_sweep_items').insert(full); if (r.error) { toast('Could not bring them back: ' + r.error.message, true); return; } }
+      if (tUndo) try { await tUndo(); } catch (er) { toast('Could not bring them back: ' + (er.message || er), true); return; }
+      padData.sweep = sweepBefore; padRender(); toast('Back ✓', false, 1400);
+    });
+  } catch (err) { padAt = 0; padLoad(); toast('Could not delete those: ' + (err.message || err), true); }
+}
 // the click that follows a swipe must not tick the row or open/fold a card
 document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !e.target.closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
+// one-tap delete on trigger rows (Kheron: no need to slide; works for scenario triggers too, that day only, with Undo)
+$('padList').addEventListener('click', e => { const b = e.target.closest('.ptdel'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); padDel('trig', b.dataset.id); }, true);
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pswdel'); if (!b) return; e.preventDefault(); e.stopPropagation(); const r = b.closest('.prw')?.querySelector('.prow'); if (r) padDel(r.dataset.k, r.dataset.id); }, true);
+// Take triggers off the shown day. A trigger that came with a scenario: the scenario is swapped for its other
+// triggers one by one on that day only (the saved scenario itself is untouched). Returns an undo.
+async function padUnplan(ids) {
+  const u = user.id, day = padData.day, asg = padData.asg || [];
+  const scen = [...new Set(asg.filter(a => a.kind === 'scenario').map(a => a.scenario_id))];
+  const st = scen.length ? ((await supabase.from('scenario_triggers').select('scenario_id,trigger_id,position').eq('user_id', u).in('scenario_id', scen).order('position')).data || []) : [];
+  const hit = scen.filter(sid => st.some(x => x.scenario_id === sid && ids.includes(x.trigger_id)));
+  const direct = asg.filter(a => a.kind === 'trigger' && ids.includes(a.trigger_id));
+  const scRows = asg.filter(a => a.kind === 'scenario' && hit.includes(a.scenario_id));
+  const keepScen = scen.filter(sid => !hit.includes(sid)), have = new Set(asg.filter(a => a.kind === 'trigger').map(a => a.trigger_id));
+  st.filter(x => keepScen.includes(x.scenario_id)).forEach(x => have.add(x.trigger_id));
+  let pos = asg.reduce((m, a) => Math.max(m, a.position || 0), 0); const add = [];
+  for (const sc of scRows) for (const x of st.filter(y => y.scenario_id === sc.scenario_id)) if (!ids.includes(x.trigger_id) && !have.has(x.trigger_id)) { have.add(x.trigger_id); add.push({ user_id: u, on_date: day, kind: 'trigger', trigger_id: x.trigger_id, position: ++pos }); }
+  let added = [];
+  if (add.length) { const r = await supabase.from('date_assignments').insert(add).select('kind,trigger_id,scenario_id,position'); if (r.error) throw r.error; added = r.data || []; }
+  if (direct.length) { const q = await supabase.from('date_assignments').delete().eq('user_id', u).eq('on_date', day).eq('kind', 'trigger').in('trigger_id', direct.map(a => a.trigger_id)); if (q.error) throw q.error; }
+  if (scRows.length) { const q = await supabase.from('date_assignments').delete().eq('user_id', u).eq('on_date', day).eq('kind', 'scenario').in('scenario_id', scRows.map(a => a.scenario_id)); if (q.error) throw q.error; }
+  padData.asg = asg.filter(a => !direct.includes(a) && !scRows.includes(a)).concat(added);
+  const before = padData.trig.slice(); padData.trig = padData.trig.filter(t => !ids.includes(t.id));
+  return async () => {
+    if (added.length) await supabase.from('date_assignments').delete().eq('user_id', u).eq('on_date', day).eq('kind', 'trigger').in('trigger_id', added.map(a => a.trigger_id));
+    const back = direct.concat(scRows).map(a => ({ user_id: u, on_date: day, kind: a.kind, trigger_id: a.trigger_id || null, scenario_id: a.scenario_id || null, position: a.position }));
+    if (back.length) { const r = await supabase.from('date_assignments').insert(back); if (r.error) throw r.error; }
+    padData.asg = asg; padData.trig = before;
+  };
+}
 async function padDel(k, id, quiet) {
   if (!padData || !user) return; const u = user.id, day = padData.day;
   try {
@@ -2815,13 +2888,8 @@ async function padDel(k, id, quiet) {
         padData.sweep.splice(Math.min(i, padData.sweep.length), 0, r.data); padRender(); toast('Back ✓', false, 1400); });
     } else {
       const t = padData.trig.find(y => y.id === id); if (!t) return;
-      const mine = (padData.asg || []).filter(a => a.kind === 'trigger' && a.trigger_id === id);
-      if (!mine.length) { padRender(); toast(`${t.name} comes from a scenario planned today. Remove the scenario in Plan your day (＋).`, false, 4500); return; }
-      const q = await supabase.from('date_assignments').delete().eq('user_id', u).eq('on_date', day).eq('kind', 'trigger').eq('trigger_id', id); if (q.error) throw q.error;
-      padData.asg = padData.asg.filter(a => !mine.includes(a)); const ti = padData.trig.indexOf(t); padData.trig.splice(ti, 1); padRender();
-      undoToast(`Removed from ${day === dayOf() ? 'today' : 'this day'}: ${t.name}`, async () => {
-        const r = await supabase.from('date_assignments').insert(mine.map(a => ({ user_id: u, on_date: day, kind: 'trigger', trigger_id: id, position: a.position }))); if (r.error) { toast('Could not bring it back: ' + r.error.message, true); return; }
-        padData.asg.push(...mine); padData.trig.splice(Math.min(ti, padData.trig.length), 0, t); padRender(); toast('Back ✓', false, 1400); });
+      const undo = await padUnplan([id]); padRender();
+      undoToast(`Removed from ${day === dayOf() ? 'today' : 'this day'}: ${t.name}`, async () => { try { await undo(); padRender(); toast('Back ✓', false, 1400); } catch (er) { toast('Could not bring it back: ' + (er.message || er), true); } });
     }
   } catch (err) { padRender(); toast('Could not delete that: ' + (err.message || err), true); }
 }

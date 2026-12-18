@@ -11,6 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
+import { openPadIntro, introDone, tutPaint, initPadIntroSettings } from './padintro.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -121,6 +122,7 @@ async function start(u) {
   if (sessionStorage.getItem('mp.deep') && !openDeep()) { sessionStorage.removeItem('mp.deep'); toast('That memo is not shared with you, or it was removed.', true); }
   refreshStorage();
   initTips();
+  try { initPadIntroSettings(padIntro); } catch {}
 }
 // light list first; the big parts (transcript, waveform, script) only for memos that changed since this device saw them
 const LIGHT = 'id,user_id,title,category,audio_path,duration_s,chapters,is_shared,is_public,created_at,updated_at';
@@ -2136,7 +2138,14 @@ function drawPadWave(cv, wx, d, band) {
 function padShow(on) {
   const v = $('padView'); if (!v) return; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
+  tutPaint(padSec);
 }
+// the Progress Pad introduction: pick triggers, say what you want to hear (prompts → Notes), tutorial mode on/off
+function padIntro() {
+  if (!user) return;
+  openPadIntro({ supabase, uid: user.id, day: dayOf(), libNames: (padData?.lib || []).map(t => t.name), toast, onDone: () => { padAt = 0; padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); if (vizStyle === 'pad') padLoad(); } });
+}
+let padIntroAsked = false;
 // the triggers planned on a day: ones planned on their own, plus the ones inside any planned routine
 async function trigList(rows) {
   const ids = []; rows.filter(a => a.kind === 'trigger' && a.trigger_id).forEach(a => ids.push(a.trigger_id));
@@ -2191,6 +2200,7 @@ async function padLoad() {
       done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])), pnotes: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.notes || ''])),
     };
     padAt = Date.now(); padRender();
+    if (!padIntroAsked && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
   padBusy = false;
 }
@@ -2774,6 +2784,7 @@ function padRender(msg) {
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
   if (padMulti) padSelPaint();
+  tutPaint(padData && !msg ? padSec : '');
 }
 // day arrows and date picker on the Pad
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });

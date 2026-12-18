@@ -2209,7 +2209,42 @@ const PAD_PEN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" str
 let padEdit = null; // { k, id } of the line being edited
 const padEditBox = (k, id, text) => `<form class="padedit" data-k="${k}" data-id="${id}"><input type="text" maxlength="500" value="${esc(text)}" enterkeyhint="done" autocomplete="off" aria-label="Edit"><button type="submit">Save</button><button type="button" class="pcancel">Cancel</button></form>`;
 const padPenBtn = (k, id) => `<button type="button" class="pedit" data-k="${k}" data-id="${id}" aria-label="Edit">${PAD_PEN}</button>`;
-const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}${kind === 'trig' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
+// ---------- Pomodoro triggers get a start timer beside them (Kheron) ----------
+// Tap ▶ to start, tap the running time to stop. It keeps going across reloads (mp.pomo) and ticks the trigger when it ends.
+const isPomo = t => /pomodoro/i.test(t || '');
+const pomoMins = t => { const m = /(\d+)\s*-?\s*min/i.exec(t || ''); return m ? Math.min(120, +m[1]) : /break/i.test(t) ? 5 : 25; };
+let pomo = (() => { try { const x = JSON.parse(localStorage.getItem('mp.pomo') || 'null'); return x && x.end > Date.now() - 36e5 ? x : null; } catch { return null; } })(), pomoTm = 0;
+const pomoFmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const pomoBtn = (id, text) => { const on = pomo && pomo.id === id; return `<button type="button" class="ppomo${on ? ' on' : ''}" data-id="${id}" aria-label="${on ? 'Stop the timer' : 'Start the timer'}" title="${on ? 'Tap to stop' : 'Start timer'}">${on ? pomoFmt(pomo.end - Date.now()) : '▶ ' + pomoMins(text) + ':00'}</button>`; };
+function pomoBeep() {
+  try { navigator.vibrate?.([200, 100, 200]); } catch {}
+  try { const c = new (window.AudioContext || window.webkitAudioContext)(); [0, .35, .7].forEach(d => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.0001, c.currentTime + d); g.gain.exponentialRampToValueAtTime(.25, c.currentTime + d + .02); g.gain.exponentialRampToValueAtTime(.0001, c.currentTime + d + .3); o.connect(g).connect(c.destination); o.start(c.currentTime + d); o.stop(c.currentTime + d + .32); }); setTimeout(() => c.close(), 1500); } catch {}
+}
+function pomoLoop() {
+  clearInterval(pomoTm); if (!pomo) return;
+  pomoTm = setInterval(async () => {
+    if (!pomo) { clearInterval(pomoTm); return; }
+    const left = pomo.end - Date.now();
+    document.querySelectorAll(`.ppomo[data-id="${pomo.id}"]`).forEach(b => { b.textContent = pomoFmt(left); });
+    if (left > 0) return;
+    const { id, name, day } = pomo; pomo = null; localStorage.removeItem('mp.pomo'); clearInterval(pomoTm);
+    pomoBeep(); toast(`⏰ Time's up · ${name}`, false, 8000);
+    try {
+      const t = padData && padData.day === day && padData.trig.find(x => x.id === id);
+      if (t) { if (t.done) await padSetTimes(id, Math.min(999, (t.times || 1) + 1)); else await padTick('trig', id, false); }
+    } catch (err) { toast('Could not tick it: ' + (err.message || err), true); }
+    padRender();
+  }, 1000);
+}
+function pomoToggle(id) {
+  if (pomo && pomo.id === id) { pomo = null; localStorage.removeItem('mp.pomo'); clearInterval(pomoTm); toast('Timer stopped', false, 1500); padRender(); return; }
+  const t = padData?.trig.find(x => x.id === id); if (!t) return;
+  if (pomo) toast('Switched the timer to this one', false, 1800);
+  pomo = { id, name: t.name, day: padData.day, end: Date.now() + pomoMins(t.name) * 6e4 };
+  localStorage.setItem('mp.pomo', JSON.stringify(pomo)); padRender(); pomoLoop();
+}
+if (pomo) setTimeout(pomoLoop, 0);
+const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}${kind === 'trig' && isPomo(text) ? pomoBtn(id, text) : ''}${kind === 'trig' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
 const padText = (kind, x, inner) => padEdit && padEdit.k === kind && padEdit.id === x.id ? padEditBox(kind, x.id, x.title) : `<div class="pq${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}"><div class="pqt">${inner}</div>${padPenBtn(kind, x.id)}</div>`;
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -2880,7 +2915,7 @@ const swClose = (except) => $('padList').querySelectorAll('.prw.swo').forEach(w 
 const swStart = (e, x, y) => {
   if (padMulti) { padSw = null; return; }
   const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]');
-  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, .ptdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
+  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, .ptdel, .ppomo, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
   swClose(w); const o = w.classList.contains('swo') ? -84 : 0; padSw = { w, k: r.dataset.k, id: r.dataset.id, x, y, dx: o, base: o, on: false };
   // press and hold (like Reminders): start selecting several
   if (!padMulti) { const s = padSw; s.hold = setTimeout(() => { if (padSw !== s || s.on) return; padSw = null; padSelJust = true; padMulti = new Set([s.k + ':' + s.id]); navigator.vibrate?.(10); padSelPaint(); }, 480); }
@@ -2946,6 +2981,7 @@ async function padDelMany(keys) {
 // the click that follows a swipe must not tick the row or open/fold a card
 document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !e.target.closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
 // one-tap delete on trigger rows (Kheron: no need to slide; works for scenario triggers too, that day only, with Undo)
+$('padList').addEventListener('click', e => { const b = e.target.closest('.ppomo'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); pomoToggle(b.dataset.id); }, true);
 $('padList').addEventListener('click', e => { const b = e.target.closest('.ptdel'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); padDel('trig', b.dataset.id); }, true);
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pswdel'); if (!b) return; e.preventDefault(); e.stopPropagation(); const r = b.closest('.prw')?.querySelector('.prow'); if (r) padDel(r.dataset.k, r.dataset.id); }, true);
 // Take triggers off the shown day. A trigger that came with a scenario: the scenario is swapped for its other

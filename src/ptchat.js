@@ -422,7 +422,7 @@ async function talk(text) {
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();
   const words = m.text.split(/(\s+)/); let i = 0;
-  await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#ptRoot .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
+  await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#padList .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
   m.typing = false; m.shown = null;
   const saved = [];
   for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
@@ -462,8 +462,32 @@ function sidePart(target, greet) {
     <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
     ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Tap to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
     ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
-    ${conv && conv.length ? '<button type="button" class="ptcont">Carry on your chat with PT ›</button>' : ''}
+    ${mini ? miniPart() : `<button type="button" class="ptmopen">💬 Chat with PT here</button>`}
   </div>`;
+}
+// a little chat under the PT line on every strip tab (Kheron): talk or type, PT answers here and you stay on the tab
+let mini = false;
+function miniPart() {
+  const list = conv || [], from = Math.max(0, list.length - 4);
+  const shown = list.slice(from).map((m, i) => bubble(m, from + i)).join('');
+  const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
+  return `<div class="ptminic">${from > 0 ? `<button type="button" class="ptcont ptmore">See the whole chat (${list.length}) ›</button>` : ''}<div class="ptthread" aria-live="polite">${shown}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>${box}
+    <div class="ptmrow"><button type="button" class="ptmclose">Close chat</button><button type="button" class="ptcont">Open full chat ›</button></div></div>`;
+}
+function bindMini(root) {
+  root.querySelector('.ptmopen')?.addEventListener('click', e => { e.stopPropagation(); mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => document.querySelector('#padList .ptminic textarea')?.focus(), 30); });
+  root.querySelector('.ptmclose')?.addEventListener('click', e => { e.stopPropagation(); mini = false; rerender(); });
+  const f = root.querySelector('.ptminic .ptconvin'); if (f) {
+    const ta = f.querySelector('textarea'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }; grow();
+    if (!f.dataset.bound) {
+      f.dataset.bound = '1';
+      ta.addEventListener('input', () => { convDraft = ta.value; grow(); });
+      ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !TOUCH) { e.preventDefault(); f.requestSubmit(); } });
+      f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); talk(ta.value); });
+      ['pointerdown', 'pointerup', 'click'].forEach(t => ta.addEventListener(t, e => e.stopPropagation()));
+    }
+  }
+  const mc = root.querySelector('.ptminic'); if (mc) bindGo(mc);
 }
 export function ringPart(target, greet) {
   if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
@@ -497,7 +521,8 @@ export function ringMount() {
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
   root.querySelector('.ptagain')?.addEventListener('click', () => { h = fresh(h.target); rerender(); });
-  root.querySelector('.ptcont')?.addEventListener('click', e => { e.stopPropagation(); convStick = true; openPt(); });
+  root.querySelectorAll('.ptcont').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); convStick = true; openPt(); }));
+  if (!BIG(h.target)) bindMini(root);
   root.querySelectorAll('.ptx').forEach(b => b.onclick = () => { h.res.items.splice(+b.dataset.x, 1); rerender(); });
   root.querySelector('.ptsave')?.addEventListener('click', async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…'; let ok = 0;
@@ -557,8 +582,9 @@ async function finish() {
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
   // talking on any Pad tab carries on as one chat with PT, in the PT tab
+  // on a strip tab the little chat opens right there, so you stay on the tab (Kheron)
   const t = h.said, big = BIG(h.target); h = fresh(big ? 'pt' : h.target);
-  if (!big) openPt(); talk(t);
+  if (!big) mini = true; talk(t);
 }
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {

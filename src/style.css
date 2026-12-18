@@ -1595,3 +1595,14 @@ body.padmode .title .sub{display:none}
 .prw:has(.ppomo){flex-wrap:wrap}
 .prw:has(.ppomo) .prow{flex:1 1 calc(100% - 40px);min-width:0}
 .prw .ppomo{order:5;margin:-4px 0 10px 40px}
+
+/* little PT chat on every strip tab */
+.ptmopen{display:block;margin:8px 0 0 44px;padding:6px 12px;border:1px solid #2a2a31;border-radius:999px;background:transparent;color:#cfcfd6;font:600 13px/1.2 inherit;cursor:pointer}
+.ptmopen:hover{border-color:#25DD5F;color:#25DD5F}
+.ptminic{margin-top:10px;padding:10px 10px 8px;border:1px solid #24242b;border-radius:18px;background:#121215}
+.ptminic .ptthread{display:flex;flex-direction:column;gap:8px}
+.ptminic .ptconvin{margin-top:8px}
+.ptmrow{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.ptmrow button,.ptmore{border:0;background:transparent;color:#8a8a93;font:600 12px/1.2 inherit;padding:4px 2px;cursor:pointer}
+.ptmrow .ptcont{color:#25DD5F}
+.ptmore{display:block;margin:0 auto 6px}

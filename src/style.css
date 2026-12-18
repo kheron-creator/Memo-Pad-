@@ -1586,3 +1586,12 @@ body.padmode .title .sub{display:none}
 .prow.ptap{position:relative}
 .prow.ptap::after{content:attr(data-tap);position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:700;color:#25DD5F;animation:ptapIn .15s ease-out}
 @keyframes ptapIn{from{opacity:0;transform:translateY(-50%) scale(.7)}to{opacity:1;transform:translateY(-50%) scale(1)}}
+
+/* Pomodoro trigger timer */
+.ppomo{flex:none;min-width:58px;height:30px;padding:0 10px;margin-right:2px;border:1px solid rgba(37,221,95,.45);border-radius:999px;background:transparent;color:#25DD5F;font:600 13px/1 inherit;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+.ppomo.on{background:#25DD5F;color:#0b0b0d;border-color:#25DD5F}
+.selmode .ppomo{visibility:hidden}
+/* timer sits on its own line under the trigger text, so narrow phone cards don't squeeze the words */
+.prw:has(.ppomo){flex-wrap:wrap}
+.prw:has(.ppomo) .prow{flex:1 1 calc(100% - 40px);min-width:0}
+.prw .ppomo{order:5;margin:-4px 0 10px 40px}

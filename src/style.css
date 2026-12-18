@@ -1581,3 +1581,8 @@ body.padmode .title .sub{display:none}
 .padtut button[data-t="off"]{color:var(--mute)}
 .padnudge{border-color:#E1019533;background:#E101950d}
 .padnudge b{color:#ff5fb8;text-transform:none;letter-spacing:0;font-size:12.5px}
+
+/* double / triple tap a trigger: a small ×N shows while the taps are counted */
+.prow.ptap{position:relative}
+.prow.ptap::after{content:attr(data-tap);position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:13px;font-weight:700;color:#25DD5F;animation:ptapIn .15s ease-out}
+@keyframes ptapIn{from{opacity:0;transform:translateY(-50%) scale(.7)}to{opacity:1;transform:translateY(-50%) scale(1)}}

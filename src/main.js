@@ -2855,6 +2855,18 @@ $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
   if (e.target.closest('.pcancel')) { padEdit = null; padRender(); return; }
   const r = e.target.closest('.prow'); if (!r || !padData || r.disabled || Date.now() - padSwAt < 450 || r.closest('.prw.swo')) return;
+  // double or triple tap a trigger to do it twice or three times (Kheron): taps are gathered for a moment first
+  if (r.dataset.k === 'trig') {
+    const id = r.dataset.id; if (padTaps && padTaps.id !== id) { clearTimeout(padTaps.tm); padTaps = null; }
+    padTaps = padTaps || { id, n: 0 }; padTaps.n++; clearTimeout(padTaps.tm);
+    r.classList.toggle('ptap', padTaps.n > 1); if (padTaps.n > 1) r.dataset.tap = '×' + padTaps.n;
+    padTaps.tm = setTimeout(async () => {
+      const n = padTaps.n; padTaps = null;
+      try { if (n > 1) await padCount(id, n, true); else await padTick('trig', id, true); }
+      catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); padRender(); }
+    }, 380);
+    return;
+  }
   r.disabled = true;
   try { await padTick(r.dataset.k, r.dataset.id, true); }
   catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); r.disabled = false; }
@@ -3002,6 +3014,25 @@ async function padTick(k, id, offerUndo) {
   }
   padRender();
   if (offerUndo) undoToast(now ? `Done ✓ ${name}` : `Unticked: ${name}`, () => padTick(k, id, false).then(() => toast(now ? 'Unticked ✓' : 'Ticked again ✓', false, 1500)).catch(err => toast('Could not undo: ' + (err.message || err), true)));
+}
+// several taps on a trigger: not done yet → done ×n; already done → n-1 more times (a single tap still unticks)
+let padTaps = null;
+async function padCount(id, n, offerUndo) {
+  const t = padData.trig.find(x => x.id === id); if (!t) return;
+  const was = { done: t.done, times: t.times };
+  if (!t.done) await padTick('trig', id, false);
+  const to = Math.min(999, (was.done ? was.times : 0) + (was.done ? n - 1 : n));
+  await padSetTimes(id, to);
+  if (offerUndo) undoToast(`Done ✓ ${t.name} ×${to}`, async () => {
+    try { if (was.done) await padSetTimes(id, was.times); else await padTick('trig', id, false); toast('Put back ✓', false, 1500); }
+    catch (err) { toast('Could not undo: ' + (err.message || err), true); }
+  });
+}
+async function padSetTimes(id, times) {
+  const t = padData.trig.find(x => x.id === id); if (!t) return;
+  const q = await supabase.from('date_trigger_states').update({ status: 'achieved', times_done: times, updated_at: new Date().toISOString() }).eq('user_id', user.id).eq('on_date', padData.day).eq('trigger_id', id);
+  if (q.error) throw q.error;
+  t.done = true; t.times = times; padRender();
 }
 const undoToast = (msg, run) => toast(msg.length > 60 ? msg.slice(0, 58) + '…' : msg, false, 6000, { label: 'UNDO', run });
 // ---------- choose triggers: your whole trigger list and scenarios, planned for today or tomorrow ----------

@@ -1528,6 +1528,12 @@ body.padmode .title .sub{display:none}
 .spdelx{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:20px;cursor:pointer}
 .spdelx:active,.spdelx:hover{color:#e5484d;background:rgba(229,72,77,.12)}
 
+/* beat art for the newer moods */
+#beatDlg [data-art=amapiano] .bart{background:repeating-linear-gradient(90deg,#0000 0 9px,#ffffff14 9px 10px),radial-gradient(circle at 30% 70%,#f2a33a,#7a2f8a 75%)}
+#beatDlg [data-art=amapiano-soul] .bart{background:radial-gradient(circle at 70% 30%,#e8b86d99,#0000 45%),linear-gradient(135deg,#3a1f4a,#1b2440)}
+#beatDlg [data-art=afro-chill] .bart{background:radial-gradient(circle at 50% 110%,#ffb347,#0000 55%),linear-gradient(#2b6f5e,#123a3a)}
+#beatDlg [data-art=gospel-keys] .bart{background:linear-gradient(#0000 55%,#0a0a10cc 55%),repeating-linear-gradient(90deg,#f3e6c8 0 6px,#c9b88f 6px 7px),radial-gradient(circle at 50% 20%,#ffe9a8,#8a6a2a)}
+#beatDlg [data-art=deep-focus] .bart{background:repeating-radial-gradient(circle at 50% 50%,#25DD5F22 0 1px,#0000 2px 7px),#0d1a14}
 /* ---------- Progress Pad introduction (src/padintro.js) ---------- */
 .ppin .ppinbox{width:min(560px,100%);display:flex;flex-direction:column;padding:18px 20px 14px;max-height:92vh;max-height:92dvh;overflow:hidden}
 .ppinbar{display:flex;gap:6px;margin-bottom:14px}

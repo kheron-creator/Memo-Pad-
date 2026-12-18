@@ -1505,3 +1505,8 @@ body.padmode .title .sub{display:none}
 /* PT memory: things kept to check */
 .ptmemh{margin:14px 0 6px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#888;font-weight:600}
 .ptmemrow.held span{color:#f0c674}
+
+/* one-tap delete on trigger rows */
+.ptdel{flex:none;width:34px;height:34px;margin-right:2px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:20px;line-height:1;cursor:pointer}
+.ptdel:hover,.ptdel:active{color:#e5484d;background:rgba(229,72,77,.12)}
+.selmode .ptdel{visibility:hidden}

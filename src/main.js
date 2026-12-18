@@ -2198,7 +2198,7 @@ const PAD_PEN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" str
 let padEdit = null; // { k, id } of the line being edited
 const padEditBox = (k, id, text) => `<form class="padedit" data-k="${k}" data-id="${id}"><input type="text" maxlength="500" value="${esc(text)}" enterkeyhint="done" autocomplete="off" aria-label="Edit"><button type="submit">Save</button><button type="button" class="pcancel">Cancel</button></form>`;
 const padPenBtn = (k, id) => `<button type="button" class="pedit" data-k="${k}" data-id="${id}" aria-label="Edit">${PAD_PEN}</button>`;
-const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}</div>`;
+const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}${kind === 'trig' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
 const padText = (kind, x, inner) => padEdit && padEdit.k === kind && padEdit.id === x.id ? padEditBox(kind, x.id, x.title) : `<div class="pq${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}"><div class="pqt">${inner}</div>${padPenBtn(kind, x.id)}</div>`;
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -2781,7 +2781,7 @@ const swClose = (except) => $('padList').querySelectorAll('.prw.swo').forEach(w 
 const swStart = (e, x, y) => {
   if (padMulti) { padSw = null; return; }
   const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]');
-  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
+  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, .ptdel, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
   swClose(w); const o = w.classList.contains('swo') ? -84 : 0; padSw = { w, k: r.dataset.k, id: r.dataset.id, x, y, dx: o, base: o, on: false };
   // press and hold (like Reminders): start selecting several
   if (!padMulti) { const s = padSw; s.hold = setTimeout(() => { if (padSw !== s || s.on) return; padSw = null; padSelJust = true; padMulti = new Set([s.k + ':' + s.id]); navigator.vibrate?.(10); padSelPaint(); }, 480); }
@@ -2846,6 +2846,8 @@ async function padDelMany(keys) {
 }
 // the click that follows a swipe must not tick the row or open/fold a card
 document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !e.target.closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
+// one-tap delete on trigger rows (Kheron: no need to slide; works for scenario triggers too, that day only, with Undo)
+$('padList').addEventListener('click', e => { const b = e.target.closest('.ptdel'); if (!b || padMulti) return; e.preventDefault(); e.stopPropagation(); padDel('trig', b.dataset.id); }, true);
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pswdel'); if (!b) return; e.preventDefault(); e.stopPropagation(); const r = b.closest('.prw')?.querySelector('.prow'); if (r) padDel(r.dataset.k, r.dataset.id); }, true);
 // Take triggers off the shown day. A trigger that came with a scenario: the scenario is swapped for its other
 // triggers one by one on that day only (the saved scenario itself is untouched). Returns an undo.

@@ -569,7 +569,8 @@ $('write').onclick = async () => {
   };
   try {
     info(n > 50 ? 'Planning your chapters…' : 'Writing your affirmations…');
-    const [titles, intro] = await Promise.all([call({ mode: 'titles', count: nCh }), wantIntro ? call({ mode: 'intro', size: String(n) }) : []]);
+    const titles = await call({ mode: 'titles', count: nCh });
+    const intro = wantIntro ? await call({ mode: 'intro', size: String(n), introHow: $('introHow')?.value.trim() || '', title: nCh === 1 ? titles[0] || '' : '' }) : [];
     const name = k => (titles[k] || `Part ${k + 1}`).replace(/^chapter\s*\d*[:.\-\s]*/i, '').trim();
     let next = 0;
     const worker = async () => {

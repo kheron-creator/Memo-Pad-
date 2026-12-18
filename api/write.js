@@ -1,7 +1,8 @@
 // "Write for me" on MemoPad Create: Claude writes affirmations from the user's own choices.
 // Needs ANTHROPIC_API_KEY in Vercel (Production and Preview). Without it the page uses its built-in lines.
 // Signed-in MemoPad users only, at most 50 lines per call (the page asks chapter by chapter, up to 1,000).
-// mode 'titles' plans the chapter titles first; mode 'intro' writes an optional spoken introduction.
+// mode 'titles' plans the chapter titles first; mode 'intro' writes the spoken introduction from the basic template
+// ("Thank you for pressing play, let's make progress today." + title, short intro, benefits), or in the person's own way (introHow).
 import Anthropic from '@anthropic-ai/sdk';
 export const config = { maxDuration: 90 };
 
@@ -50,7 +51,19 @@ export default async function handler(req, res) {
   const avoid = (Array.isArray(b?.avoid) ? b.avoid : []).map(x => s(x, 160)).filter(Boolean).slice(-60);
   const asks = {
     titles: `Plan the chapter titles for a spoken affirmation track of ${nCh} chapter${nCh > 1 ? 's' : ''}, about 50 affirmations each.\n${about}\nWrite exactly ${nCh} chapter titles, in listening order: 2 to 6 words each, title case, no numbers, no "Chapter", no punctuation at the end. Each chapter covers a different side of what they want, building from grounding and self-belief towards action and living it. Every title must be different.`,
-    intro: `Write a short spoken introduction to open a ${s(b?.size, 10) || ''} line affirmation track.\n${about}\nWrite 2 or 3 paragraphs, each 2 to 4 full sentences, warm and personal, in the second person ("you"). Welcome the listener, say what this track is for, and invite them to breathe, settle in and repeat each line in their mind. About 80 to 140 words in total. Each paragraph is one item in the list. Plain words, no headings.`,
+    intro: [
+      `Write the spoken introduction that opens a ${s(b?.size, 10) || ''} line affirmation track, read once before the affirmations start.`,
+      about,
+      `Track title: ${s(b?.title, 80) || 'make up a short, warm title (2 to 6 words) from what they want'}.`,
+      s(b?.introHow, 300)
+        ? `Write it the way they asked: ${s(b.introHow, 300)}. Still begin with exactly "Thank you for pressing play, let's make progress today." unless they asked for a different opening, and keep it under about 120 words.`
+        : `Follow this template exactly, in this order, and keep it short (about 50 to 90 words in all):
+1. First paragraph: exactly "Thank you for pressing play, let's make progress today." then "This is <the track title>."
+2. Second paragraph: one or two sentences introducing what this track is about, in the second person ("you").
+3. Third paragraph: the benefits, one or two sentences on what these affirmations can help with in their day.
+End there: the affirmations start straight after, so no "let's begin", no breathing instructions, no headings.`,
+      'Each paragraph is one item in the list. Plain words for speaking aloud.',
+    ].filter(Boolean).join('\n'),
   };
   const ask = mode !== 'lines' ? asks[mode] : [
     `Write exactly ${count} affirmations.`,

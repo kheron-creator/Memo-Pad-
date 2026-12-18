@@ -1573,3 +1573,5 @@ body.padmode .title .sub{display:none}
 .padtut button{border:0;background:none;color:#fff;font:700 12.5px inherit;padding:4px 7px;border-radius:8px;cursor:pointer}
 .padtut button[data-t="got"]{background:#ffffff14}
 .padtut button[data-t="off"]{color:var(--mute)}
+.padnudge{border-color:#E1019533;background:#E101950d}
+.padnudge b{color:#ff5fb8;text-transform:none;letter-spacing:0;font-size:12.5px}

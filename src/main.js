@@ -11,7 +11,7 @@ import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
-import { openPadIntro, introDone, tutPaint, initPadIntroSettings } from './padintro.js';
+import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -2139,6 +2139,7 @@ function padShow(on) {
   const v = $('padView'); if (!v) return; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
   tutPaint(padSec);
+  if (!on) nudgePaint({});
 }
 // the Progress Pad introduction: pick triggers, say what you want to hear (prompts → Notes), tutorial mode on/off
 function padIntro() {
@@ -2785,6 +2786,7 @@ function padRender(msg) {
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
   if (padMulti) padSelPaint();
   tutPaint(padData && !msg ? padSec : '');
+  nudgePaint({ uid: user?.id, day: dayOf(), sec: padData && !msg ? padSec : '', onWrite: g => { sessionStorage.setItem('mp.write', g); location.href = '/reader.html?write=1'; } });
 }
 // day arrows and date picker on the Pad
 $('padList').addEventListener('click', e => { const b = e.target.closest('.pweek [data-go], .pdaybar [data-go]'); if (!b || !padData) return; padGoDay(b.dataset.go); });

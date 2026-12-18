@@ -38,7 +38,8 @@ export function setTutorial(on) { localStorage.setItem(K.tut, on ? '1' : '0'); i
 
 /* ---------- the introduction ---------- */
 const SHOW = 4; let open = new Set();
-let dlg = null, ctx = null, step = 0, picks = new Set(), addToday = true, said = '', tutPick = true;
+const SAMPLE = 12;
+let dlg = null, ctx = null, step = 0, picks = new Set(), said = '', tutPick = true;
 function build() {
   if (dlg) return dlg;
   dlg = document.createElement('div'); dlg.className = 'cv ppin'; dlg.id = 'ppIntro';
@@ -46,11 +47,11 @@ function build() {
   document.body.appendChild(dlg);
   dlg.addEventListener('click', onClick);
   dlg.addEventListener('input', e => { if (e.target.id === 'ppinSaid') { said = e.target.value; paintPrompts(); } });
-  dlg.addEventListener('change', e => { if (e.target.id === 'ppinToday') addToday = e.target.checked; if (e.target.id === 'ppinTut') tutPick = e.target.checked; });
+  dlg.addEventListener('change', e => { if (e.target.id === 'ppinTut') tutPick = e.target.checked; });
   return dlg;
 }
 export function openPadIntro(c) {
-  ctx = c; build(); step = 0; picks = new Set(); open = new Set(); said = ''; addToday = true; tutPick = true;
+  ctx = c; build(); step = 0; picks = new Set(); open = new Set(); said = ''; tutPick = true;
   const have = new Set((c.libNames || []).map(n => n.toLowerCase()));
   TRIGGER_GROUPS.forEach(g => g.items.forEach(([, n]) => { if (have.has(n.toLowerCase())) picks.add(n); }));
   paint(); dlg.classList.add('open');
@@ -65,7 +66,7 @@ function prompts() {
   if (!out.length) out.push(TRIGGER_GROUPS[0].hear[0], TRIGGER_GROUPS[3].hear[0], TRIGGER_GROUPS[10].hear[0]);
   return [...new Set(out)].slice(0, 10);
 }
-function paintPrompts() { const box = dlg?.querySelector('.ppinpr'); if (box) box.innerHTML = prompts().map((p, i) => `<div class="ppinp"><span>${esc(p)}</span><button type="button" data-write="${i}">Write it ›</button></div>`).join(''); }
+function paintPrompts() { const box = dlg?.querySelector('.ppinpr'); if (box) box.innerHTML = prompts().map((p, i) => `<div class="ppinp"><span>${esc(p)}</span></div>`).join(''); }
 function paint() {
   const body = dlg.querySelector('.ppinbody'), acts = dlg.querySelector('.ppinacts');
   dlg.querySelectorAll('.ppinbar i').forEach((x, i) => x.classList.toggle('on', i <= step));
@@ -79,13 +80,13 @@ function paint() {
     body.innerHTML = `<h3>Pick your triggers</h3>
       <p class="lead">These are real triggers from the Pad. Tick any that sound like you. There's no right number.</p>
       ${TRIGGER_GROUPS.map(g => { const all = open.has(g.k) || g.items.length <= SHOW + 1, items = all ? g.items : g.items.filter(([, n], i) => i < SHOW || picks.has(n)); return `<h5>${esc(g.t)}</h5><div class="ppinch">${items.map(([e, n]) => `<button type="button" data-n="${esc(n)}" aria-pressed="${picks.has(n)}" class="${picks.has(n) ? 'on' : ''}"><span>${e}</span>${esc(n)}</button>`).join('')}${all ? '' : `<button type="button" class="ppinmore" data-more="${g.k}">＋ ${g.items.length - items.length} more</button>`}</div>`; }).join('')}
-      <label class="ppinrow"><input type="checkbox" id="ppinToday" ${addToday ? 'checked' : ''}> Put them on today's list too</label>`;
+      <p class="ppinsm">They all go into your trigger library, ready to plan any day. If today is empty, we'll put up to 12 on today so you can see how it looks. Keep or remove them, and plan tomorrow from your library.</p>`;
     acts.innerHTML = `<button type="button" class="ppingh" data-a="back">Back</button><span class="ppinn">${picks.size} picked</span><button type="button" class="pill" data-a="next">Next</button>`;
   } else if (step === 2) {
     body.innerHTML = `<h3>What would you like to hear?</h3>
       <p class="lead">In a sentence, what do you want more of? MemoPad turns it into affirmations.</p>
       <div class="ppinsay"><input type="text" id="ppinSaid" maxlength="300" placeholder="e.g. calm mornings and confidence at work" value="${esc(said)}" autocomplete="off">${SpeechRec ? '<button type="button" class="ppinmic" data-a="mic" aria-label="Say it instead">🎙</button>' : ''}</div>
-      <h5>Your MemoPad prompts</h5><p class="ppinsm">Made from what you said and the triggers you picked. They'll be saved in your Pad's Notes, so you can come back to them.</p>
+      <h5>Your MemoPad prompts</h5><p class="ppinsm">Made from what you said and the triggers you picked. They're saved in your Notes. Over the next few days, MemoPad will offer them to you one at a time.</p>
       <div class="ppinpr"></div>`;
     paintPrompts();
     acts.innerHTML = '<button type="button" class="ppingh" data-a="back">Back</button><button type="button" class="pill" data-a="next">Next</button>';
@@ -105,8 +106,6 @@ function onClick(e) {
   if (mo) { open.add(mo.dataset.more); const b = dlg.querySelector('.ppinbody'), y = b.scrollTop; paint(); b.scrollTop = y; return; }
   const ch = e.target.closest('.ppinch button');
   if (ch) { const n = ch.dataset.n; picks.has(n) ? picks.delete(n) : picks.add(n); ch.classList.toggle('on', picks.has(n)); ch.setAttribute('aria-pressed', picks.has(n)); const c = dlg.querySelector('.ppinn'); if (c) c.textContent = `${picks.size} picked`; return; }
-  const w = e.target.closest('[data-write]');
-  if (w) { const p = prompts()[+w.dataset.write]; sessionStorage.setItem('mp.write', p); finish(false).then(() => { location.href = '/reader.html?write=1'; }); return; }
   const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
   if (a === 'skip') { localStorage.setItem(K.intro(ctx.uid), 'skipped'); close(); ctx.toast?.('No problem. Start the introduction again any time from ☰ More settings.'); }
   if (a === 'next') { step++; paint(); }
@@ -136,11 +135,12 @@ async function finish(andClose) {
       const by = Object.fromEntries((lib.data || []).map(t => [t.name.toLowerCase(), t.id]));
       const fresh = names.filter(n => !by[n.toLowerCase()]);
       if (fresh.length) { const r = await supabase.from('triggers').insert(fresh.map(n => ({ user_id: uid, name: n, emoji: emo[n] || null }))).select('id,name'); if (r.error) throw r.error; (r.data || []).forEach(t => { by[t.name.toLowerCase()] = t.id; }); made = fresh.length; }
-      if (addToday) {
-        const a = await supabase.from('date_assignments').select('position,trigger_id').eq('user_id', uid).eq('on_date', day);
-        if (a.error) throw a.error;
-        const on = new Set((a.data || []).map(x => x.trigger_id)); let pos = (a.data || []).reduce((m, x) => Math.max(m, x.position), -1) + 1;
-        const add = names.map(n => by[n.toLowerCase()]).filter(id => id && !on.has(id)).map(id => ({ user_id: uid, on_date: day, kind: 'trigger', trigger_id: id, position: pos++ }));
+      // a small taste of today (only if today has nothing planned yet); everything else waits in the library
+      const a = await supabase.from('date_assignments').select('position,trigger_id').eq('user_id', uid).eq('on_date', day);
+      if (a.error) throw a.error;
+      if (!(a.data || []).length) {
+        let pos = 0;
+        const add = names.map(n => by[n.toLowerCase()]).filter(Boolean).slice(0, SAMPLE).map(id => ({ user_id: uid, on_date: day, kind: 'trigger', trigger_id: id, position: pos++ }));
         if (add.length) { const r = await supabase.from('date_assignments').insert(add); if (r.error) throw r.error; planned = add.length; }
       }
     }
@@ -151,8 +151,9 @@ async function finish(andClose) {
   saving = false;
   if (err) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } ctx.toast?.('Could not finish setting up: ' + err, true); return; }
   localStorage.setItem(K.intro(uid), 'done'); setTutorial(tutPick);
+  savePrompts(uid, prompts(), day);
   if (andClose) close();
-  const bits = [made ? `${made} new trigger${made > 1 ? 's' : ''}` : '', planned ? `${planned} on today` : '', note ? 'your prompts are pinned in Notes' : ''].filter(Boolean);
+  const bits = [picks.size ? `${picks.size} trigger${picks.size > 1 ? 's' : ''} in your library` : '', planned ? `${planned} on today to try` : '', note ? 'your prompts are pinned in Notes' : ''].filter(Boolean);
   ctx.toast?.(bits.length ? `Your Pad is ready: ${bits.join(', ')}.` : 'Your Pad is ready.');
   ctx.onDone?.();
 }
@@ -199,4 +200,30 @@ export function initPadIntroSettings(open) {
   h.insertAdjacentHTML('afterend', '<div class="row" id="tutRow"><span>Tutorial mode (tips on each Pad tab)</span><input type="checkbox" class="tutsw" aria-label="Tutorial mode"></div><button class="act" id="ppIntroBtn" type="button">🌱 Pad introduction: pick triggers and prompts</button>');
   const sw = p.querySelector('#tutRow .tutsw'); sw.checked = tutorialOn(); sw.onchange = e => setTutorial(e.target.checked);
   $('ppIntroBtn').onclick = e => { e.stopPropagation(); p.classList.remove('open'); open(); };
+}
+
+/* ---------- MemoPad prompts, offered later: one at a time, at most once a day, from the day after the intro ---------- */
+const PK = uid => 'mp.padPrompts.' + uid;
+const getP = uid => { try { return JSON.parse(localStorage.getItem(PK(uid))) || null; } catch { return null; } };
+const setP = (uid, v) => localStorage.setItem(PK(uid), JSON.stringify(v));
+function savePrompts(uid, list, day) { setP(uid, { list: list.map(t => ({ t, used: false })), from: day, last: day }); }
+// sec: the Pad tab showing; only calm tabs get a nudge, and never while a tutorial line is showing
+export function nudgePaint({ uid, day, sec, onWrite }) {
+  const host = $('padView'); let el = $('padNudge');
+  const st = uid && getP(uid), next = st?.list.find(x => !x.used);
+  const tutShowing = $('padTut') && !$('padTut').hidden;
+  const show = next && !host?.hidden && ['today', 'done', 'notes'].includes(sec) && day > st.last && !tutShowing;
+  if (!show) { if (el) el.hidden = true; return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'padNudge'; el.className = 'padtut padnudge'; el.setAttribute('role', 'note');
+    $('padList').before(el);
+  }
+  el.innerHTML = `<span class="pttx"><b>✦ Ready to hear this?</b> ${esc(next.t)}</span><span class="ptacts"><button type="button" data-n="write">Make it</button><button type="button" data-n="later">Not today</button></span>`;
+  el.onclick = e => {
+    e.stopPropagation(); const a = e.target.closest('button')?.dataset.n; if (!a) return;
+    const s2 = getP(uid); s2.last = day;
+    if (a === 'write') { const it = s2.list.find(x => x.t === next.t); if (it) it.used = true; setP(uid, s2); el.hidden = true; onWrite(next.t); }
+    else { setP(uid, s2); el.hidden = true; }
+  };
+  el.hidden = false;
 }

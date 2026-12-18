@@ -214,7 +214,7 @@ $('wGo').onclick = async () => {
   const tok = await token(); if (!tok) return (($('wInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
   writing = true; $('wGo').disabled = true;
   try {
-    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', style: $('wStyle').querySelector('.on').dataset.s, tok, onInfo: info });
+    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', introHow: $('wIntroHow')?.value.trim() || '', style: $('wStyle').querySelector('.on').dataset.s, tok, onInfo: info });
     $('pasteText').value = r.text; made = null; wroteFor = goal.charAt(0).toUpperCase() + goal.slice(1); document.querySelector('[data-a=paste]').click();
     pInfo(`Written ✓ ${r.count} affirmations${r.chapters > 1 ? ` in ${r.chapters} chapters` : ''}${r.intro ? ', with an introduction' : ''}. Edit any you like, pick a voice, then tap Read it.`);
     info('Done. Your lines are in Paste words.');

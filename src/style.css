@@ -1747,3 +1747,13 @@ body.padmode .vbsw,body.padmode .bctl{display:none}
 .dnview{display:flex;gap:6px;justify-content:center;margin:2px 0 10px}
 .dnview button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 14px var(--body);padding:6px 18px;border-radius:999px;cursor:pointer}
 .dnview button.on{color:#fff;border-color:#E10195;box-shadow:0 0 12px #E1019566}
+/* PT entry cards on a phone: chip + actions on one row, the words get the full width underneath (Kheron, 19 Dec) */
+.ptf.ptgo{flex-wrap:wrap;align-items:center;column-gap:4px;row-gap:6px}
+.ptf.ptgo>span:nth-child(2){order:5;flex:1 0 100%;line-height:1.4}
+.ptgo .ptok{padding:0 6px}
+.ptgo .ptarr{margin-left:0;padding:0 2px 0 4px}
+.ptfedit{flex-wrap:wrap;row-gap:8px}
+.ptfedit input{order:5;flex:1 0 100%}
+.ptfedit button[type=submit]{margin-left:auto}
+/* nothing peeks out under the Reply to PT box */
+.ptconvin::after{content:'';position:absolute;left:0;right:0;top:100%;height:24px;background:#141417;pointer-events:none}

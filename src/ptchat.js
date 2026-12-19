@@ -184,6 +184,7 @@ export function padGaps() {
     sprints: { key: 'sprints', label: 'Next step on a sprint', say: 'What’s the next step on one of my sprints?', why: 'their micro sprints: the next small step on one, or a new sprint for something big on their Mind Sweep tasks' },
     quotes: !(P.quotes || []).some(x => x.on_date === P.day) && { key: 'quotes', label: 'A quote for today', say: 'Help me find a quote for today', why: 'a quote for today (none yet): something they read, heard or said that is worth keeping' },
     winddown: hr >= 19 && { key: 'winddown', label: 'Wind down with me', say: 'Wind down with me', why: 'an evening wind-down: replay today’s wins, then one gratitude and one reflection' },
+    dayjournal: hr >= 19 && { key: 'dayjournal', label: 'Piece together my journal', say: 'Piece together my journal for today', why: 'their day journal: PT writes one journal entry from every piece of today (pillar notes, wins, gratitude, reflections, notes, sprints, this chat) and files it' },
     weekly: (wd === 0 || (wd === 6 && hr >= 17)) && { key: 'weekly', label: 'Weekly review', say: 'Do my weekly review with me', why: 'the weekly review: their week in pillars, wins and quotes, then plan Monday’s triggers' },
     quick: open > 0 && hr < 22 && { key: 'quick', label: 'A quick win now', say: 'Give me a quick win I can do now', why: `a quick win: one small, easy to-do or sprint step they could do in the next few minutes (${open} open)` },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
@@ -191,7 +192,7 @@ export function padGaps() {
   // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
   let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'quick', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
     : hr < 17 ? ['week', 'triggers', 'done', 'quick', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
-    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quick', 'quotes', 'tomorrow'];
+    : ['winddown', 'dayjournal', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quick', 'quotes', 'tomorrow'];
   if (g.weekly) order.unshift('weekly');
   return order.map(k => g[k]).filter(Boolean);
 }
@@ -322,6 +323,14 @@ async function recentEntries() {
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const q = await supabase.from('writing_entries').select('on_date,kind,title,notes').gte('on_date', since).order('on_date', { ascending: false }).limit(120);
   recent = q.error ? [] : q.data.map(x => ({ d: x.on_date, k: x.kind, t: x.title, n: x.notes && x.notes !== x.title && !/^(MemoPad|Ticked off in MemoPad|Added in MemoPad)$/.test(x.notes) ? String(x.notes).slice(0, 400) : undefined }));
+  // Six Pillars notes and MemoPad Notes too, so the weekly review and day journal can piece everything together
+  const [pn, mn] = await Promise.all([
+    supabase.from('pillar_entries').select('on_date,pillar_id,rating,notes').gte('on_date', since).not('notes', 'is', null).order('on_date', { ascending: false }).limit(90),
+    supabase.from('memopad_notes').select('title,body,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(30),
+  ]).catch(() => [{}, {}]);
+  (pn?.data || []).filter(x => String(x.notes || '').trim()).forEach(x => recent.push({ d: x.on_date, k: 'pillar:' + x.pillar_id, t: `${x.rating}/10`, n: String(x.notes).slice(0, 600) }));
+  (mn?.data || []).forEach(x => recent.push({ d: String(x.created_at).slice(0, 10), k: 'note', t: x.title, n: x.body ? String(x.body).slice(0, 400) : undefined }));
+  recent.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
   recentAt = Date.now(); return recent;
 }
 // a filed entry in the chat is tappable: it opens that tab with the entry lit up; an open Mind Sweep task can be ticked right here (it goes on the Done list)

@@ -3313,10 +3313,19 @@ async function pilAsk(text, focus) {
     (j.items || []).forEach(it => { if (!PILLARS.includes(it.pillar)) return; if (it.text && !have(it.pillar).some(n => n.toLowerCase() === it.text.toLowerCase())) have(it.pillar).push(it.text); if (it.rating >= 1) ratings[it.pillar] = it.rating; });
     const by = {}; Object.keys(notes).forEach(p => { notes[p] = notes[p].join('\n'); });
     if (Object.keys(notes).length || Object.keys(ratings).length) await pilSaveNotes(notes, ratings);
+    // anything that also belongs elsewhere (a journal thought, a win, an idea…) is filed there too
+    const AK = { journal: 'journal', reflections: 'reflections', gratitude: 'gratitude', quotes: 'quotes', done: 'done', todo: 'sweep' }, alsoTo = [];
+    for (const a of j.also || []) {
+      try {
+        if (a.kind === 'idea') { const r = await supabase.from('memopad_notes').insert({ user_id: user.id, title: a.text.slice(0, 200), body: a.text.length > 200 ? a.text : null }); if (r.error) throw r.error; alsoTo.push('Notes'); }
+        else if (AK[a.kind]) { await padSaveText(AK[a.kind], a.text, true); alsoTo.push(a.kind === 'todo' ? 'To-do list' : ({ journal: 'Journal', reflections: 'Reflections', gratitude: 'Gratitude', quotes: 'Quotes', done: 'Done list' })[a.kind]); }
+      } catch {}
+    }
     (j.items || []).forEach(it => { by[it.pillar] = (by[it.pillar] || 0) + 1; });
     const where = Object.entries(by).map(([p, n]) => `${pLbl(p)}${n > 1 ? ' ×' + n : ''}`).join(', ');
     pilPt.reply = j.reply || (where ? `Saved to ${where}.` : 'I couldn’t find anything to file there.');
-    if (where) toast(`Saved to ${where} ✓`, false, 2400);
+    const also = [...new Set(alsoTo)].join(', ');
+    if (where || also) toast(`Saved to ${[where, also && 'also ' + also].filter(Boolean).join(' · ')} ✓`, false, 2600);
     pilPt.busy = ''; pilPt.open = ''; padRender(); return true;
   } catch (err) { pilPt.busy = ''; padRender(); toast('PT couldn’t sort that: ' + (err.message || err), true); return false; }
 }

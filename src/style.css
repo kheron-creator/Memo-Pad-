@@ -1606,3 +1606,17 @@ body.padmode .title .sub{display:none}
 .ptmrow button,.ptmore{border:0;background:transparent;color:#8a8a93;font:600 12px/1.2 inherit;padding:4px 2px;cursor:pointer}
 .ptmrow .ptcont{color:#25DD5F}
 .ptmore{display:block;margin:0 auto 6px}
+
+/* ambient sounds (no beat) */
+.moods .mpsh{grid-column:1/-1;margin:12px 0 2px;font-size:13px;color:#9a9aa0;font-family:var(--head);font-weight:700}
+#beatDlg [data-art=rainfall] .bart,#beatDlg [data-art=train] .bart{background:repeating-linear-gradient(100deg,#ffffff1c 0 1px,#0000 1px 5px),linear-gradient(#34505e,#1a252d)}
+#beatDlg [data-art=thunder] .bart{background:linear-gradient(120deg,#0000 46%,#f2e9a8 47% 50%,#0000 51%),linear-gradient(#2a2d3e,#12131c)}
+#beatDlg [data-art=birdsong] .bart{background:radial-gradient(circle at 70% 30%,#f5d76e 0 14%,#0000 15%),linear-gradient(#9ed0b0,#3f7a55)}
+#beatDlg [data-art=stream] .bart{background:repeating-linear-gradient(170deg,#ffffff22 0 2px,#0000 2px 7px),linear-gradient(#2f6a5a,#163a30)}
+#beatDlg [data-art=ocean] .bart{background:radial-gradient(ellipse at 50% 120%,#e8d9b0 0 30%,#0000 31%),linear-gradient(#5aa0c8,#1d4f70)}
+#beatDlg [data-art=night] .bart{background:radial-gradient(circle at 70% 30%,#eee 0 8%,#0000 9%),radial-gradient(circle at 25% 60%,#fff8 0 2%,#0000 3%),linear-gradient(#1a2440,#0b0f1c)}
+#beatDlg [data-art=fireplace] .bart{background:radial-gradient(ellipse at 50% 80%,#ffcf6a 0 18%,#e2582a 34%,#0000 60%),#1e120c}
+#beatDlg [data-art=traffic] .bart{background:radial-gradient(circle at 30% 70%,#ff5a5a 0 6%,#0000 7%),radial-gradient(circle at 70% 70%,#ffe28a 0 6%,#0000 7%),linear-gradient(#3a3a48,#16161c)}
+#beatDlg [data-art=office] .bart{background:repeating-linear-gradient(90deg,#ffffff14 0 8px,#0000 8px 12px) center/100% 30% no-repeat,linear-gradient(#5a6070,#2a2e38)}
+#beatDlg [data-art=cafe] .bart{background:radial-gradient(circle at 50% 55%,#6b4128 0 22%,#e9dcc8 23% 32%,#0000 33%),#3a2a20}
+#beatDlg [data-art=drone] .bart{background:radial-gradient(circle at 40% 40%,#8a7ad099,#0000 50%),radial-gradient(circle at 70% 70%,#4ab0b099,#0000 50%),#151522}

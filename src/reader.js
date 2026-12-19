@@ -5,7 +5,7 @@ import './create.css';
 import { VOICES, orb } from './voices.js';
 import { speakBlob } from './tts.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
-import { mpTiles } from './beats.js';
+import { mpTiles, soundTiles } from './beats.js';
 import { LOFI_DRAW } from './lofi.js';
 import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 import { audioGet, audioPut, supabase } from './cloud.js';
@@ -362,7 +362,7 @@ if ('mediaSession' in navigator) {
 
 /* ---------- beat: MemoPad's own beats (plain audio, loops, background) or YouTube ---------- */
 // "No beat" comes first, as in the main player: voice only, and the ♪ button won't start a beat by itself
-$('mpBeats').innerHTML = `<button data-beat="none" data-art="none"><i class="cv"></i><b>No beat</b><small>voice only</small></button>` + mpTiles();
+$('mpBeats').innerHTML = `<button data-beat="none" data-art="none"><i class="cv"></i><b>No beat</b><small>voice only</small></button>` + mpTiles() + soundTiles();
 $('presets').innerHTML = beatTiles();
 const tilesOff = () => document.querySelectorAll('#mpBeats button, #presets button, #ytRes button').forEach(x => x.classList.remove('on'));
 $('mpBeats').onclick = e => { const b = e.target.closest('button'); if (!b) return; tilesOff(); b.classList.add('on'); if (b.dataset.beat === 'none') return noBeat(); playFileBeat(b.dataset.beat); };

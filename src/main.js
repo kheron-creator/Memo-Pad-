@@ -2607,11 +2607,13 @@ function spCount(t, i) { let n = 0, k = 0; for (let j = i + 1; j < t.length && !
 function sprStep(x, y, i, t) {
   if (y.cp) return y.draft
     ? `<button type="button" class="spst spm dr" data-sp="keep" data-id="${x.id}" data-i="${i}"><span class="spk">◆</span><span class="spx">${esc(y.text)}</span><small class="spg">tap to keep</small></button>`
-    : `<div class="spst spm${msDone(t, i) ? ' done' : ''}"><span class="spk">◆</span><span class="spx">${esc(y.text)}${spCount(t, i)}</span></div>`;
+    : `<div class="spst spm spr${msDone(t, i) ? ' done' : ''}" data-id="${x.id}" data-i="${i}"><span class="spk">◆</span>${spIn(x, y, i)}${spCount(t, i)}</div>`;
   return y.draft
     ? `<button type="button" class="spst dr${i && t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="keep" data-id="${x.id}" data-i="${i}"><span class="spk">✦</span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span><small class="spg">tap to keep</small></button>`
-    : `<button type="button" class="spst${y.done ? ' done' : ''}${t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="tick" data-id="${x.id}" data-i="${i}"><span class="ptk"></span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span></button>`;
+    : `<div class="spst spr${y.done ? ' done' : ''}${t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-id="${x.id}" data-i="${i}"><button type="button" class="ptk" data-sp="tick" data-id="${x.id}" data-i="${i}" aria-label="${y.done ? 'Untick' : 'Tick'}"></button>${spIn(x, y, i)}${y.mins ? `<small class="spmn">${y.mins} min</small>` : ''}</div>`;
 }
+// Reminders-style steps (Kheron): tap the words to edit, Enter makes a new step below, hold a row to drag it
+const spIn = (x, y, i) => `<input class="spin" data-id="${x.id}" data-i="${i}" value="${esc(y.text || '')}" maxlength="160" aria-label="Step" enterkeyhint="next" autocomplete="off">`;
 // edit a sprint: rename, change any step's words or minutes, drag ⠿ to reorder, × to remove (Kheron)
 function sprEditPart(x) {
   const d = x.data, t = d.tasks || [];
@@ -2753,6 +2755,57 @@ $('padList').addEventListener('change', async e => {
   await sprSave(x); toast('Saved ✓', false, 900);
 }, true);
 $('padList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest('.sped input')) { e.preventDefault(); e.target.blur(); } }, true);
+const spFocus = (id, i, end) => requestAnimationFrame(() => { const inp = $('padList').querySelector(`.spin[data-id="${id}"][data-i="${i}"]`); if (inp) { inp.focus(); const n = end ? inp.value.length : 0; try { inp.setSelectionRange(n, n); } catch {} } });
+const spOf = inp => { const x = spr?.list?.find(y => y.id === inp.dataset.id); return x ? { x, t: x.data.tasks || (x.data.tasks = []), i: +inp.dataset.i } : null; };
+let spBusy = false;
+// leaving a step: save its words, or drop it if it was left empty
+$('padList').addEventListener('focusout', async e => {
+  const inp = e.target.closest?.('.spin'); if (!inp || spBusy) return; const o = spOf(inp); if (!o) return; const st = o.t[o.i]; if (!st) return;
+  const v = inp.value.trim();
+  if (!v) { o.t.splice(o.i, 1); padRender(); await sprSave(o.x); return; }
+  if (v === st.text) return; st.text = v.slice(0, 160); await sprSave(o.x);
+}, true);
+$('padList').addEventListener('keydown', async e => {
+  const inp = e.target.closest?.('.spin'); if (!inp) return; const o = spOf(inp); if (!o) return;
+  if (e.key === 'Enter') {
+    e.preventDefault(); e.stopPropagation(); const v = inp.value.trim(); if (!v && !o.t[o.i]?.text) return;
+    spBusy = true; if (o.t[o.i]) o.t[o.i].text = (v || o.t[o.i].text).slice(0, 160);
+    o.t.splice(o.i + 1, 0, { text: '' }); inp.blur(); padRender(); spFocus(o.x.id, o.i + 1); spBusy = false; sprSave(o.x);
+  } else if (e.key === 'Backspace' && !inp.value && o.i > 0) {
+    e.preventDefault(); spBusy = true; o.t.splice(o.i, 1); inp.blur(); padRender(); spFocus(o.x.id, o.i - 1, true); spBusy = false; sprSave(o.x);
+  } else if (e.key === 'Escape') inp.blur();
+  e.stopPropagation();
+}, true);
+['pointerup', 'click'].forEach(t => $('padList').addEventListener(t, e => { if (e.target.closest?.('.spin')) e.stopPropagation(); }, true));
+// hold a step ~half a second, then drag it up or down (touch: touch events, so iOS doesn't cancel the drag; mouse: pointer)
+let spHold = null;
+function spHoldStart(row, x0, y0, kind) {
+  clearTimeout(spHold?.tm); spHold = { row, x0, y0, kind, on: false };
+  spHold.tm = setTimeout(() => { if (!spHold || spHold.row !== row) return; spHold.on = true; document.activeElement?.blur?.(); row.classList.add('drag'); navigator.vibrate?.(15); }, 450);
+}
+function spHoldMove(x, y, ev) {
+  if (!spHold) return; if (!spHold.on) { if (Math.hypot(x - spHold.x0, y - spHold.y0) > 8) { clearTimeout(spHold.tm); spHold = null; } return; }
+  ev.preventDefault(); const row = spHold.row, box = row.parentElement, rows = [...box.querySelectorAll(':scope > .spr')];
+  for (const r of rows) { if (r === row) continue; const b = r.getBoundingClientRect(), mid = b.top + b.height / 2, below = row.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING;
+    if (below && y > mid && y < b.bottom) { r.after(row); break; } if (!below && y < mid && y > b.top) { r.before(row); break; } }
+  const S = padScroller(), lb = S.getBoundingClientRect(); if (y < lb.top + 50) S.scrollTop -= 10; else if (y > lb.bottom - 50) S.scrollTop += 10;
+}
+async function spHoldEnd(ev) {
+  if (!spHold) return; const H = spHold; spHold = null; clearTimeout(H.tm); if (!H.on) return;
+  ev?.preventDefault?.(); H.row.classList.remove('drag'); padSwAt = Date.now();
+  const x = spr?.list?.find(y => y.id === H.row.dataset.id); if (!x) return; const t = x.data.tasks || [];
+  const shown = [...H.row.parentElement.querySelectorAll(':scope > .spr, :scope > .spst')].map(r => r.dataset.i).filter(v => v != null).map(Number);
+  if (shown.every((v, k) => v === k)) { padRender(); return; }
+  const rest = t.map((_, k) => k).filter(k => !shown.includes(k));
+  x.data.tasks = [...shown, ...rest].map(k => t[k]).filter(Boolean); padRender(); await sprSave(x); toast('Moved ✓', false, 900);
+}
+$('padList').addEventListener('touchstart', e => { const row = e.target.closest('.spsteps > .spr'); if (!row || e.touches.length > 1 || e.target.closest('.ptk')) return; const p = e.touches[0]; spHoldStart(row, p.clientX, p.clientY, 'touch'); }, { capture: true, passive: true });
+window.addEventListener('touchmove', e => { if (spHold) spHoldMove(e.touches[0].clientX, e.touches[0].clientY, e); }, { capture: true, passive: false });
+window.addEventListener('touchend', e => { if (spHold) spHoldEnd(e); }, true); window.addEventListener('touchcancel', e => { if (spHold) spHoldEnd(e); }, true);
+$('padList').addEventListener('mousedown', e => { const row = e.target.closest('.spsteps > .spr'); if (!row || e.button || e.target.closest('.ptk')) return; spHoldStart(row, e.clientX, e.clientY, 'mouse'); }, true);
+window.addEventListener('mousemove', e => { if (spHold?.kind === 'mouse') spHoldMove(e.clientX, e.clientY, e); }, true);
+window.addEventListener('mouseup', e => { if (spHold?.kind === 'mouse') spHoldEnd(e); }, true);
+$('padList').addEventListener('contextmenu', e => { if (e.target.closest('.spsteps > .spr')) e.preventDefault(); }, true);
 // drag ⠿ to reorder (pointer events; touch-action:none on the grip keeps iOS from cancelling them)
 let spDrag = null;
 $('padList').addEventListener('pointerdown', e => {
@@ -2822,7 +2875,7 @@ function padRender(msg) {
   const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   // typing to PT: never rebuild the box you're typing in (that dropped the keyboard and your words). Update everything around it.
   const ae = document.activeElement, keep = !msg && ae && L.contains(ae) && ae.matches('.ptconvin textarea') ? ae.closest('form') : null;
-  if (!keep && !msg && ae && L.contains(ae) && ae.matches('.pjbox textarea, .pnq') && ae.value) return;
+  if (!keep && !msg && ae && L.contains(ae) && ae.matches('.pjbox textarea, .pnq, .spin') && (ae.value || ae.matches('.spin'))) return;
   if (!keep || !padKeep(L, html, keep)) L.innerHTML = html;
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }

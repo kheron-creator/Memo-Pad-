@@ -1606,3 +1606,14 @@ body.padmode .title .sub{display:none}
 .ptmrow button,.ptmore{border:0;background:transparent;color:#8a8a93;font:600 12px/1.2 inherit;padding:4px 2px;cursor:pointer}
 .ptmrow .ptcont{color:#25DD5F}
 .ptmore{display:block;margin:0 auto 6px}
+
+/* Reminders-style sprint steps */
+.spst.spr{align-items:center;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.spst.spr .ptk{padding:0;cursor:pointer;background:transparent}
+.spst.spr.done .ptk{background:var(--green);border-color:var(--green)}
+.spin{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;padding:2px 0;outline:none;border-radius:0;-webkit-user-select:text;user-select:text}
+.spin:focus{border-bottom:1px solid #2e2e34}
+.spst.done .spin{text-decoration:line-through;text-decoration-color:#ffffff59;color:#9a9aa2}
+.spst.spm .spin{font-weight:700}
+.spst .spmn{flex:none;color:#777;font-size:12px}
+.spst.spr.drag{background:#1d1d22;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.45);transform:scale(1.02);position:relative;z-index:2}

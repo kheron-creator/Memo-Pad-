@@ -1606,3 +1606,13 @@ body.padmode .title .sub{display:none}
 .ptmrow button,.ptmore{border:0;background:transparent;color:#8a8a93;font:600 12px/1.2 inherit;padding:4px 2px;cursor:pointer}
 .ptmrow .ptcont{color:#25DD5F}
 .ptmore{display:block;margin:0 auto 6px}
+
+/* edit / delete what PT saved, in the chat */
+.ptf .ptfe,.ptf .ptfx{flex:none;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:15px;line-height:1;cursor:pointer}
+.ptf .ptfe:hover{color:#25DD5F;background:rgba(37,221,95,.1)}
+.ptf .ptfx{font-size:19px}.ptf .ptfx:hover{color:#e5484d;background:rgba(229,72,77,.12)}
+.ptf.ptgone{opacity:.5}.ptf.ptgone span:last-child{text-decoration:line-through}
+.ptfedit{display:flex;align-items:center;gap:6px}
+.ptfedit input{flex:1;min-width:0;padding:6px 10px;border:1px solid #2e2e34;border-radius:10px;background:#0f0f12;color:#fff;font:inherit}
+.ptfedit button{border:0;border-radius:999px;padding:6px 10px;font:600 12.5px/1 inherit;cursor:pointer;background:#25DD5F;color:#0b0b0d}
+.ptfedit .ptfc{background:transparent;color:#8a8a93}

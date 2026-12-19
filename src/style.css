@@ -1645,3 +1645,22 @@ body.padmode .title .sub{display:none}
 .sppt .sptalk:hover,.sppt .sptalk.on{box-shadow:0 0 0 5px #25DD5F33}
 .sppt .sptalk:active{transform:scale(.94)}
 .pth.ptcompact{margin-top:8px}
+/* 24-hour progress clock on the Done tab (dayclock.js): looks Neon and Dusk */
+.dclock{margin:4px 0 14px;padding:6px 4px 4px}
+.dcsw{display:flex;gap:6px;justify-content:flex-end}
+.dcsw button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 13px var(--body);padding:5px 12px;border-radius:999px;cursor:pointer}
+.dcsw button.on{color:#fff;border-color:var(--dcD);box-shadow:0 0 10px color-mix(in srgb,var(--dcD) 40%,transparent)}
+.dcdial{position:relative;width:min(300px,82vw);aspect-ratio:1;margin:4px auto 0}
+.dcdial svg{position:relative;width:100%;height:100%;display:block}
+.dchalo{position:absolute;inset:-12%;border-radius:50%;filter:blur(30px);background:radial-gradient(circle,color-mix(in srgb,var(--dcD) 30%,transparent) 0%,color-mix(in srgb,var(--dcA) 13%,transparent) 45%,transparent 70%);pointer-events:none}
+.dcbig{text-anchor:middle;font-family:var(--head);font-weight:800;font-size:56px;fill:var(--dcAcc);filter:drop-shadow(0 0 10px var(--dcD))}
+.dcbig.dusk{font-size:34px;fill:#fff;filter:none}
+.dcsmall{text-anchor:middle;font-family:var(--body);font-weight:600;font-size:14px;fill:var(--dcSub)}
+.dcn{text-anchor:middle;dominant-baseline:middle;font-family:var(--body);font-weight:600;font-size:12px;fill:#8e8e93}
+.dcsleep{display:flex;gap:8px;align-items:center;margin:8px 4px 2px;font-size:14px;color:#b9bde8}
+.dcsleep svg{color:#9aa2ff;flex:none}
+.dcwrap{margin:2px 4px 10px;font-size:15px;font-weight:600;color:var(--dcAcc)}
+.dcparts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dcparts button{min-height:44px;border-radius:14px;border:1.5px solid #ffffff1a;background:#151518;color:#f1f1f3;font:600 15px var(--body);padding:0 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
+.dcparts button.on{border-color:var(--dcD);box-shadow:0 0 16px color-mix(in srgb,var(--dcD) 35%,transparent)}
+.dcparts button b{color:var(--dcAcc);text-shadow:0 0 8px var(--dcD)}

@@ -12,6 +12,7 @@ import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
+import { dayClock, clockLook } from './dayclock.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -2478,7 +2479,8 @@ function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
   const wins = doneAll ? padData.done : padData.done.slice(0, DONE_SHOW), more = n - DONE_SHOW;
   const th = dayThread(), shown = threadAll ? th : th.slice(-THREAD_SHOW);
-  return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
+  return padClock(th)
+    + `<div class="lcards dnglow">${padH(`${n} ${n === 1 ? 'win' : 'wins'} ${dayWord()}`)}`
     + (wins.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
     + padAdd('done', 'Add a win…') + '</div>'
@@ -2492,6 +2494,23 @@ function donePart() {
 }
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-dn]'); if (!b) return; e.stopPropagation();
   if (b.dataset.dn === 'more') doneAll = !doneAll; else threadAll = !threadAll; padRender(); });
+// 24-hour progress clock on the Done tab (Kheron, 19 Dec): the six Pad parts and when each was finished
+function padClock(th) {
+  const P = padData, day = P.day, ats = a => a.filter(Boolean);
+  const pil = (P.checkins || []).map(x => x.at); if (!pil.length && Object.keys(P.pillars || {}).length) pil.push('-');
+  const parts = [
+    { label: 'Triggers', go: 'today', at: ats(P.trig.filter(t => t.done).map(t => t.at || '-')) },
+    { label: 'Six Pillars', go: 'pillars', at: pil },
+    { label: 'Gratitude', go: 'gratitude', at: ats(P.gratitude.map(x => x.created_at)) },
+    { label: 'Mind Sweep', go: 'sweep', at: ats(P.sweep.filter(x => x.status === 'achieved' && (x.updated_at || '').slice(0, 10) === day).map(x => x.updated_at)) },
+    { label: 'Done list', go: 'done', at: ats(P.done.map(x => x.created_at || '-')) },
+    { label: 'Reflection', go: 'reflections', at: ats(P.reflections.map(x => x.created_at || '-')) },
+  ];
+  return dayClock({ events: th.map(x => x.at), parts, isToday: day === dayOf(), look: clockLook() });
+}
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-clook],[data-dcgo]'); if (!b) return; e.stopPropagation();
+  if (b.dataset.clook) { localStorage.setItem('mp.clook', b.dataset.clook); padRender(); return; }
+  padEdit = null; padSec = b.dataset.dcgo; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padList').addEventListener('submit', e => { const f = e.target.closest('.dnchat'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();
   const v = f.querySelector('input').value.trim(); if (v) ptPlan(v); });
 // Six Pillars (Kheron: same look as the Done list): a green glowing ring shows today's balance, filling as the average rises

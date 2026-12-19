@@ -2647,7 +2647,8 @@ function sprPlanPart() {
   const title = id => (padData?.sweep || []).find(y => y.id === id)?.title;
   return `<div class="spplan">${padH(`PT’s sprint ideas · ${L.length}`)}${L.length > 1 ? `<div class="spbtns"><button type="button" class="spfin" data-sp="pall">Start all ${L.length}</button></div>` : ''}${L.map(x => { const d = x.data, from = (d.fromTitles && d.fromTitles.length ? d.fromTitles : (d.sweepIds || []).map(title).filter(Boolean));
     return `<div class="spp"><b>${esc(d.name)}</b>${d.askPTNote ? `<small>${esc(d.askPTNote)}</small>` : ''}${sprLine({ tasks: d.tasks || [] })}`
-    + `<div class="spsteps">${(d.tasks || []).map(z => z.cp ? `<div class="spst spm"><span class="spk">◆</span><span class="spx">${esc(z.text)}</span></div>` : `<div class="spst in"><span class="ptk"></span><span class="spx">${esc(z.text)}${z.mins ? ` <small>· ${z.mins} min</small>` : ''}</span></div>`).join('')}</div>`
+    + `<div class="spsteps">${(d.tasks || []).map((y, i, t) => sprStep(x, y, i, t)).join('')}</div>`
+    + `<form class="spadd" data-id="${x.id}"><input type="text" maxlength="160" placeholder="Add a step…" enterkeyhint="done" autocomplete="off" aria-label="Add a step"><button type="submit">Add</button></form>`
     + (from.length ? `<div class="sppfrom">From your sweep: ${from.map(esc).join(' · ')}</div>` : '')
     + `<div class="spbtns"><button type="button" class="spfin" data-sp="pstart" data-id="${x.id}">Start this sprint</button><button type="button" data-sp="pskip" data-id="${x.id}">Not now</button></div></div>`; }).join('')}</div>`;
 }
@@ -2768,7 +2769,7 @@ $('padList').addEventListener('focusout', async e => {
 $('padList').addEventListener('keydown', async e => {
   const inp = e.target.closest?.('.spin'); if (!inp) return; const o = spOf(inp); if (!o) return;
   if (e.key === 'Enter') {
-    e.preventDefault(); e.stopPropagation(); const v = inp.value.trim(); if (!v && !o.t[o.i]?.text) return;
+    e.preventDefault(); e.stopPropagation(); const v = inp.value.trim(); if (!v) { inp.blur(); return; } // Enter on an empty step = finished adding (it is dropped on blur)
     spBusy = true; if (o.t[o.i]) o.t[o.i].text = (v || o.t[o.i].text).slice(0, 160);
     o.t.splice(o.i + 1, 0, { text: '' }); inp.blur(); padRender(); spFocus(o.x.id, o.i + 1); spBusy = false; sprSave(o.x);
   } else if (e.key === 'Backspace' && !inp.value && o.i > 0) {

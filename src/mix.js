@@ -4,7 +4,7 @@ import './create.css';
 import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
 import { lineRepeater } from './linerep.js';
-import { mpTiles } from './beats.js';
+import { mpTiles, soundTiles } from './beats.js';
 import { VOICES, orb } from './voices.js';
 import { token, writeAffirmations, makeTrack, parseLines } from './voicemake.js';
 import { LOFI_DRAW } from './lofi.js';
@@ -131,7 +131,7 @@ $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) retu
 $('yt').onkeydown = e => { if (e.key === 'Enter') $('ytLoad').click(); };
 // MemoPad's own beats: plain looping files, so they keep playing with the screen locked. Picking one never starts it on its own,
 // unless both are already playing, then it swaps straight in.
-$('mpBeats').innerHTML = mpTiles();
+$('mpBeats').innerHTML = mpTiles() + soundTiles();
 $('mpBeats').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.classList.contains('on')) { b.classList.remove('on'); mus.pause(); mus.removeAttribute('src'); showBoth(); return msg('Beat off.'); }

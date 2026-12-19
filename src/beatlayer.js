@@ -3,7 +3,7 @@
 // beat, it works the other way round: pick a voice to play over it. The voice keeps its own <audio>; the beat plays in a second one that
 // starts, pauses and stops with it. Beat volume goes through Web Audio, because iPhones ignore
 // audio.volume. Your pick is remembered per voice track, and the last pick is the default.
-import { MP_BEATS } from './beats.js';
+import { MP_BEATS, MP_SOUNDS } from './beats.js';
 import { BEATS as YT_BEATS, parseYt, loadYtApi } from './yt.js';
 const KEY = 'mp.beat';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
@@ -81,12 +81,13 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
 
   // MemoPad's own beats (the ones in Play) are plain files in /beats/, so they act like tracks with a url
   const BUILT = MP_BEATS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub }));
+  const SOUNDS = MP_SOUNDS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub }));
   const isBeat = t => !!t && t.category === 'Beats';
   const beats = () => getTracks().filter(t => isBeat(t) && t !== getCur());
   const voices = () => getTracks().filter(t => !isBeat(t) && t !== getCur());
   const pickFor = t => (t && st.per[t.id] !== undefined ? st.per[t.id] : isBeat(t) ? null : st.last) || null;
   const ytFromId = id => { const url = id.slice(3), p = YT_BEATS.find(b => b.url === url); return { id, yt: url, title: p ? p.name : (st.ytNames?.[url] || 'YouTube beat') }; };
-  const byId = id => (id && id.startsWith('yt:') ? ytFromId(id) : BUILT.find(b => b.id === id) || getTracks().find(t => t.id === id) || null);
+  const byId = id => (id && id.startsWith('yt:') ? ytFromId(id) : BUILT.find(b => b.id === id) || SOUNDS.find(b => b.id === id) || getTracks().find(t => t.id === id) || null);
 
   async function loadBeat(t) {
     if (!t || !isYt(t)) { ytPause(); ytBox(false); }
@@ -135,7 +136,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc 
     $('beatTitle').textContent = overBeat ? 'Voice over the beat' : 'Beat';
     $('beatLead').textContent = overBeat ? 'Pick a voice track to play over this beat. They start and stop together.' : 'MemoPad beats loop and keep playing when you leave the app. A beat starts and stops with the voice.';
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>${overBeat ? 'No voice' : 'No beat'}</b><small>${overBeat ? 'beat only' : 'voice only'}</small></button>`;
-    const beatList = grid('', [none, ...BUILT.map(row)]) + (B.length ? grid('Your beats', B.map(row)) : '');
+    const beatList = grid('', [none, ...BUILT.map(row)]) + grid('Sounds · no beat', SOUNDS.map(row)) + (B.length ? grid('Your beats', B.map(row)) : '');
     const voiceList = V.length ? grid('', [none, ...V.map(row)]) : '<p class="lead">No voice tracks yet. Make one in the Reader.</p>';
     $('beatList').innerHTML = overBeat ? voiceList + `<details><summary>Or layer another beat</summary>${beatList}</details>` : beatList + (V.length ? `<details><summary>Use another track as the beat</summary>${grid('', V.map(row))}</details>` : '');
     $('ybTiles').innerHTML = YT_BEATS.map(b => `<button type="button" class="${curBeat?.yt === b.url ? 'on' : ''}" data-beat="yt:${esc(b.url)}" data-art="${b.art}"><i class="bart"></i><b>${esc(b.name)}</b><small>${esc(b.sub)}</small></button>`).join('');

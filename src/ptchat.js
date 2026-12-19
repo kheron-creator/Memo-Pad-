@@ -489,8 +489,10 @@ function resHtml() {
     <div class="ptacts">${h.saved ? '<span class="ptsaved">Saved to your Progress Pad ✓</span>' : items.length ? '<button type="button" class="ptsave">Save all to my pad</button>' : ''}<button type="button" class="ptagain">${h.saved ? 'Say something else' : 'Start again'}</button></div>`;
 }
 // living cards tabs: PT's line with a small hold-to-talk ring beside it. PT sorts what you say into every section.
-function sidePart(target, greet) {
+function sidePart(target, greet, compact) {
   if (conv == null) loadConv();
+  // compact (Sprints, Kheron): nothing on show until the PT logo is tapped, then just the little chat
+  if (compact && h.state === 'idle' && !h.res) return mini ? `<div class="pth ptside ptcompact" data-target="${target}">${miniPart()}</div>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
   const cap = listening ? 'Listening… tap the mic to send' : busy ? 'PT is sorting it…' : SR ? 'Tap the mic and talk to PT. Tap again to send.' : '';
@@ -526,9 +528,9 @@ function bindMini(root) {
   }
   const mc = root.querySelector('.ptminic'); if (mc) bindGo(mc);
 }
-export function ringPart(target, greet) {
+export function ringPart(target, greet, compact) {
   if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
-  if (!BIG(target)) return sidePart(target, greet);
+  if (!BIG(target)) return sidePart(target, greet, compact);
   const big = true, words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' && big ? `<span class="pthint">${HINT[target]}</span>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking';
@@ -687,6 +689,9 @@ async function send(text) {
     m.typing = false; m.done = true; m.shown = null; stick = true; rerender();
   } catch (e) { busy = false; msgs.push({ role: 'assistant', text: e.message, err: true, done: true }); rerender(); }
 }
+// open the little chat from anywhere (the PT logo on Sprints)
+export function ptMiniOpen() { mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => document.querySelector('#padList .ptminic textarea')?.focus(), 30); }
+export function ptMiniOn() { return mini; }
 export function stopPt() { stopRec(); if (chatRec) try { chatRec.stop(); } catch {} }
 // "Plan your day with PT": jump into the PT chat and let PT lead three short questions.
 export function ptPlan(text) { stopRec(); openPt(); talk(text); }

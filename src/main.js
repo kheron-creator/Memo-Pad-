@@ -12,7 +12,7 @@ import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
-import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk } from './ptchat.js';
+import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 
@@ -2369,7 +2369,7 @@ function padPart0(k) {
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
   if (k === 'pillars') return pillarsPart();
   if (k === 'notes') return ringPart(k, padGreet(k)) + `<div class="lcards">${notesPart()}</div>`;
-  if (k === 'sprints') return ringPart(k, padGreet(k)) + sprintsPart();
+  if (k === 'sprints') return sprintsPart(ringPart(k, padGreet(k), true));
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
 }
 // Today (Kheron's pick): Triggers beside today's Mind Sweep as two living cards, Six Pillars underneath
@@ -2652,13 +2652,13 @@ function sprPlanPart() {
     + (from.length ? `<div class="sppfrom">From your sweep: ${from.map(esc).join(' · ')}</div>` : '')
     + `<div class="spbtns"><button type="button" class="spfin" data-sp="pstart" data-id="${x.id}">Start this sprint</button><button type="button" data-sp="pskip" data-id="${x.id}">Not now</button></div></div>`; }).join('')}</div>`;
 }
-function sprintsPart() {
-  if (!spr || (!spr.list && !spr.loading)) { if (user) sprLoad(); return '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>'; }
+function sprintsPart(chat = '') {
+  if (!spr || (!spr.list && !spr.loading)) { if (user) sprLoad(); return chat + '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>'; }
   if (spr.loading && !spr.list) return '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>';
   if (spr.err) return `<div class="lcards">${padH('Sprints')}<div class="pempty">Sprints need a one-time setup in Supabase before they can show. ${/relation|does not exist|schema cache|not find/i.test(spr.err) ? '' : esc(spr.err)}</div></div>`;
   const act = spr.list.filter(x => x.data.status !== 'done' && x.data.status !== 'idea'), fin = spr.list.filter(x => x.data.status === 'done'), sw = spOpenSweep().length;
   const msg = spr.msg || 'Think in sprints: one outcome, a few milestones along the line, and short tasks that get you to each one. Name a sprint and I’ll lay out the line.';
-  return `<div class="sppt"><i>PT</i><div>${esc(msg)}${sw ? `<div class="spbtns"><button type="button" class="spguess" data-sp="plan"${spr.planBusy ? ' disabled' : ''}>${spr.planBusy ? 'PT is thinking…' : `✦ Turn my Mind Sweep into sprints (${sw})`}</button></div>` : ''}</div></div>`
+  return `<div class="sppt"><button type="button" class="sptalk${ptMiniOn() ? ' on' : ''}" aria-label="Chat with PT">PT</button><div>${esc(msg)}${sw ? `<div class="spbtns"><button type="button" class="spguess" data-sp="plan"${spr.planBusy ? ' disabled' : ''}>${spr.planBusy ? 'PT is thinking…' : `✦ Turn my Mind Sweep into sprints (${sw})`}</button></div>` : ''}</div></div>${chat}`
     + `<div class="lcards">${sprPlanPart()}${padAdd('sprint', 'Start a new sprint…')}${padH(`The T · ${act.length} active`)}<div class="spt"></div>${act.map(sprCard).join('') || '<div class="pempty">No sprints on the go.</div>'}`
     + (fin.length ? `<details class="spfinished"><summary>${padH(`Finished · ${fin.length}`)}</summary>${fin.map(x => `<div class="spfn">✓ ${esc(x.data.name || '')}<button type="button" data-sp="reopen" data-id="${x.id}">Reopen</button></div>`).join('')}</details>` : '') + '</div>';
 }
@@ -2720,6 +2720,7 @@ async function sprSkipIdea(id) {
   if (r.error) { spr.list.splice(i, 0, x); padRender(); toast('Could not remove it: ' + r.error.message, true); return; }
   undoToast(`Removed idea: ${x.data.name}`, async () => { const q = await supabase.from('micro_sprints').insert({ user_id: user.id, id: x.id, data: x.data }).select('id,data,updated_at').single(); if (q.error) { toast('Could not bring it back: ' + q.error.message, true); return; } spr.list.splice(Math.min(i, spr.list.length), 0, q.data); padRender(); toast('Back ✓', false, 1400); });
 }
+$('padList').addEventListener('click', e => { if (!e.target.closest('.sptalk')) return; e.stopPropagation(); ptMiniOpen(); }, true);
 $('padList').addEventListener('click', async e => {
   const b = e.target.closest('[data-sp]'); if (!b || !spr?.list || !user) return; e.stopPropagation();
   const a = b.dataset.sp;

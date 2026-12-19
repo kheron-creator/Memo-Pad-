@@ -1658,3 +1658,105 @@ body.padmode .title .sub{display:none}
 .sppt .sptalk:hover,.sppt .sptalk.on{box-shadow:0 0 0 5px #25DD5F33}
 .sppt .sptalk:active{transform:scale(.94)}
 .pth.ptcompact{margin-top:8px}
+/* 24-hour progress clock on the Done tab (dayclock.js): looks Neon and Dusk */
+.dclock{margin:4px 0 14px;padding:6px 4px 4px}
+.dcsw{display:flex;gap:6px;justify-content:flex-end}
+.dcsw button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 13px var(--body);padding:5px 12px;border-radius:999px;cursor:pointer}
+.dcsw button.on{color:#fff;border-color:var(--dcD);box-shadow:0 0 10px color-mix(in srgb,var(--dcD) 40%,transparent)}
+.dcdial{position:relative;width:min(300px,82vw);aspect-ratio:1;margin:4px auto 0}
+.dcdial svg{position:relative;width:100%;height:100%;display:block}
+.dchalo{position:absolute;inset:-12%;border-radius:50%;filter:blur(30px);background:radial-gradient(circle,color-mix(in srgb,var(--dcD) 30%,transparent) 0%,color-mix(in srgb,var(--dcA) 13%,transparent) 45%,transparent 70%);pointer-events:none}
+.dcbig{text-anchor:middle;font-family:var(--head);font-weight:800;font-size:56px;fill:var(--dcAcc);filter:drop-shadow(0 0 10px var(--dcD))}
+.dcbig.dusk{font-size:34px;fill:#fff;filter:none}
+.dcsmall{text-anchor:middle;font-family:var(--body);font-weight:600;font-size:14px;fill:var(--dcSub)}
+.dcn{text-anchor:middle;dominant-baseline:middle;font-family:var(--body);font-weight:600;font-size:12px;fill:#8e8e93}
+.dcsleep{display:flex;gap:8px;align-items:center;margin:8px 4px 2px;font-size:14px;color:#b9bde8}
+.dcsleep svg{color:#9aa2ff;flex:none}
+.dcwrap{margin:2px 4px 10px;font-size:15px;font-weight:600;color:var(--dcAcc)}
+.dcparts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dcparts button{min-height:44px;border-radius:14px;border:1.5px solid #ffffff1a;background:#151518;color:#f1f1f3;font:600 15px var(--body);padding:0 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
+.dcparts button.on{border-color:var(--dcD);box-shadow:0 0 16px color-mix(in srgb,var(--dcD) 35%,transparent)}
+.dcparts button b{color:var(--dcAcc);text-shadow:0 0 8px var(--dcD)}
+
+/* Reminders-style editing on every Pad list (triggers, to-dos, Done, Gratitude, Reflect, Quotes, Journal, pillar notes) */
+.rr{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rin{flex:1;min-width:0;display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;letter-spacing:inherit;padding:0;margin:0;resize:none;outline:none;overflow:hidden;border-radius:0;-webkit-appearance:none;appearance:none;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;caret-color:var(--green)}
+.rin::placeholder{color:#5f5f66;font-weight:500}
+.prow.rr{cursor:default}
+.prow.rr .rin{min-height:1.3em}
+.rrtk{padding:0;cursor:pointer;background:transparent;position:relative;-webkit-appearance:none;appearance:none;color:inherit}
+.rrtk::before{content:'';position:absolute;inset:-10px}
+.rrtk:disabled{opacity:.4}
+.prow.done .rin,.pq.pdone .rin{text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:#ffffff59}
+.prow.done .rin{color:#c4c4ca}
+.dnglow .pq.pdone .rin{text-decoration:none}
+.pq.rr .pqt{display:flex;flex-wrap:wrap;align-items:baseline}
+.pq.rr .pqt small{flex-basis:100%}
+.pj.rr{display:flex;flex-direction:column;gap:4px}
+.pj .rin.pjt{display:block;-webkit-line-clamp:unset;font-size:16.5px;line-height:1.5}
+.pj .rin:not(:focus){max-height:6.1em}
+.pilnotes li.rr{align-items:flex-start}
+.pilnotes li.rr::before{transform:translateY(7px)}
+.pilnotes li .rin{line-height:1.35}
+.drag{background:#1d1d22!important;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.45);transform:scale(1.02);position:relative;z-index:3}
+/* ---------- beat sheet: what plays next, playlists, make a beat (src/beatlayer.js) ---------- */
+#beatDlg .bmodes,#beatDlg .bideas{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-bottom:8px}
+#beatDlg .bmodes::-webkit-scrollbar,#beatDlg .bideas::-webkit-scrollbar{display:none}
+#beatDlg .bmodes button,#beatDlg .bideas button{flex:none;border:1px solid #2a2a31;background:#1b1b20;color:#ddd;border-radius:999px;padding:7px 12px;font-size:13px;white-space:nowrap}
+#beatDlg .bmodes button.on{border-color:#25DD5F88;background:#17221b;color:#25DD5F}
+#beatDlg .bpnow{font-size:13px;color:var(--mute);margin:0 0 6px}
+#beatDlg .bpnow b{color:#fff}
+#beatDlg .lnkbtn{background:none;border:0;color:#25DD5F;padding:0;font:inherit;cursor:pointer}
+#beatDlg .bpbar.edit{position:sticky;top:0;z-index:2;background:#141418;border:1px solid #25DD5F55;border-radius:14px;padding:10px;margin:8px 0 10px;display:grid;gap:6px}
+#beatDlg .bpbar input{background:#1b1b20;border:1px solid #2a2a31;color:#fff;border-radius:10px;padding:8px 10px;font-size:15px;font-weight:700}
+#beatDlg .bpbar span{font-size:12.5px;color:var(--mute)}
+#beatDlg .bpacts{display:flex;gap:8px;justify-content:flex-end}
+#beatDlg .bpacts button,#beatDlg .bmkrow button{border:1px solid #2a2a31;background:#1b1b20;color:#ddd;border-radius:999px;padding:7px 14px;font-size:13px}
+#beatDlg .bpacts .go,#beatDlg .bmkrow .go{background:#25DD5F;border-color:#25DD5F;color:#0b0b0d;font-weight:700}
+#beatDlg .moods button.inpl small{color:#25DD5F}
+#beatDlg .bmake{background:#16161a;border:1px solid #26262c;border-radius:14px;padding:10px;margin-bottom:10px}
+#beatDlg .bmake textarea{width:100%;box-sizing:border-box;background:#1b1b20;border:1px solid #2a2a31;color:#fff;border-radius:10px;padding:8px 10px;font:inherit;font-size:14px;resize:vertical;margin-bottom:8px}
+#beatDlg .bmkrow{display:flex;gap:8px;align-items:center}
+#beatDlg .bmkrow select{background:#1b1b20;border:1px solid #2a2a31;color:#ddd;border-radius:10px;padding:6px 8px;font-size:13px}
+#beatDlg .bmkrow .go{margin-left:auto}
+#beatDlg .bmkrow .go:disabled{opacity:.6}
+#beatDlg .bmake .lead{margin:8px 0 0;font-size:12.5px}
+/* art for the 19 Dec beats and the playlists */
+#beatDlg [data-art=afro-sunrise] .bart{background:radial-gradient(circle at 50% 75%,#ffd166 0 18%,#0000 19%),linear-gradient(#ff8a3d,#c2366b 70%,#3a1240)}
+#beatDlg [data-art=afro-bounce] .bart{background:repeating-linear-gradient(45deg,#ffffff14 0 4px,#0000 4px 10px),radial-gradient(circle at 35% 35%,#ffcf4a,#e0602a 60%,#5a1f1a)}
+#beatDlg [data-art=afro-pop] .bart{background:radial-gradient(circle at 70% 30%,#ff9ad1aa,#0000 45%),radial-gradient(circle at 30% 70%,#ffd36baa,#0000 50%),#3a1a4a}
+#beatDlg [data-art=dancehall-keys] .bart{background:linear-gradient(#0000 60%,#0a0a10cc 60%),linear-gradient(90deg,#1f9a4a 0 33%,#f2c230 33% 66%,#111 66%)}
+#beatDlg [data-art=piano-hiphop] .bart{background:linear-gradient(#0000 55%,#0a0a10cc 55%),repeating-linear-gradient(90deg,#f1efe9 0 6px,#bdb9b0 6px 7px),#f1efe9;filter:sepia(.35)}
+#beatDlg [data-art=afro-lofi] .bart{background:radial-gradient(circle at 50% 50%,#1b1b20 0 14%,#0000 15%),repeating-radial-gradient(circle at 50% 50%,#ffffff10 0 1px,#0000 2px 4px),radial-gradient(circle at 30% 25%,#d38a3a,#3a2a1a 70%)}
+#beatDlg [data-art=upbeat-afro] .bart{background:radial-gradient(circle at 50% 80%,#ffd166 0 20%,#0000 21%),linear-gradient(135deg,#ff7a3d,#b8306a)}
+#beatDlg [data-art=feel-good] .bart{background:conic-gradient(#ffd166,#ff8a3d,#ff9ad1,#25DD5F,#ffd166)}
+#beatDlg [data-art=deep-work] .bart{background:repeating-radial-gradient(circle at 50% 50%,#25DD5F33 0 1px,#0000 2px 6px),#0d1a14}
+#beatDlg [data-art=wind-down] .bart{background:radial-gradient(circle at 66% 32%,#e8e2c8 0 12%,#0000 13%),linear-gradient(#2a2450,#0f1424)}
+#beatDlg [data-art=mypl] .bart{background:radial-gradient(circle at 35% 30%,#25DD5F88,#0000 55%),#16261c}
+#beatDlg [data-art=plnew] .bart{background:#1d1d22;border:1px dashed #3a3a42;box-sizing:border-box}
+#beatDlg [data-pl] .bart,#beatDlg [data-plnew] .bart{position:relative}
+#beatDlg [data-pl] .bart::after{content:'▶';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:15px;text-shadow:0 1px 4px #000a}
+#beatDlg [data-plnew] .bart::after{content:'＋';position:absolute;inset:0;display:grid;place-items:center;color:#aaa;font-size:20px}
+#beatDlg [data-plnew]{border-style:dashed!important}
+/* ---------- Voice | Beat switch under the player (src/beatlayer.js vbPaint) ---------- */
+.vbsw{display:flex;justify-content:center;gap:8px;margin:4px 0 2px;padding:0 20px}
+.vbsw button{border:1px solid #2a2a31;background:#161618;color:#ddd;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vbsw #vbVoice.on{border-color:#25DD5F99;background:#25DD5F1f;color:#25DD5F}
+.vbsw #vbBeat.on{border-color:#E1019599;background:#E1019522;color:#ff5fbf}
+.bctl{display:none;padding:0 20px;margin:10px 0 16px}
+body.vbbeat .bctl{display:block}
+body.vbbeat .ctrls{display:none}
+.bcline{display:grid;gap:4px;max-width:520px;margin:0 auto 8px}
+#bcSeek{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:9px;background:linear-gradient(90deg,#E10195 var(--p,0%),#2a2a31 var(--p,0%));outline:none;margin:8px 0}
+#bcSeek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 10px #E10195;cursor:pointer}
+#bcSeek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 10px #E10195}
+.bctimes{display:flex;justify-content:space-between;font-size:12px;color:#8d8d96}
+.bcrow{display:flex;justify-content:center;align-items:center;gap:22px}
+.bcrow button{background:none;border:0;padding:6px;display:grid;place-items:center;color:#ddd;cursor:pointer}
+.bcrow #bcShuf.on{color:#ff5fbf}
+.bcrow .bcbig{width:68px;height:68px;border-radius:50%;background:#E10195;box-shadow:0 0 28px #E1019588}
+body.padmode .vbsw,body.padmode .bctl{display:none}
+/* Done list: Wins | Activity switch (Kheron) */
+.dnsw{display:flex;gap:4px;margin:0 auto 12px;padding:4px;width:max-content;border:1px solid #2E2E38;border-radius:999px;background:#0d0d12}
+.dnsw button{border:0;background:none;color:#8E8E99;border-radius:999px;padding:7px 18px;font:600 13px Poppins,sans-serif;cursor:pointer}
+.dnsw button.on{background:#E10195;color:#fff;box-shadow:0 0 14px #E1019577}

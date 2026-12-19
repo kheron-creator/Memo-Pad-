@@ -161,7 +161,7 @@ async function finish(andClose) {
 /* ---------- Tutorial mode: one quiet line per tab ---------- */
 const TUT = {
   pt: ['Talk or type anything on your mind. PT files it in the right place for you.', '.ptconvin, .ptconv, textarea'],
-  today: ['Your day at a glance. Tap a trigger to tick it, tap again if you did it twice. ＋ adds more.', '.prow, .padadd'],
+  today: ['Your day at a glance. Tap the circle to tick a trigger (tap it twice if you did it twice), tap the words to change them. ＋ adds more.', '.prow, .padadd'],
   sweep: ['Empty your head here first. Then drag each task into Do, Schedule, Delegate or Drop.', '.padadd, .egrip'],
   done: ['Every win counts, planned or not. Ticked triggers and tasks land here on their own.', '.padadd'],
   sprints: ['Turn a bigger goal into small steps. PT can suggest the steps for you.', 'button'],

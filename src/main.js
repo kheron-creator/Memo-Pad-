@@ -12,6 +12,7 @@ import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
+import { dayClock, clockLook } from './dayclock.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
@@ -2120,9 +2121,9 @@ async function quoteToPad(f, title) {
 
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
-const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars'], ['day', 'My day']];
+const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars']];
 // Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
-const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'reflections', 'gratitude'], ['day', 'pillars', 'quotes', 'notes']];
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'reflections', 'gratitude'], ['pillars', 'quotes', 'notes']];
 const PAD_TAB = { pillars: 'Six Pillars', sweep: 'To-do list', done: 'Done list' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
@@ -2204,6 +2205,8 @@ async function padLoad() {
       done: (wr.data || []).filter(x => x.kind === 'done'), gratitude: (wr.data || []).filter(x => x.kind === 'gratitude'), reflections: (wr.data || []).filter(x => x.kind === 'reflections'), quotes: qu.data || [], journal: jn.data || [], checkins: ck.error ? null : ck.data || [], notes: no.error ? null : no.data || [], notesErr: no.error?.message || '', pillars: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.rating])), pnotes: Object.fromEntries((pi.data || []).map(p => [p.pillar_id, p.notes || ''])),
       pAt: (pi.data || []).reduce((m, p) => (p.updated_at && p.updated_at > m ? p.updated_at : m), ''), ptlog: ptl.error ? [] : ptl.data || [], swNew: (swn.data || []).filter(x => dayOf(new Date(x.created_at)) === day),
     };
+    padData.trig = rrSorted('trig.' + day, padData.trig, false);
+    ['done', 'gratitude', 'reflections'].forEach(k => { padData[k] = rrSorted(k + '.' + day, padData[k], true); }); padData.quotes = rrSorted('quotes', padData.quotes, true);
     padAt = Date.now(); padRender();
     if (!padIntroAsked && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
   } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
@@ -2248,8 +2251,14 @@ function pomoToggle(id) {
   localStorage.setItem('mp.pomo', JSON.stringify(pomo)); padRender(); pomoLoop();
 }
 if (pomo) setTimeout(pomoLoop, 0);
-const padRow = (kind, id, text, done, extra = '') => padEdit && padEdit.k === kind && padEdit.id === id ? padEditBox(kind, id, text) : `<div class="prw">${kind === 'trig' || kind === 'sweep' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<button type="button" class="prow${done ? ' done' : ''}" data-k="${kind}" data-id="${id}"><span class="ptk"></span><span class="ptx">${esc(text)}</span>${extra}</button>${kind === 'sweep' ? padPenBtn(kind, id) : ''}${kind === 'trig' && isPomo(text) ? pomoBtn(id, text) : ''}${kind === 'trig' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
-const padText = (kind, x, inner) => padEdit && padEdit.k === kind && padEdit.id === x.id ? padEditBox(kind, x.id, x.title) : `<div class="pq${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}"><div class="pqt">${inner}</div>${padPenBtn(kind, x.id)}</div>`;
+// Reminders-style rows (Kheron, 19 Dec): only the circle ticks; tap the words to edit them; Enter adds a new row below;
+// Backspace on an empty row deletes it; hold a row about half a second and drag to move it (hold and let go = select several)
+const padRow = (kind, id, text, done, extra = '') => `<div class="prw">${(kind === 'trig' || kind === 'sweep') && id !== 'new' ? '<button type="button" class="pswdel" aria-label="Delete">Delete</button>' : ''}<div class="prow rr${done ? ' done' : ''}" data-k="${kind}" data-rk="${kind}" data-id="${id}"><button type="button" class="ptk rrtk" aria-label="${done ? 'Untick' : 'Tick'}"${id === 'new' ? ' disabled' : ''}></button>${rrIn(kind, id, text)}${extra}</div><!--cal-->${kind === 'trig' && id !== 'new' && isPomo(text) ? pomoBtn(id, text) : ''}${kind === 'trig' && id !== 'new' ? `<button type="button" class="ptdel" data-id="${id}" aria-label="Delete" title="Delete">×</button>` : ''}</div>`;
+const padText = (kind, x, sub = '') => `<div class="pq rr${kind === 'done' ? ' pdone' : ''}${x.id === padNewQ ? ' new' : ''}" data-rk="${kind}" data-id="${x.id}"><div class="pqt">${rrIn(kind, x.id, x.title)}${sub}</div></div>`;
+const RR_PH = { trig: 'New trigger', sweep: 'New to-do', done: 'Another win', gratitude: 'I’m also grateful for…', reflections: 'Another thought…', quotes: 'Another quote…', journal: 'Write…' };
+const rrIn = (rk, id, text, ml) => `<textarea class="rin${ml ? ' rml pjt' : ''}" rows="1" data-rk="${rk}" data-id="${id}" maxlength="${ml ? 20000 : 500}" enterkeyhint="${ml ? 'enter' : 'next'}" autocomplete="off" aria-label="Edit"${id === 'new' ? ` placeholder="${RR_PH[rk] || 'Another note…'}"` : ''}>${esc(text || '')}</textarea>`;
+// the empty row that appears under the one you pressed Enter on
+const rrDraftHtml = rk => rk === 'trig' || rk === 'sweep' ? padRow(rk, 'new', '', false) : rk.startsWith('pil:') ? `<li class="rr" data-rk="${rk}" data-id="new">${rrIn(rk, 'new', '')}</li>` : padText(rk, { id: 'new', title: '' });
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const PAD_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const padAdd = (kind, ph) => `<form class="padadd" data-k="${kind}"><input type="text" maxlength="500" placeholder="${ph}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Add">Add</button></form>`;
@@ -2262,8 +2271,9 @@ document.addEventListener('click', e => { const b = e.target.closest('#padList [
   if (padBig[g]) requestAnimationFrame(() => $('padList').querySelector(`[data-big="${g}:${v}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, true);
 // Journal: a bigger box for longer writing. The first line becomes the title on the pad, the whole text goes in its notes.
 const padJournalBox = () => `<form class="padadd pjbox" data-k="journal"><textarea rows="5" maxlength="20000" placeholder="What’s on your mind today?" aria-label="Journal entry"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save to Journal</button></div></form>`;
-const padJournal = x => { const body = x.notes && x.notes.trim().startsWith((x.title || '').replace(/…$/, '').trim()) ? x.notes : [x.title, x.notes].filter(Boolean).join('\n\n');
-  return `<details class="pj${x.id === padNewQ ? ' new' : ''}"><summary><span class="pjd">${x.on_date === padData.day ? new Date(x.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : padDay(x.on_date)}</span><span class="pjt">${esc(body.trim())}</span></summary></details>`; };
+const jBody = x => (x.notes && x.notes.trim().startsWith((x.title || '').replace(/…$/, '').trim()) ? x.notes : [x.title, x.notes].filter(Boolean).join('\n\n')).trim();
+const padJournal = x => { const body = jBody(x);
+  return `<div class="pj rr${x.id === padNewQ ? ' new' : ''}" data-rk="journal" data-id="${x.id}"><span class="pjd">${x.on_date === padData.day ? new Date(x.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : padDay(x.on_date)}</span>${rrIn('journal', x.id, body.trim(), true)}</div>`; };
 // Mind Sweep: a small date icon on each item moves it to another day (like Progress Pad). Later items wait under "Later".
 const PAD_CAL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
 const padDay = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -2274,7 +2284,7 @@ const sweepCal = x => {
   const lbl = d === padData.day ? 'Today' : padDay(d);
   return `<label class="pdate${later ? ' set' : past ? ' past' : ''}" title="${past ? 'From ' + padDay(d) + '. Tap to move it to another day' : 'Tap to move it to another day'}" aria-label="${lbl}. Move to another day">${PAD_CAL}<span>${lbl}</span><input type="date" class="pdi" data-id="${x.id}" value="${d}"></label>`;
 };
-const sweepRow = (x, done) => padRow('sweep', x.id, x.title, done).replace(/<button type="button" class="pedit"/, (done ? '' : sweepCal(x)) + '<button type="button" class="pedit"');
+const sweepRow = (x, done) => padRow('sweep', x.id, x.title, done).replace('<!--cal-->', done ? '' : sweepCal(x));
 // living cards: every tab opens with a line from PT and a small hold-to-talk mic beside it, then the tab in a card
 function padGreet(k) {
   const P = padData, n = a => a.length, td = P.trig.filter(t => t.done).length, open = P.sweep.filter(x => x.status === 'todo' && !isLater(x)).length;
@@ -2296,7 +2306,7 @@ let padSel = null;
 const dayShift = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 const dayWord = () => { const d = padData?.day, t = dayOf(); return !d || d === t ? 'today' : d === dayShift(t, -1) ? 'yesterday' : d === dayShift(t, 1) ? 'tomorrow' : 'on ' + padDay(d); };
 const dayTitle = () => { const w = dayWord(); return w.startsWith('on ') ? padDay(padData.day) : w[0].toUpperCase() + w.slice(1); };
-const PAD_DAYS = new Set(['day', 'today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
+const PAD_DAYS = new Set(['today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
 const PAD_PLAN_DAYS = 7;
 function dayBar() {
   const t = dayOf(), d = padData.day, isT = d === t, wk = weekOf(d), busy = padData.busy || {};
@@ -2372,7 +2382,6 @@ function padPart0(k) {
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
   if (k === 'pillars') return pillarsPart();
-  if (k === 'day') return dayPart();
   if (k === 'notes') return ringPart(k, padGreet(k)) + `<div class="lcards">${notesPart()}</div>`;
   if (k === 'sprints') return sprintsPart(ringPart(k, padGreet(k), true));
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
@@ -2386,7 +2395,7 @@ const pillarSliders = (full) => { const g = padData.checkins?.[0]?.ratings || nu
   const why = pilWhy?.p === p ? pilWhyBox(p) : '';
   if (!full) return row + why;
   const ns = pilNotes(p);
-  return `<div class="pilrow">${row}${why}${ns.length ? `<ul class="pilnotes">${ns.map((n, i) => `<li>${esc(n)}<button type="button" class="pilx" data-px="${p}" data-i="${i}" aria-label="Remove">×</button></li>`).join('')}</ul>` : ''}${pilPt.open === p ? `<form class="padadd pilpt pilone" data-k="pilpt" data-p="${p}"><input type="text" maxlength="1000" placeholder="${pilPt.busy === p ? 'Sorting…' : `Say or type anything for ${p}`}" enterkeyhint="done" autocomplete="off"${pilPt.busy ? ' disabled' : ''}>${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Sort with PT">✦</button></form>` : ''}</div>`; }).join('')
+  return `<div class="pilrow">${row}${why}${ns.length ? `<ul class="pilnotes">${ns.map((n, i) => `<li class="rr" data-rk="pil:${p}" data-id="${i}">${rrIn('pil:' + p, i, n)}<button type="button" class="pilx" data-px="${p}" data-i="${i}" aria-label="Remove">×</button></li>`).join('')}</ul>` : ''}${pilPt.open === p ? `<form class="padadd pilpt pilone" data-k="pilpt" data-p="${p}"><input type="text" maxlength="1000" placeholder="${pilPt.busy === p ? 'Sorting…' : `Say or type anything for ${p}`}" enterkeyhint="done" autocomplete="off"${pilPt.busy ? ' disabled' : ''}>${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk">${PAD_MIC}</button>` : ''}<button type="submit" aria-label="Sort with PT">✦</button></form>` : ''}</div>`; }).join('')
   + (g ? `<div class="ckhint">White tick = your first check-in today (${ckTime(padData.checkins[0].at)})</div>` : ''); };
 // Six Pillars check-ins (Kheron): every save keeps a timed snapshot, so the day builds a timeline of how you feel
 const ckTime = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' });
@@ -2502,11 +2511,11 @@ const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocale
 const TH_CLS = { Trigger: 'g', Win: 'm', Gratitude: 'g', Reflect: 'a', Journal: 'a', 'To-do': 'a', Pillars: 'g', Quote: 'm', Note: 'b', PT: 'b' };
 const TH_ORDER = ['Trigger', 'Win', 'To-do', 'Pillars', 'PT', 'Journal', 'Reflect', 'Gratitude', 'Quote', 'Note'];
 let dayKind = ''; // My day filter: '' = everything
-function dayPart() {
-  const th = dayThread(), S = daySums(th), list = dayKind ? th.filter(x => x.kind === dayKind) : th;
+function dayPart(th) {
+  const S = daySums(th), list = dayKind ? th.filter(x => x.kind === dayKind) : th;
   const span = S.first ? `${hhmm(S.first)} to ${hhmm(S.last)}` : '';
   const stat = (b, l) => `<div class="mdst"><b>${b}</b><span>${l}</span></div>`;
-  return `<div class="lcards"><div class="lcard mdsum">${padH(`${dayTitle()} so far`)}<div class="mdstats">${stat(th.length, th.length === 1 ? 'entry' : 'entries')}${stat(S.listen ? S.listen + 'm' : '–', 'listening')}${stat(S.focus ? S.focus + 'm' : '–', 'focus')}</div>`
+  return `<div class="lcards"><div class="lcard mdsum">${padH(`${dayTitle()} at a glance`)}<div class="mdstats">${stat(th.length, th.length === 1 ? 'entry' : 'entries')}${stat(S.listen ? S.listen + 'm' : '–', 'listening')}${stat(S.focus ? S.focus + 'm' : '–', 'focus')}</div>`
     + (span ? `<div class="mdspan">Active ${span}</div>` : '')
     + (th.length ? `<div class="mdkinds"><button type="button" data-md="" class="${dayKind ? '' : 'on'}">All</button>${TH_ORDER.filter(k => S.by[k]).map(k => `<button type="button" data-md="${k}" class="${dayKind === k ? 'on' : ''}">${k} ${S.by[k]}</button>`).join('')}</div>` : '')
     + (th.length ? '<button type="button" class="dnmore" data-md="pt">✦ What does my day say?</button>' : '') + '</div>'
@@ -2525,16 +2534,36 @@ $('padList').addEventListener('click', e => {
 function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
   const wins = doneAll ? padData.done : padData.done.slice(0, DONE_SHOW), more = n - DONE_SHOW;
-  const th = dayThread();
-  return `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
-    + (wins.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Your first win today will show here.</div>')
+  if (doneView === 'act') { const th = dayThread(); return doneSwitch() + padClock(th) + dayPart(th); }
+  return doneSwitch() + `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
+    + (wins.map(x => padText('done', x)).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
     + padAdd('done', 'Add a win…') + '</div>'
     + `<form class="dnchat"><input type="text" maxlength="3000" placeholder="Chat with PT about your day…" enterkeyhint="send" autocomplete="off" aria-label="Chat with PT"><button type="submit" aria-label="Send to PT">↑</button></form>`
-    + `<button type="button" class="dnmore mdlink" data-dn="day">See your day as a thread · ${th.length} ›</button>`;
+    + `<button type="button" class="dnmore mdlink" data-dn="act">See your day: clock and activity ›</button>`;
 }
+// Done list has two views (Kheron, 19 Dec): Wins (the pink glow ring and your wins) and Activity (the 24-hour clock and your day as a thread)
+let doneView = localStorage.getItem('mp.dnview') === 'act' ? 'act' : 'wins';
+const doneSwitch = () => `<div class="dnsw" role="tablist">${[['wins', 'Wins'], ['act', 'Activity']].map(([k, l]) => `<button type="button" role="tab" data-dn="${k}" aria-selected="${doneView === k}" class="${doneView === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-dn]'); if (!b) return; e.stopPropagation();
-  if (b.dataset.dn === 'more') doneAll = !doneAll; else { padEdit = null; padSec = 'day'; localStorage.setItem('mp.padsec', 'day'); } padRender(); });
+  if (b.dataset.dn === 'more') doneAll = !doneAll; else { doneView = b.dataset.dn === 'act' ? 'act' : 'wins'; localStorage.setItem('mp.dnview', doneView); $('padList').scrollTop = 0; } padRender(); });
+// 24-hour progress clock on the Done tab (Kheron, 19 Dec): the six Pad parts and when each was finished
+function padClock(th) {
+  const P = padData, day = P.day, ats = a => a.filter(Boolean);
+  const pil = (P.checkins || []).map(x => x.at); if (!pil.length && Object.keys(P.pillars || {}).length) pil.push('-');
+  const parts = [
+    { label: 'Triggers', go: 'today', at: ats(P.trig.filter(t => t.done).map(t => t.at || '-')) },
+    { label: 'Six Pillars', go: 'pillars', at: pil },
+    { label: 'Gratitude', go: 'gratitude', at: ats(P.gratitude.map(x => x.created_at)) },
+    { label: 'Mind Sweep', go: 'sweep', at: ats(P.sweep.filter(x => x.status === 'achieved' && (x.updated_at || '').slice(0, 10) === day).map(x => x.updated_at)) },
+    { label: 'Done list', go: 'done', at: ats(P.done.map(x => x.created_at || '-')) },
+    { label: 'Reflection', go: 'reflections', at: ats(P.reflections.map(x => x.created_at || '-')) },
+  ];
+  return dayClock({ events: th.map(x => x.at), parts, isToday: day === dayOf(), look: clockLook() });
+}
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-clook],[data-dcgo]'); if (!b) return; e.stopPropagation();
+  if (b.dataset.clook) { localStorage.setItem('mp.clook', b.dataset.clook); padRender(); return; }
+  padEdit = null; padSec = b.dataset.dcgo; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padList').addEventListener('submit', e => { const f = e.target.closest('.dnchat'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();
   const v = f.querySelector('input').value.trim(); if (v) ptPlan(v); });
 // Six Pillars (Kheron: same look as the Done list): a green glowing ring shows today's balance, filling as the average rises
@@ -2569,7 +2598,7 @@ const PAD_GRIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentC
 let eisPick = ''; // the item showing its "move to" choices
 const gripBtn = id => `<button type="button" class="egrip" data-eg="${id}" aria-label="Drag into a box, or tap to choose">${PAD_GRIP}</button>`;
 const eisChoices = x => eisPick === x.id ? `<div class="echoose">${EIS.map(([q, l]) => `<button type="button" data-eq="${q}" data-id="${x.id}" class="eq-${q}${x.priority === q ? ' on' : ''}">${l}</button>`).join('')}${x.priority ? `<button type="button" data-eq="" data-id="${x.id}">Unsort</button>` : ''}</div>` : '';
-const eisItem = x => `<div class="eit" data-id="${x.id}">${padRow('sweep', x.id, x.title, false).replace(/<button type="button" class="pedit"[\s\S]*?<\/button>/, sweepCal(x).replace('class="pdate', 'class="pdate pdmini'))}${gripBtn(x.id)}</div>${eisChoices(x)}`;
+const eisItem = x => `<div class="eit" data-id="${x.id}">${padRow('sweep', x.id, x.title, false).replace('<!--cal-->', sweepCal(x).replace('class="pdate', 'class="pdate pdmini'))}${gripBtn(x.id)}</div>${eisChoices(x)}`;
 function sweepPart() {
   const P = padData, todo = P.sweep.filter(x => x.status === 'todo'), open = todo.filter(x => !isLater(x)), later = todo.filter(isLater).sort((a, b) => a.on_date < b.on_date ? -1 : 1), got = P.sweep.filter(x => x.status !== 'todo');
   const loose = open.filter(x => !x.priority);
@@ -2592,13 +2621,13 @@ async function eisSet(id, q) {
 function padPart1(k) {
   const P = padData;
   if (k === 'sweep') return sweepPart();
-  if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done ${dayWord()} · ${P.done.length}`) + (P.done.map(x => padText('done', x, esc(x.title))).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
-  if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude ${dayWord()} · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x, esc(x.title))).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
+  if (k === 'done') return padAdd('done', 'Add a win to your Done list…') + padH(`Done ${dayWord()} · ${P.done.length}`) + (P.done.map(x => padText('done', x)).join('') || '<div class="pempty">Nothing yet today. Your first win will show here.</div>');
+  if (k === 'gratitude') return padAdd('gratitude', 'I’m grateful for…') + padH(`Gratitude ${dayWord()} · ${P.gratitude.length}`) + (P.gratitude.map(x => padText('gratitude', x)).join('') || '<div class="pempty">What are you grateful for today? Type it, or tap the mic and say it.</div>');
   if (k === 'journal') { const today = P.journal.filter(x => x.on_date === P.day), before = P.journal.filter(x => x.on_date !== P.day);
     return padJournalBox() + padH(`Journal ${dayWord()} · ${today.length}`) + (today.map(padJournal).join('') || '<div class="pempty">Write freely, or tap the mic and talk it out. It saves to Let’s Journal on your Progress Pad.</div>')
       + (before.length ? padH('Earlier') + before.map(padJournal).join('') : ''); }
-  if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections ${dayWord()} · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x, esc(x.title))).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
-  if (k === 'quotes') return padAdd('quotes', 'Add a quote…') + padH('Quotes') + (P.quotes.map(x => padText('quotes', x, esc(x.title) + (x.notes ? `<small>${esc(x.notes.split('\n')[0])}</small>` : ''))).join('') || '<div class="pempty">Press ☆ FAVOURITE and the line lands here.</div>');
+  if (k === 'reflections') return padAdd('reflections', 'What went well? What would you change?') + padH(`Reflections ${dayWord()} · ${P.reflections.length}`) + (P.reflections.map(x => padText('reflections', x)).join('') || '<div class="pempty">How did today go? Type a line, or tap the mic and talk it out.</div>');
+  if (k === 'quotes') return padAdd('quotes', 'Add a quote…') + padH('Quotes') + (P.quotes.map(x => padText('quotes', x, x.notes ? `<small>${esc(x.notes.split('\n')[0])}</small>` : '')).join('') || '<div class="pempty">Press ☆ FAVOURITE and the line lands here.</div>');
   if (k === 'pillars') return padH(`Life Pillars ${dayWord()} · slide to rate 1 to 10`) + pillarRows();
   return '';
 }
@@ -2906,7 +2935,7 @@ function padKeep(L, html, keep) {
   }
   return true;
 }
-let padDragging = false;
+let padDragging = false, padLastSec = '', padLastDay = '';
 // PT chat opens at the newest message and stays at the bottom while you're there, like Claude chat (Kheron)
 let ptBottom = true;
 const padScroller = () => { const L = $('padList'); if (!L) return null; if (L.scrollHeight > L.clientHeight + 2 && getComputedStyle(L).overflowY !== 'visible') return L; return L.closest('.card') || L; };
@@ -2919,13 +2948,16 @@ function padRender(msg) {
   const L = $('padList'), top = L.scrollTop;
   const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
   // typing to PT: never rebuild the box you're typing in (that dropped the keyboard and your words). Update everything around it.
+  // editing a list row and you switch tab or day: finish that edit first (it saves), then show the new page
+  if (document.activeElement?.matches?.('.rin') && L.contains(document.activeElement) && (msg || padSec !== padLastSec || padData?.day !== padLastDay)) document.activeElement.blur();
   const ae = document.activeElement, keep = !msg && ae && L.contains(ae) && ae.matches('.ptconvin textarea') ? ae.closest('form') : null;
-  if (!keep && !msg && ae && L.contains(ae) && ae.matches('.pjbox textarea, .pnq, .spin') && (ae.value || ae.matches('.spin'))) return;
+  if (!keep && !msg && ae && L.contains(ae) && ae.matches('.pjbox textarea, .pnq, .spin, .rin') && (ae.value || ae.matches('.spin, .rin'))) return;
   if (!keep || !padKeep(L, html, keep)) L.innerHTML = html;
   if (!padNewQ) L.scrollTop = top; padNewQ = '';
   if (padData && !msg) { if (padSec === 'pt') ptMount(); else ringMount(); }
   if (stickPt && !msg) { ptToBottom(); if (padData) ptBottom = false; }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
+  if (!msg) { L.querySelectorAll('.rin').forEach(rrFit); padLastSec = padSec; padLastDay = padData?.day; }
   if (padMulti) padSelPaint();
   tutPaint(padData && !msg ? padSec : '');
   nudgePaint({ uid: user?.id, day: dayOf(), sec: padData && !msg ? padSec : '', onWrite: g => { sessionStorage.setItem('mp.write', g); location.href = '/reader.html?write=1'; } });
@@ -2939,9 +2971,9 @@ function padGo(kind, text) {
   padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec); padRender();
   const L = $('padList'); if (!L) return; L.scrollTop = 0;
   const want = String(text || '').toLowerCase().replace(/\s+/g, ' ').replace(/ · .*$/, '').replace(/ ×\d+$/, '').trim().slice(0, 40);
-  const els = [...L.querySelectorAll('.ptx, .pqt, .pjt, summary, .pilnotes li, .pilrow b, .tdtxt, button')];
+  const els = [...L.querySelectorAll('.ptx, .pqt, .pjt, .rin, summary, .pilnotes li, .pilrow b, .tdtxt, button')];
   const hit = want && els.find(el => el.textContent.toLowerCase().replace(/\s+/g, ' ').includes(want));
-  if (!hit) return; const box = hit.closest('.prw, .pq, details, .pilrow, .eit, li') || hit;
+  if (!hit) return; const box = hit.closest('.prw, .pq, .pj, details, .pilrow, .eit, li') || hit;
   if (box.tagName === 'DETAILS') box.open = true;
   box.scrollIntoView({ block: 'center', behavior: 'smooth' }); box.classList.add('pflash'); setTimeout(() => box.classList.remove('pflash'), 2200);
 }
@@ -2989,7 +3021,7 @@ $('padView').addEventListener('pointerdown', e => e.stopPropagation()); $('padVi
 $('padList').addEventListener('click', async e => {
   const pe = e.target.closest('.pedit'); if (pe) { padEdit = { k: pe.dataset.k, id: pe.dataset.id }; padRender(); const i = $('padList').querySelector('.padedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
   if (e.target.closest('.pcancel')) { padEdit = null; padRender(); return; }
-  const r = e.target.closest('.prow'); if (!r || !padData || r.disabled || Date.now() - padSwAt < 450 || r.closest('.prw.swo')) return;
+  const tk = e.target.closest('.rrtk'), r = tk?.closest('.prow'); if (!r || !padData || tk.disabled || r.dataset.id === 'new' || Date.now() - padSwAt < 450 || r.closest('.prw.swo')) return;
   // double or triple tap a trigger to do it twice or three times (Kheron): taps are gathered for a moment first
   if (r.dataset.k === 'trig') {
     const id = r.dataset.id; if (padTaps && padTaps.id !== id) { clearTimeout(padTaps.tm); padTaps = null; }
@@ -3002,9 +3034,9 @@ $('padList').addEventListener('click', async e => {
     }, 380);
     return;
   }
-  r.disabled = true;
+  tk.disabled = true;
   try { await padTick(r.dataset.k, r.dataset.id, true); }
-  catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); r.disabled = false; }
+  catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); tk.disabled = false; }
 });
 // ---------- swipe left to delete a trigger (from this day) or a to-do (Kheron) ----------
 // Swipe a little to show Delete, swipe far to delete at once. Every delete offers UNDO.
@@ -3015,10 +3047,8 @@ const swClose = (except) => $('padList').querySelectorAll('.prw.swo').forEach(w 
 const swStart = (e, x, y) => {
   if (padMulti) { padSw = null; return; }
   const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]');
-  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, .ptdel, .ppomo, input, select') || padEdit) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
+  if (!w || !r || e.target.closest('.pedit, .pdate, .egrip, .pswdel, .ptdel, .ppomo, .rrtk, input, select') || padEdit || r.dataset.id === 'new' || e.target === document.activeElement) { if (!e.target.closest('.pswdel')) swClose(); padSw = null; return; }
   swClose(w); const o = w.classList.contains('swo') ? -84 : 0; padSw = { w, k: r.dataset.k, id: r.dataset.id, x, y, dx: o, base: o, on: false };
-  // press and hold (like Reminders): start selecting several
-  if (!padMulti) { const s = padSw; s.hold = setTimeout(() => { if (padSw !== s || s.on) return; padSw = null; padSelJust = true; padMulti = new Set([s.k + ':' + s.id]); navigator.vibrate?.(10); padSelPaint(); }, 480); }
 };
 const swMove = (x, y) => {
   const s = padSw; if (!s) return false; const dx = x - s.x, dy = y - s.y;
@@ -3056,7 +3086,7 @@ $('padList').addEventListener('click', e => {
   if (padSelJust) { padSelJust = false; if (e.target.closest('.prw')) { e.preventDefault(); e.stopPropagation(); return; } }
   if (!padMulti) return; const w = e.target.closest('.prw'); const r = w?.querySelector('.prow[data-k="trig"], .prow[data-k="sweep"]'); if (!r) return;
   e.preventDefault(); e.stopPropagation(); const key = r.dataset.k + ':' + r.dataset.id;
-  if (padMulti.has(key)) padMulti.delete(key); else padMulti.add(key); padSelPaint();
+  if (padMulti.has(key)) padMulti.delete(key); else padMulti.add(key); padSelPaint(); if (e.target.closest('.rin')) e.target.blur();
 }, true);
 async function padDelMany(keys) {
   if (!padData || !user || !keys.length) return; const u = user.id, day = padData.day;
@@ -3078,6 +3108,201 @@ async function padDelMany(keys) {
     });
   } catch (err) { padAt = 0; padLoad(); toast('Could not delete those: ' + (err.message || err), true); }
 }
+// ---------- Reminders-style editing for every Pad list (Kheron, 19 Dec) ----------
+// Triggers, to-dos, Done, Gratitude, Reflections, Quotes, Journal and pillar notes, the same way Sprints work:
+// tap the words to edit · Enter = a new row below · Backspace on an empty row deletes it (with Undo) · hold ~half a second, then drag to move.
+// Hold a trigger or to-do and let go without moving = select several (as before).
+const rrFit = t => { if (!t.isConnected) return; t.style.height = 'auto'; const h = t.scrollHeight; if (h) t.style.height = h + 'px'; else t.style.removeProperty('height'); };
+const rrClean = (rk, v) => rk === 'journal' ? String(v || '').replace(/\r/g, '').trim() : String(v || '').replace(/\s*\n\s*/g, ' ').trim();
+const rrKey = k => 'mp.ord.' + (k === 'quotes' ? 'quotes' : k + '.' + padData.day);
+function rrSorted(key, arr, newFirst) {
+  let ord = null; try { ord = JSON.parse(localStorage.getItem('mp.ord.' + key) || 'null'); } catch {}
+  if (!Array.isArray(ord) || !ord.length) return arr;
+  const at = new Map(ord.map((id, i) => [id, i])), known = arr.filter(x => at.has(x.id)).sort((a, b) => at.get(a.id) - at.get(b.id)), rest = arr.filter(x => !at.has(x.id));
+  return newFirst ? [...rest, ...known] : [...known, ...rest];
+}
+const rrList = rk => rk === 'trig' ? padData.trig : rk === 'sweep' ? padData.sweep : padData[rk];
+const rrItem = (rk, id) => rrList(rk)?.find(x => x.id === id);
+const rrText = (rk, id) => { const x = rrItem(rk, id); return !x ? '' : rk === 'trig' ? x.name : rk === 'journal' ? jBody(x) : x.title; };
+const rrUnit = row => row.closest('.eit, .erow') || row.closest('.prw') || row;
+const rrIsUnit = (c, rk) => c.matches(`.rr[data-rk="${rk}"]`) || !!c.querySelector(`.rr[data-rk="${rk}"]`);
+const rrSib = (unit, rk, dir) => { let c = unit; while ((c = dir < 0 ? c.previousElementSibling : c.nextElementSibling)) if (rrIsUnit(c, rk)) return c; return null; };
+const rrInOf = el => el ? (el.matches('.rin') ? el : el.querySelector('.rin')) : null;
+const rrCaret = (t, end) => { const n = end ? t.value.length : 0; try { t.setSelectionRange(n, n); } catch {} };
+function rrPlace(arr, id, after) {
+  const i = arr.findIndex(x => x.id === id); if (i < 0) return; const [x] = arr.splice(i, 1);
+  const j = after ? arr.findIndex(y => y.id === after) : -1; arr.splice(j < 0 ? (after ? arr.length : 0) : j + 1, 0, x);
+}
+// saves the order: to-dos in mind_sweep_items.sort_order, triggers in this day's plan (plus this device), the writing lists on this device
+async function rrSaveOrder(rk) {
+  if (rk === 'trig') {
+    localStorage.setItem(rrKey('trig'), JSON.stringify(padData.trig.map(t => t.id)));
+    const pos = id => padData.trig.findIndex(t => t.id === id);
+    await Promise.all((padData.asg || []).filter(a => a.kind === 'trigger' && pos(a.trigger_id) >= 0 && a.position !== pos(a.trigger_id)).map(a => { a.position = pos(a.trigger_id);
+      return supabase.from('date_assignments').update({ position: a.position }).eq('user_id', user.id).eq('on_date', padData.day).eq('kind', 'trigger').eq('trigger_id', a.trigger_id); }));
+    return;
+  }
+  if (rk === 'sweep') {
+    const ch = [];
+    padData.sweep.filter(x => x.status === 'todo').forEach((x, i) => { if (x.sort_order !== i + 1) { x.sort_order = i + 1; ch.push({ id: x.id, user_id: user.id, on_date: String(x.on_date || padData.day).slice(0, 10), title: x.title, status: x.status, priority: x.priority ?? null, sort_order: i + 1 }); } });
+    if (ch.length) { const q = await supabase.from('mind_sweep_items').upsert(ch, { onConflict: 'id' }); if (q.error) throw q.error; }
+    return;
+  }
+  localStorage.setItem(rrKey(rk), JSON.stringify(padData[rk].map(x => x.id)));
+}
+async function rrCreate(rk, v, after) {
+  if (rk === 'trig') {
+    const name = v.slice(0, 120); await padAddTrig(name);
+    const t = padData.trig.find(x => x.name.trim().toLowerCase() === name.toLowerCase()); if (!t) return null;
+    rrPlace(padData.trig, t.id, after); await rrSaveOrder('trig'); return t.id;
+  }
+  if (rk === 'sweep') {
+    const a = padData.sweep.find(x => x.id === after);
+    const r = await supabase.from('mind_sweep_items').insert({ user_id: user.id, on_date: String(a?.on_date || padData.day).slice(0, 10), title: v.slice(0, 500), status: 'todo', priority: a?.priority || null }).select('id,title,status,on_date,sort_order,priority,updated_at').single();
+    if (r.error) throw r.error;
+    const i = padData.sweep.findIndex(x => x.id === after); padData.sweep.splice(i < 0 ? 0 : i + 1, 0, r.data); await rrSaveOrder('sweep'); return r.data.id;
+  }
+  const r = await padSaveText(rk, v, true); if (!r) return null; padNewQ = '';
+  rrPlace(padData[rk], r.id, after); rrSaveOrder(rk); return r.id;
+}
+async function rrUpdate(rk, id, v) {
+  const x = rrItem(rk, id); if (!x) return; const u = user.id;
+  if (rk === 'trig') { const name = v.slice(0, 120), q = await supabase.from('triggers').update({ name, updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error;
+    x.name = name; const l = padData.lib?.find(t => t.id === id); if (l) l.name = name; return; }
+  if (rk === 'sweep') { const q = await supabase.from('mind_sweep_items').update({ title: v.slice(0, 500), updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', u); if (q.error) throw q.error; x.title = v.slice(0, 500); return; }
+  let row = { title: v.slice(0, 500) };
+  if (rk === 'journal') { const first = v.split('\n')[0].trim(), title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; row = { title, notes: v !== title ? v : null }; }
+  const q = await supabase.from('writing_entries').update(row).eq('id', id).eq('user_id', u); if (q.error) throw q.error; Object.assign(x, row);
+}
+async function rrDelete(rk, id) {
+  if (rk === 'trig' || rk === 'sweep') return padDel(rk, id);
+  const L = rrList(rk), i = L.findIndex(x => x.id === id); if (i < 0) return; const u = user.id;
+  const full = await supabase.from('writing_entries').select('*').eq('id', id).eq('user_id', u).single();
+  const q = await supabase.from('writing_entries').delete().eq('id', id).eq('user_id', u); if (q.error) throw q.error;
+  const [x] = L.splice(i, 1); padRender();
+  undoToast(`Deleted: ${x.title}`, async () => {
+    const r = await supabase.from('writing_entries').insert(full.data || { id: x.id, user_id: u, on_date: x.on_date || padData.day, kind: rk, title: x.title, notes: x.notes ?? null }).select('id,title,notes,on_date,created_at,kind').single();
+    if (r.error) { toast('Could not bring it back: ' + r.error.message, true); return; }
+    L.splice(Math.min(i, L.length), 0, r.data); if (rk !== 'journal') rrSaveOrder(rk); padRender(); toast('Back ✓', false, 1400);
+  });
+}
+// pillar notes are one text per pillar: save the lines as they stand on screen
+async function rrPilSave(p, ul, undoMsg) {
+  const was = pilNotes(p).join('\n'), lines = []; let i = 0;
+  [...ul.querySelectorAll(':scope > li.rr')].forEach(li => { const t = li.querySelector('.rin'); if (!t || li.dataset.id === 'new') return; const v = rrClean(p, t.value); if (!v) return; lines.push(v.slice(0, 500)); li.dataset.id = t.dataset.id = String(i); const x = li.querySelector('.pilx'); if (x) x.dataset.i = String(i); i++; });
+  await pilSaveNotes({ [p]: lines.join('\n') }, {});
+  if (undoMsg) undoToast(undoMsg, async () => { try { await pilSaveNotes({ [p]: was }, {}); padRender(); toast('Back ✓', false, 1400); } catch (er) { toast('Could not bring it back: ' + (er.message || er), true); } });
+}
+// one save at a time, so a quick "words ⏎ words ⏎" lands in the right order
+let rrQp = Promise.resolve();
+const rrQ = f => (rrQp = rrQp.then(f).catch(err => { toast('Could not save that: ' + (err.message || err), true); padAt = 0; padLoad(); }));
+let rrBusy = false;
+const rrAfter = () => { if (!rrH?.on) padRender(); };
+async function rrCommit(t, v) {
+  const { rk, id } = t.dataset, row = t.closest('.rr');
+  if (rk.startsWith('pil:')) { if (id !== 'new' && v === pilNotes(rk.slice(4))[+id]) return; if (id === 'new') row.dataset.id = t.dataset.id = 'p'; const ul = t.closest('ul'); if (ul) await rrPilSave(rk.slice(4), ul); return; }
+  if (id !== 'new') { if (v !== rrText(rk, id)) await rrUpdate(rk, id, v); return; }
+  row.dataset.id = t.dataset.id = 'saving';
+  const prev = rrSib(rrUnit(row), rk, -1), after = rrInOf(prev)?.dataset.id;
+  const nid = await rrCreate(rk, v, after && after !== 'new' && after !== 'saving' ? after : '');
+  if (!nid) { rrUnit(row).remove(); return; }
+  row.dataset.id = t.dataset.id = nid; t.removeAttribute('placeholder'); row.querySelector('.rrtk')?.removeAttribute('disabled');
+}
+function rrEnter(t) {
+  const { rk } = t.dataset, v = rrClean(rk, t.value);
+  if (!v) { t.blur(); return; } // Enter on an empty row finishes adding
+  if (t.value !== v) t.value = v;
+  const unit = rrUnit(t.closest('.rr'));
+  unit.insertAdjacentHTML('afterend', rrDraftHtml(rk));
+  const nt = rrInOf(unit.nextElementSibling);
+  rrBusy = true; nt?.focus(); rrBusy = false; if (nt) rrFit(nt);
+  rrQ(() => rrCommit(t, v));
+}
+function rrBack(t) {
+  const { rk, id } = t.dataset, unit = rrUnit(t.closest('.rr')), prev = rrInOf(rrSib(unit, rk, -1)), ul = t.closest('ul');
+  rrBusy = true; if (prev) { prev.focus(); rrCaret(prev, true); } else t.blur(); rrBusy = false;
+  unit.remove();
+  if (rk.startsWith('pil:')) { if (id !== 'new' && ul) rrQ(() => rrPilSave(rk.slice(4), ul, 'Removed from ' + pLbl(rk.slice(4)))); }
+  else if (id !== 'new' && id !== 'saving') rrQ(() => rrDelete(rk, id));
+  if (!prev) rrAfter();
+}
+$('padList').addEventListener('keydown', e => {
+  const t = e.target.closest?.('.rin'); if (!t) return; e.stopPropagation(); if (e.isComposing) return;
+  if (e.key === 'Enter' && !t.classList.contains('rml') && !e.shiftKey) { e.preventDefault(); rrEnter(t); }
+  else if (e.key === 'Backspace' && !t.value) { e.preventDefault(); rrBack(t); }
+  else if (e.key === 'Escape') t.blur();
+}, true);
+// some phone keyboards don't send Enter as a key: catch the new line instead
+$('padList').addEventListener('input', e => {
+  const t = e.target.closest?.('.rin'); if (!t) return;
+  if (!t.classList.contains('rml') && t.value.includes('\n')) { if (/insert(LineBreak|Paragraph)/.test(e.inputType || '')) { t.value = t.value.replace(/\n/g, ''); rrEnter(t); return; } t.value = t.value.replace(/\s*\n\s*/g, ' '); }
+  rrFit(t);
+}, true);
+$('padList').addEventListener('focusin', e => { const t = e.target.closest?.('.rin'); if (t) requestAnimationFrame(() => rrFit(t)); });
+// leaving a row: save its words, drop it if it was left empty (Undo brings it back)
+$('padList').addEventListener('focusout', e => {
+  const t = e.target.closest?.('.rin'); if (!t || rrBusy) return; const { rk, id } = t.dataset; if (id === 'saving') return;
+  requestAnimationFrame(() => rrFit(t));
+  const v = rrClean(rk, t.value), unit = rrUnit(t.closest('.rr')), ul = t.closest('ul');
+  if (!v) {
+    unit.remove();
+    if (rk.startsWith('pil:')) { if (id !== 'new' && ul) rrQ(() => rrPilSave(rk.slice(4), ul, 'Removed from ' + pLbl(rk.slice(4)))).then(rrAfter); else rrAfter(); }
+    else if (id !== 'new') rrQ(() => rrDelete(rk, id)).then(rrAfter); else rrAfter();
+    return;
+  }
+  if (id !== 'new' && v === (rk.startsWith('pil:') ? pilNotes(rk.slice(4))[+id] : rrText(rk, id))) { rrAfter(); return; }
+  rrQ(() => rrCommit(t, v)).then(rrAfter);
+}, true);
+['pointerup', 'click'].forEach(ty => $('padList').addEventListener(ty, e => { if (e.target.closest?.('.rin') && !padMulti && !padSelJust) e.stopPropagation(); }, true));
+// hold a row ~half a second, then drag it up or down (touch: touch events, so iOS doesn't cancel the drag; mouse: mouse events)
+let rrH = null;
+function rrHoldStart(e, x, y, kind) {
+  if (padMulti || padEdit || rrH) return;
+  const row = e.target.closest?.('#padList .rr'); if (!row || row.classList.contains('pj') || row.dataset.id === 'new' || row.dataset.id === 'saving') return;
+  if (e.target.closest('button, a, input, select, label')) return;
+  const t = row.querySelector('.rin'); if (t && t === document.activeElement) return; // editing: let the finger move the caret
+  rrH = { row, unit: rrUnit(row), rk: row.dataset.rk, x0: x, y0: y, kind, on: false, moved: false };
+  rrH.tm = setTimeout(() => {
+    const H = rrH; if (!H || H.row !== row) return; H.on = true; padDragging = true; padSw = null; swClose();
+    const ae = document.activeElement; if (ae?.matches?.('.rin')) ae.blur();
+    H.unit.classList.add('drag'); navigator.vibrate?.(15);
+  }, 450);
+}
+function rrHoldMove(x, y, ev) {
+  const H = rrH; if (!H) return;
+  if (!H.on) { if (Math.hypot(x - H.x0, y - H.y0) > 8) { clearTimeout(H.tm); rrH = null; } return; }
+  if (ev.cancelable) ev.preventDefault(); if (Math.hypot(x - H.x0, y - H.y0) > 6) H.moved = true;
+  const u = H.unit, box = u.parentElement; if (!box) return;
+  for (const r of [...box.children]) {
+    if (r === u || !rrIsUnit(r, H.rk)) continue;
+    const b = r.getBoundingClientRect(), mid = b.top + b.height / 2, below = u.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING;
+    if (below && y > mid && y < b.bottom) { r.after(u); break; } if (!below && y < mid && y > b.top) { r.before(u); break; }
+  }
+  const S = padScroller(); if (S) { const lb = S.getBoundingClientRect(); if (y < lb.top + 50) S.scrollTop -= 10; else if (y > lb.bottom - 50) S.scrollTop += 10; }
+}
+function rrHoldEnd(ev) {
+  const H = rrH; if (!H) return; rrH = null; clearTimeout(H.tm); if (!H.on) return;
+  padDragging = false; H.unit.classList.remove('drag');
+  if (!H.moved) { // hold and let go: select several (triggers and to-dos), like before
+    if (H.rk === 'trig' || H.rk === 'sweep') { padSelJust = true; padMulti = new Set([H.rk + ':' + H.row.dataset.id]); padSelPaint(); } else padRender();
+    return;
+  }
+  if (ev?.cancelable) ev.preventDefault(); padSwAt = Date.now();
+  const box = H.unit.parentElement, ids = [...box.querySelectorAll(`.rr[data-rk="${H.rk}"]`)].map(r => r.dataset.id).filter(id => id !== 'new' && id !== 'saving');
+  rrQ(async () => {
+    if (H.rk.startsWith('pil:')) await rrPilSave(H.rk.slice(4), box);
+    else { const L = rrList(H.rk), pos = L.map((x, i) => ids.includes(x.id) ? i : -1).filter(i => i >= 0), items = ids.map(id => L.find(x => x.id === id)).filter(Boolean);
+      if (items.length === pos.length) pos.forEach((p, k) => { L[p] = items[k]; }); await rrSaveOrder(H.rk); }
+    padRender(); toast('Moved ✓', false, 900);
+  });
+}
+$('padList').addEventListener('touchstart', e => { if (e.touches.length > 1) { if (rrH) { clearTimeout(rrH.tm); if (!rrH.on) rrH = null; } return; } const p = e.touches[0]; rrHoldStart(e, p.clientX, p.clientY, 'touch'); }, { capture: true, passive: true });
+window.addEventListener('touchmove', e => { if (rrH && e.touches[0]) rrHoldMove(e.touches[0].clientX, e.touches[0].clientY, e); }, { capture: true, passive: false });
+window.addEventListener('touchend', e => { if (rrH) rrHoldEnd(e); }, true); window.addEventListener('touchcancel', e => { if (rrH) rrHoldEnd(e); }, true);
+$('padList').addEventListener('mousedown', e => { if (e.button) return; rrHoldStart(e, e.clientX, e.clientY, 'mouse'); }, true);
+window.addEventListener('mousemove', e => { if (rrH?.kind === 'mouse') rrHoldMove(e.clientX, e.clientY, e); }, true);
+window.addEventListener('mouseup', e => { if (rrH?.kind === 'mouse') rrHoldEnd(e); }, true);
+$('padList').addEventListener('contextmenu', e => { if (e.target.closest('.rr') && !e.target.matches(':focus')) e.preventDefault(); }, true);
 // the click that follows a swipe must not tick the row or open/fold a card
 document.addEventListener('click', e => { if (Date.now() - padSwAt < 450 && !e.target.closest('.pswdel')) { e.preventDefault(); e.stopPropagation(); } }, true);
 // one-tap delete on trigger rows (Kheron: no need to slide; works for scenario triggers too, that day only, with Undo)
@@ -3574,6 +3799,6 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc,
+initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t),
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 

@@ -22,7 +22,8 @@ localStorage.setItem('mp.ptlook', look);
 
 let goTo = () => {}, tickSweep = async () => false;
 let toast = () => {}, getPad = () => null, rerender = () => {}, saveEntry = async () => {}, openPt = () => {}, reload = () => {};
-export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; goTo = o.go || goTo; tickSweep = o.tickSweep || tickSweep; }
+export function ptInit(o) { toast = o.toast; getPad = o.getPad; rerender = o.rerender; saveEntry = o.save; openPt = o.openPt || openPt; reload = o.reload || reload; goTo = o.go || goTo; tickSweep = o.tickSweep || tickSweep; dayThread = o.dayThread || dayThread; }
+let dayThread = () => [];
 
 // practice copies of today's pad, so the cards can be used without saving anything
 let prac = null;
@@ -54,6 +55,8 @@ async function padExtra() {
     sprints: sprints.slice(0, 8).map(x => `${x.name}: ${x.done}/${x.of} steps${x.next ? `, next "${x.next}"` : ''}`),
     notes: (P.notes || []).slice(0, 12).map(x => x.title), pillar_notes_today: P.pnotes || {}, quotes_recent: (P.quotes || []).slice(0, 5).map(x => x.title),
     held, nudges, quick_wins,
+    // My day: every entry so far today, in order (time · kind · text), so PT can give feedback on the day
+    day_thread: (() => { try { return dayThread().slice(-40).map(x => `${new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${x.kind} · ${String(x.text).slice(0, 110)}`); } catch { return []; } })(),
   };
 }
 export async function ptAsk(body) { return ask(body); }

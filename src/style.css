@@ -1339,6 +1339,19 @@ body.padmode .title .sub{display:none}
 .dnti>i::after{content:'';position:absolute;left:2px;top:6px;width:10px;height:10px;border-radius:50%;background:#E10195;box-shadow:0 0 6px #E10195}
 .dnti p{margin:3px 0 0;color:#F2F2F5;font-size:14px;line-height:1.35}
 .dnti .ptchip{font-size:10px;padding:1px 7px}
+.dnti{width:100%;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer;border-radius:10px}
+.dnti:hover{background:#ffffff08}
+.dnti small{display:block;margin-top:2px;font-size:12px;color:#8E8E99}
+/* My day: a calm summary over the thread */
+.mdstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
+.mdst{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border:1px solid #2E2E38;border-radius:14px}
+.mdst b{font:800 20px Poppins,sans-serif;color:#F2F2F5}.mdst span{font-size:12px;color:#8E8E99}
+.mdspan{font-size:12px;color:#8E8E99;text-align:center;margin-bottom:6px}
+.mdkinds{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px}
+.mdkinds::-webkit-scrollbar{display:none}
+.mdkinds button{flex:none;border:1px solid #2E2E38;background:none;color:#B8B8C2;border-radius:999px;padding:5px 11px;font:600 12px Poppins,sans-serif;cursor:pointer}
+.mdkinds button.on{border-color:#25DD5F;color:#25DD5F}
+.mdlink{margin-top:10px}
 
 
 /* Favourites (Kheron's picks): pink ring, My favourites playlist card, two tabs, a sheet on each row */

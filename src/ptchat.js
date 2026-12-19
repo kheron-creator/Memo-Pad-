@@ -269,16 +269,16 @@ async function doActions(acts) {
       } else if (a.type === 'add_sweep' || a.type === 'move_sweep') {
         const day = dayFrom((a.dates || [])[0] || 'today', today) || today, P = getPad();
         if (a.type === 'add_sweep') {
-          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: String(a.name).slice(0, 500), status: 'todo' }); if (r.error) throw r.error;
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: String(a.name).slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error; a.ref = { t: 'mind_sweep_items', id: r.data.id };
         } else {
           const open = (P?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === norm(a.name)) || open.find(y => norm(y.title).includes(norm(a.name)) || norm(a.name).includes(norm(y.title))); if (!x) continue;
           const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title;
         }
-        done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}` });
+        done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}`, ...(a.ref ? { ref: a.ref, raw: String(a.name) } : {}) });
       } else if (a.type === 'add_note') {
         const title = String(a.name).slice(0, 200), body = String(a.text || '').trim();
-        const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }); if (r.error) throw r.error;
-        done.push({ kind: 'notes', text: title });
+        const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }).select('id').single(); if (r.error) throw r.error;
+        done.push({ kind: 'notes', text: title, ref: { t: 'memopad_notes', id: r.data.id } });
       } else if (a.type === 'pillar_note') {
         const p = norm(a.name).split(' ')[0], t = String(a.text || '').trim(); if (!PILL.includes(p) || !t) continue;
         const q = await supabase.from('pillar_entries').select('rating,notes').eq('user_id', u).eq('on_date', today).eq('pillar_id', p).maybeSingle();
@@ -299,7 +299,10 @@ async function doActions(acts) {
         done.push({ kind: 'sprint', text: `${d.name}: ${t}` });
       } else if (a.type === 'hold') {
         const t = String(a.text || a.name).trim(); if (!t) continue;
-        const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80) });
+        const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80), ref: { t: 'memopad_pt_memory', id: saved[0].id } });
+      } else if (a.type === 'forget') {
+        const M = await memLoad(), x = M.find(y => norm(y.note) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note))); if (!x) continue;
+        await memForget(x.id); done.push({ kind: 'memory', text: x.note.slice(0, 80), gone: true });
       } else if (a.type === 'resolve_hold') {
         const M = (await memLoad()).filter(isHeld), x = M.find(y => norm(y.note.slice(2)) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note.slice(2)))); if (x) await memForget(x.id);
       } else if (a.type === 'tick_sweep') {
@@ -339,9 +342,34 @@ function chipRow(x) {
   const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.text));
   const tick = open ? `<button type="button" class="ptftk${open.status === 'achieved' ? ' on' : ''}" data-tk="${esc(x.text)}" aria-label="${open.status === 'achieved' ? 'Done' : 'Tick it off'}"></button>` : '<span class="ptok">✓</span>';
   const go = x.kind === 'memory' ? 'data-mem="open"' : `data-go="${esc(x.kind)}" data-gt="${esc(x.text)}"`;
-  return `<div class="ptf ptgo" ${go} role="button" tabindex="0"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${tick}<span class="ptarr">›</span></div>`;
+  if (x.gone) return `<div class="ptf ptgone"><span class="ptchip ${k[1]}">${x.kind === 'memory' ? 'Forgotten' : 'Removed'}</span><span>${esc(x.text)}</span></div>`;
+  const ed = x.ref ? `<button type="button" class="ptfe" data-fe="${esc(x.ref.t)}|${esc(x.ref.id)}" aria-label="Edit" title="Edit">✎</button><button type="button" class="ptfx" data-fx="${esc(x.ref.t)}|${esc(x.ref.id)}" aria-label="${x.kind === 'memory' ? "Don't remember this" : 'Delete'}" title="${x.kind === 'memory' ? "Don't remember this" : 'Delete'}">×</button>` : '';
+  if (x.ref && chipEdit === x.ref.id) return `<form class="ptf ptfedit" data-fs="${esc(x.ref.t)}|${esc(x.ref.id)}"><span class="ptchip ${k[1]}">${k[0]}</span><input type="text" maxlength="500" value="${esc(x.raw ?? x.text)}" aria-label="Edit"><button type="submit">Save</button><button type="button" class="ptfc">Cancel</button></form>`;
+  return `<div class="ptf ptgo" ${go} role="button" tabindex="0"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${tick}${ed}<span class="ptarr">›</span></div>`;
+}
+// edit or delete what PT saved, right in the chat (Kheron). A memory chip's × = "don't remember that".
+let chipEdit = '';
+const COL = { writing_entries: 'title', mind_sweep_items: 'title', memopad_notes: 'title', memopad_pt_memory: 'note' };
+function chipFind(id) { for (const m of conv || []) for (const x of m.items || []) if (x.ref?.id === id) return { m, x }; return null; }
+async function chipLog() { try { const today = localDay(); const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u) return; /* keep the day's history in step */ const q = await supabase.from('memopad_pt_log').select('id,items').eq('user_id', u).eq('day', today); for (const r of q.data || []) { const items = (r.items || []).map(y => { const f = y.ref && chipFind(y.ref.id); return f ? f.x : y; }); await supabase.from('memopad_pt_log').update({ items }).eq('id', r.id); } } catch {} }
+async function chipDel(t, id) {
+  const f = chipFind(id); if (!f || !COL[t]) return;
+  const r = await supabase.from(t).delete().eq('id', id); if (r.error) { toast('Could not delete that: ' + r.error.message, true); return; }
+  if (t === 'memopad_pt_memory') mem = (mem || []).filter(y => y.id !== id);
+  f.x.gone = true; toast(t === 'memopad_pt_memory' ? 'PT won’t remember that ✓' : 'Deleted ✓', false, 1800); reload(); rerender(); chipLog();
+}
+async function chipSave(t, id, text) {
+  const f = chipFind(id); text = String(text || '').trim(); if (!f || !COL[t] || !text) return;
+  const r = await supabase.from(t).update({ [COL[t]]: text.slice(0, t === 'memopad_pt_memory' ? 200 : 500) }).eq('id', id); if (r.error) { toast('Could not save that: ' + r.error.message, true); return; }
+  if (t === 'memopad_pt_memory') mem = (mem || []).map(y => y.id === id ? { ...y, note: text } : y);
+  f.x.text = text; f.x.raw = text; chipEdit = ''; toast('Saved ✓', false, 1500); reload(); rerender(); chipLog();
 }
 function bindGo(root) {
+  root.querySelectorAll('[data-fe]').forEach(b => b.onclick = e => { e.stopPropagation(); chipEdit = b.dataset.fe.split('|')[1]; rerender(); setTimeout(() => { const i = document.querySelector('#padList .ptfedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 30); });
+  root.querySelectorAll('[data-fx]').forEach(b => b.onclick = e => { e.stopPropagation(); const [t, id] = b.dataset.fx.split('|'); chipDel(t, id); });
+  root.querySelectorAll('.ptfedit').forEach(f => { const i = f.querySelector('input'); ['pointerdown', 'pointerup', 'click', 'keydown'].forEach(ev => i.addEventListener(ev, e => e.stopPropagation()));
+    f.onsubmit = e => { e.preventDefault(); e.stopPropagation(); const [t, id] = f.dataset.fs.split('|'); chipSave(t, id, i.value); };
+    f.querySelector('.ptfc').onclick = e => { e.stopPropagation(); chipEdit = ''; rerender(); }; });
   root.querySelectorAll('[data-tk]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (b.classList.contains('on')) return; b.disabled = true; try { if (await tickSweep(b.dataset.tk)) { b.classList.add('on'); } } catch (err) { toast('Could not tick that: ' + (err.message || err), true); } b.disabled = false; });
   root.querySelectorAll('.ptgo[data-go]').forEach(b => b.onclick = e => { e.stopPropagation(); hist = null; goTo(b.dataset.go, b.dataset.gt); });
 }
@@ -425,10 +453,10 @@ async function talk(text) {
   await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#padList .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
   m.typing = false; m.shown = null;
   const saved = [];
-  for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
+  for (const x of m.items) { try { const ref = await saveEntry(x.kind, x.text, true); saved.push(ref?.id ? { ...x, ref } : x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
   const acted = await doActions(r.actions || []);
   const learnt = await memSave(r.remember || []).catch(() => []);
-  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: x.note }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: x.note, ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
   logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }

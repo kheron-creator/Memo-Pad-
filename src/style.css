@@ -1620,3 +1620,12 @@ body.padmode .title .sub{display:none}
 #beatDlg [data-art=office] .bart{background:repeating-linear-gradient(90deg,#ffffff14 0 8px,#0000 8px 12px) center/100% 30% no-repeat,linear-gradient(#5a6070,#2a2e38)}
 #beatDlg [data-art=cafe] .bart{background:radial-gradient(circle at 50% 55%,#6b4128 0 22%,#e9dcc8 23% 32%,#0000 33%),#3a2a20}
 #beatDlg [data-art=drone] .bart{background:radial-gradient(circle at 40% 40%,#8a7ad099,#0000 50%),radial-gradient(circle at 70% 70%,#4ab0b099,#0000 50%),#151522}
+/* edit / delete what PT saved, in the chat */
+.ptf .ptfe,.ptf .ptfx{flex:none;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:15px;line-height:1;cursor:pointer}
+.ptf .ptfe:hover{color:#25DD5F;background:rgba(37,221,95,.1)}
+.ptf .ptfx{font-size:19px}.ptf .ptfx:hover{color:#e5484d;background:rgba(229,72,77,.12)}
+.ptf.ptgone{opacity:.5}.ptf.ptgone span:last-child{text-decoration:line-through}
+.ptfedit{display:flex;align-items:center;gap:6px}
+.ptfedit input{flex:1;min-width:0;padding:6px 10px;border:1px solid #2e2e34;border-radius:10px;background:#0f0f12;color:#fff;font:inherit}
+.ptfedit button{border:0;border-radius:999px;padding:6px 10px;font:600 12.5px/1 inherit;cursor:pointer;background:#25DD5F;color:#0b0b0d}
+.ptfedit .ptfc{background:transparent;color:#8a8a93}

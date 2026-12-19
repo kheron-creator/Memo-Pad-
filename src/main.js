@@ -2121,9 +2121,9 @@ async function quoteToPad(f, title) {
 
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
-const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars']];
+const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars'], ['day', 'My day']];
 // Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
-const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'reflections', 'gratitude'], ['pillars', 'quotes', 'notes']];
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'reflections', 'gratitude'], ['day', 'pillars', 'quotes', 'notes']];
 const PAD_TAB = { pillars: 'Six Pillars', sweep: 'To-do list', done: 'Done list' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
@@ -2306,7 +2306,7 @@ let padSel = null;
 const dayShift = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 const dayWord = () => { const d = padData?.day, t = dayOf(); return !d || d === t ? 'today' : d === dayShift(t, -1) ? 'yesterday' : d === dayShift(t, 1) ? 'tomorrow' : 'on ' + padDay(d); };
 const dayTitle = () => { const w = dayWord(); return w.startsWith('on ') ? padDay(padData.day) : w[0].toUpperCase() + w.slice(1); };
-const PAD_DAYS = new Set(['today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
+const PAD_DAYS = new Set(['day', 'today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
 const PAD_PLAN_DAYS = 7;
 function dayBar() {
   const t = dayOf(), d = padData.day, isT = d === t, wk = weekOf(d), busy = padData.busy || {};
@@ -2382,6 +2382,7 @@ function padPart0(k) {
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
   if (k === 'pillars') return pillarsPart();
+  if (k === 'day') return dayPart();
   if (k === 'notes') return ringPart(k, padGreet(k)) + `<div class="lcards">${notesPart()}</div>`;
   if (k === 'sprints') return sprintsPart(ringPart(k, padGreet(k), true));
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
@@ -2472,8 +2473,8 @@ function todayPart() {
 }
 // Done: a glowing ring that counts today's wins. Kheron: show 5 wins (Show more for the rest), a chat box ready for PT,
 // then "Your day as a thread": everything done that day in the order it happened, with "See the whole day".
-let doneSeen = -1, doneAll = false;
-const DONE_SHOW = 5;
+let doneSeen = -1, doneAll = false, threadAll = false;
+const DONE_SHOW = 5, THREAD_SHOW = 5;
 // My day (Kheron): every entry made that day, in the order it happened. Ticks that also wrote a Done entry show once.
 const PL_SHORT = { mentally: 'Mentally', emotionally: 'Emotionally', professionally: 'Professionally', physically: 'Physically', socially: 'Socially', romantically: 'Romantically' };
 const pilSum = r => { const v = PILLARS.filter(p => r && r[p] != null); if (!v.length) return ''; const avg = v.reduce((a, p) => a + r[p], 0) / v.length, lo = v.reduce((a, p) => (r[p] < r[a] ? p : a), v[0]);
@@ -2511,11 +2512,11 @@ const hhmm = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocale
 const TH_CLS = { Trigger: 'g', Win: 'm', Gratitude: 'g', Reflect: 'a', Journal: 'a', 'To-do': 'a', Pillars: 'g', Quote: 'm', Note: 'b', PT: 'b' };
 const TH_ORDER = ['Trigger', 'Win', 'To-do', 'Pillars', 'PT', 'Journal', 'Reflect', 'Gratitude', 'Quote', 'Note'];
 let dayKind = ''; // My day filter: '' = everything
-function dayPart(th) {
-  const S = daySums(th), list = dayKind ? th.filter(x => x.kind === dayKind) : th;
+function dayPart() {
+  const th = dayThread(), S = daySums(th), list = dayKind ? th.filter(x => x.kind === dayKind) : th;
   const span = S.first ? `${hhmm(S.first)} to ${hhmm(S.last)}` : '';
   const stat = (b, l) => `<div class="mdst"><b>${b}</b><span>${l}</span></div>`;
-  return `<div class="lcards"><div class="lcard mdsum">${padH(`${dayTitle()} at a glance`)}<div class="mdstats">${stat(th.length, th.length === 1 ? 'entry' : 'entries')}${stat(S.listen ? S.listen + 'm' : '–', 'listening')}${stat(S.focus ? S.focus + 'm' : '–', 'focus')}</div>`
+  return `<div class="lcards"><div class="lcard mdsum">${padH(`${dayTitle()} so far`)}<div class="mdstats">${stat(th.length, th.length === 1 ? 'entry' : 'entries')}${stat(S.listen ? S.listen + 'm' : '–', 'listening')}${stat(S.focus ? S.focus + 'm' : '–', 'focus')}</div>`
     + (span ? `<div class="mdspan">Active ${span}</div>` : '')
     + (th.length ? `<div class="mdkinds"><button type="button" data-md="" class="${dayKind ? '' : 'on'}">All</button>${TH_ORDER.filter(k => S.by[k]).map(k => `<button type="button" data-md="${k}" class="${dayKind === k ? 'on' : ''}">${k} ${S.by[k]}</button>`).join('')}</div>` : '')
     + (th.length ? '<button type="button" class="dnmore" data-md="pt">✦ What does my day say?</button>' : '') + '</div>'
@@ -2534,19 +2535,22 @@ $('padList').addEventListener('click', e => {
 function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
   const wins = doneAll ? padData.done : padData.done.slice(0, DONE_SHOW), more = n - DONE_SHOW;
-  if (doneView === 'act') { const th = dayThread(); return doneSwitch() + padClock(th) + dayPart(th); }
-  return doneSwitch() + `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
+  const th = dayThread(), shown = threadAll ? th : th.slice(-THREAD_SHOW);
+  return padClock(th)
+    + `<div class="lcards dnglow">${padH(`${n} ${n === 1 ? 'win' : 'wins'} ${dayWord()}`)}`
     + (wins.map(x => padText('done', x)).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
     + padAdd('done', 'Add a win…') + '</div>'
     + `<form class="dnchat"><input type="text" maxlength="3000" placeholder="Chat with PT about your day…" enterkeyhint="send" autocomplete="off" aria-label="Chat with PT"><button type="submit" aria-label="Send to PT">↑</button></form>`
-    + `<button type="button" class="dnmore mdlink" data-dn="act">See your day: clock and activity ›</button>`;
+    + `<div class="lcard dnthread">${padH(`Your day as a thread · ${th.length}`)}`
+    + (th.length ? (!threadAll && th.length > THREAD_SHOW ? `<div class="dnthint">${th.length - THREAD_SHOW} earlier</div>` : '')
+      + `<div class="dnth">${shown.map(x => `<div class="dnti"><time>${hhmm(x.at)}</time><i></i><div><span class="ptchip ${TH_CLS[x.kind] || 'g'}">${x.kind}</span><p>${esc(x.text)}</p></div></div>`).join('')}</div>`
+      + (th.length > THREAD_SHOW ? `<button type="button" class="dnmore" data-dn="day">${threadAll ? 'Show less' : 'See the whole day'}</button>` : '')
+      : '<div class="pempty">Tick a trigger or add a win and your day starts here.</div>')
+    + '</div>';
 }
-// Done list has two views (Kheron, 19 Dec): Wins (the pink glow ring and your wins) and Activity (the 24-hour clock and your day as a thread)
-let doneView = localStorage.getItem('mp.dnview') === 'act' ? 'act' : 'wins';
-const doneSwitch = () => `<div class="dnsw" role="tablist">${[['wins', 'Wins'], ['act', 'Activity']].map(([k, l]) => `<button type="button" role="tab" data-dn="${k}" aria-selected="${doneView === k}" class="${doneView === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-dn]'); if (!b) return; e.stopPropagation();
-  if (b.dataset.dn === 'more') doneAll = !doneAll; else { doneView = b.dataset.dn === 'act' ? 'act' : 'wins'; localStorage.setItem('mp.dnview', doneView); $('padList').scrollTop = 0; } padRender(); });
+  if (b.dataset.dn === 'more') doneAll = !doneAll; else threadAll = !threadAll; padRender(); });
 // 24-hour progress clock on the Done tab (Kheron, 19 Dec): the six Pad parts and when each was finished
 function padClock(th) {
   const P = padData, day = P.day, ats = a => a.filter(Boolean);

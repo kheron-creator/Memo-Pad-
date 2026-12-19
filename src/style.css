@@ -1756,7 +1756,3 @@ body.vbbeat .ctrls{display:none}
 .bcrow #bcShuf.on{color:#ff5fbf}
 .bcrow .bcbig{width:68px;height:68px;border-radius:50%;background:#E10195;box-shadow:0 0 28px #E1019588}
 body.padmode .vbsw,body.padmode .bctl{display:none}
-/* Done list: Wins | Activity switch (Kheron) */
-.dnsw{display:flex;gap:4px;margin:0 auto 12px;padding:4px;width:max-content;border:1px solid #2E2E38;border-radius:999px;background:#0d0d12}
-.dnsw button{border:0;background:none;color:#8E8E99;border-radius:999px;padding:7px 18px;font:600 13px Poppins,sans-serif;cursor:pointer}
-.dnsw button.on{background:#E10195;color:#fff;box-shadow:0 0 14px #E1019577}

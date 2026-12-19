@@ -2283,6 +2283,7 @@ function padGreet(k) {
   if (k === 'reflections') return 'What went well today? What would you change?';
   if (k === 'quotes') return 'Say a line worth keeping, or press ☆ FAVOURITE while you listen.';
   if (k === 'pillars') return 'How are you today? Slide each pillar, or just tell me.';
+  if (k === 'sprints') return 'Tell me what you’re working towards and I’ll turn it into sprint steps, or add to one you’ve got.';
   if (k === 'notes') return 'Ideas, plans, anything to think through. Talk it out with me and I’ll keep the good bits in Notes.';
   return '';
 }
@@ -2368,7 +2369,7 @@ function padPart0(k) {
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
   if (k === 'pillars') return pillarsPart();
   if (k === 'notes') return ringPart(k, padGreet(k)) + `<div class="lcards">${notesPart()}</div>`;
-  if (k === 'sprints') return sprintsPart();
+  if (k === 'sprints') return ringPart(k, padGreet(k)) + sprintsPart();
   return ringPart(k, padGreet(k)) + `<div class="lcards">${padPart1(k)}</div>`;
 }
 // Today (Kheron's pick): Triggers beside today's Mind Sweep as two living cards, Six Pillars underneath

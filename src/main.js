@@ -3281,12 +3281,13 @@ async function padSaveText(kind, text, quiet) {
   if (kind === 'trig') { await padAddTrig(text); return; }
   if (!padData || !user) throw new Error('Sign in first');
   text = String(text || '').trim(); if (!text) return; const day = padData.day, u = user.id;
-  if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return; }
+  if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return { t: 'mind_sweep_items', id: r.data.id }; }
   if (!PAD_WRITE[kind]) throw new Error('Unknown section');
   let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
   if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
   const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
   padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); if (!quiet && kind !== 'done') toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
+  return { t: 'writing_entries', id: r.data.id };
 }
 // PT across the pillars: open a pillar's box (and start listening), remove a note, send to PT and save what it sorted
 $('padList').addEventListener('click', e => {

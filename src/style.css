@@ -1664,3 +1664,25 @@ body.padmode .title .sub{display:none}
 .dcparts button{min-height:44px;border-radius:14px;border:1.5px solid #ffffff1a;background:#151518;color:#f1f1f3;font:600 15px var(--body);padding:0 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
 .dcparts button.on{border-color:var(--dcD);box-shadow:0 0 16px color-mix(in srgb,var(--dcD) 35%,transparent)}
 .dcparts button b{color:var(--dcAcc);text-shadow:0 0 8px var(--dcD)}
+
+/* Reminders-style editing on every Pad list (triggers, to-dos, Done, Gratitude, Reflect, Quotes, Journal, pillar notes) */
+.rr{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rin{flex:1;min-width:0;display:block;width:100%;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;letter-spacing:inherit;padding:0;margin:0;resize:none;outline:none;overflow:hidden;border-radius:0;-webkit-appearance:none;appearance:none;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;caret-color:var(--green)}
+.rin::placeholder{color:#5f5f66;font-weight:500}
+.prow.rr{cursor:default}
+.prow.rr .rin{min-height:1.3em}
+.rrtk{padding:0;cursor:pointer;background:transparent;position:relative;-webkit-appearance:none;appearance:none;color:inherit}
+.rrtk::before{content:'';position:absolute;inset:-10px}
+.rrtk:disabled{opacity:.4}
+.prow.done .rin,.pq.pdone .rin{text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:#ffffff59}
+.prow.done .rin{color:#c4c4ca}
+.dnglow .pq.pdone .rin{text-decoration:none}
+.pq.rr .pqt{display:flex;flex-wrap:wrap;align-items:baseline}
+.pq.rr .pqt small{flex-basis:100%}
+.pj.rr{display:flex;flex-direction:column;gap:4px}
+.pj .rin.pjt{display:block;-webkit-line-clamp:unset;font-size:16.5px;line-height:1.5}
+.pj .rin:not(:focus){max-height:6.1em}
+.pilnotes li.rr{align-items:flex-start}
+.pilnotes li.rr::before{transform:translateY(7px)}
+.pilnotes li .rin{line-height:1.35}
+.drag{background:#1d1d22!important;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.45);transform:scale(1.02);position:relative;z-index:3}

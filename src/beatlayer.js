@@ -105,6 +105,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     try { await job; } catch { toast('Could not load that beat. Try again.', true); curBeat = null; label(); }
   }
   function label() {
+    try { vbPaint(); } catch {}
     const b = $('beatBtn'); if (!b) return;
     b.textContent = curBeat ? `♪ ${curBeat.title}` : isBeat(getCur()) ? '🎙 Add a voice' : '♪ Add a beat';
     b.classList.toggle('on', !!curBeat);
@@ -114,7 +115,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     await loadBeat(want && want !== t ? want : null);
     if (curBeat && !audio.paused) start();
   }
+  let held = false; // you paused the beat on its own (Beat switch): it stays quiet until you play it again
   function start() {
+    if (held) return;
     if (isYt(curBeat)) return ytPlay();
     if (!curBeat || !el.src) return; clearTimeout(stopT); graph(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     el.muted = false; const wasPaused = el.paused; if (gain && wasPaused) gain.gain.value = 0;
@@ -127,7 +130,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   audio.addEventListener('loadstart', () => { setTimeout(syncToVoice, 0); });
 
   function choose(id, keepList) {
-    const t = getCur();
+    held = false; const t = getCur();
     if (!keepList && st.list && !(listIds(st.list) || []).includes(id)) st.list = null; // a beat outside the playlist ends the playlist
     el.loop = loopOne();
     if (!isBeat(t)) st.last = id; if (t) st.per[t.id] = id; store(st);
@@ -177,9 +180,53 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   async function advance() {
     if (!curBeat || isYt(curBeat)) return;
     if (loopOne() || SOUNDS.some(x => x.id === curBeat.id)) { el.currentTime = 0; el.play().catch(() => {}); return; } // sounds always loop
-    const nx = nextBeat(); if (!nx) return;
-    await loadBeat(nx); if (!audio.paused) start();
-    if ($('beatDlg').classList.contains('open')) render();
+    await go(nextBeat());
+  }
+  // ---------- Voice | Beat switch under the player: the same row of buttons moves the voice or the beat ----------
+  const hist = []; // beats you've heard, so "previous" works in shuffle too
+  async function go(nx, back) {
+    if (!nx) return; const was = curBeat, wasPlaying = !el.paused;
+    if (!back && was && !isYt(was)) { hist.push(was.id); if (hist.length > 30) hist.shift(); }
+    await loadBeat(nx); if (!audio.paused || wasPlaying) { if (audio.paused) playAlone(); else start(); }
+    if ($('beatDlg').classList.contains('open')) render(); vbPaint();
+  }
+  function prevBeat() {
+    if (el.currentTime > 4) return null; // like a music app: first press goes back to the start of this beat
+    const id = hist.pop(); if (id) return byId(id);
+    const P = pool(), i = P.findIndex(b => b.id === curBeat?.id); return P.length ? P[(i - 1 + P.length) % P.length] : null;
+  }
+  function playAlone() { held = false; graph(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); el.muted = false; if (gain) { if (ctx) gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.value = st.vol; } el.play().catch(() => {}); }
+  let vbOn = 'voice';
+  const ICON = { play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>', pause: '<rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/>' };
+  const fmt = t => (t = Math.max(0, Math.floor(t || 0)), Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
+  function vbPaint() {
+    const box = $('vbSwitch'); if (!box) return;
+    const show = !!curBeat && !isYt(curBeat); box.hidden = !show; if (!show && vbOn === 'beat') vbOn = 'voice';
+    document.body.classList.toggle('vbbeat', vbOn === 'beat');
+    $('vbVoice').classList.toggle('on', vbOn === 'voice'); $('vbBeat').classList.toggle('on', vbOn === 'beat');
+    $('vbBeatName').textContent = curBeat ? curBeat.title : '';
+    const playing = !el.paused && !held; $('bcPlayIc').innerHTML = playing ? ICON.pause : ICON.play; $('bcPlay').setAttribute('aria-label', playing ? 'Pause the beat' : 'Play the beat');
+    const shuf = st.mode === 'genre' || st.mode === 'all'; $('bcShuf').classList.toggle('on', shuf); $('bcShuf').title = shuf ? 'Shuffle is on' : 'Shuffle is off';
+    vbTime();
+  }
+  function vbTime() {
+    if (vbOn !== 'beat') return; const d = el.duration || 0, t = el.currentTime || 0;
+    if (!dragging) $('bcSeek').value = d ? Math.round(t / d * 1000) : 0;
+    $('bcSeek').style.setProperty('--p', (d ? t / d * 100 : 0) + '%');
+    $('bcNow').textContent = fmt(t); $('bcDur').textContent = fmt(d);
+  }
+  let dragging = false;
+  if ($('vbSwitch')) {
+    $('vbVoice').onclick = () => { vbOn = 'voice'; vbPaint(); };
+    $('vbBeat').onclick = () => { vbOn = 'beat'; vbPaint(); };
+    $('bcRestart').onclick = () => { el.currentTime = 0; vbTime(); };
+    $('bcPrev').onclick = () => { const p = prevBeat(); if (p) go(p, true); else { el.currentTime = 0; vbTime(); } };
+    $('bcNext').onclick = () => go(nextBeat());
+    $('bcPlay').onclick = () => { if (el.paused || held) playAlone(); else { held = true; fade(0, 0.4); setTimeout(() => el.pause(), 420); } setTimeout(vbPaint, 450); };
+    $('bcShuf').onclick = () => { st.mode = (st.mode === 'genre' || st.mode === 'all') ? 'on' : 'genre'; el.loop = loopOne(); store(st); vbPaint(); toast(st.mode === 'on' ? 'Shuffle off: beats play in order.' : 'Shuffle on: beats from this genre.', false, 1800); };
+    $('bcSeek').addEventListener('input', () => { dragging = true; const d = el.duration || 0; if (d) { el.currentTime = $('bcSeek').value / 1000 * d; vbTime(); } });
+    $('bcSeek').addEventListener('change', () => { dragging = false; });
+    ['timeupdate', 'durationchange', 'play', 'pause', 'loadedmetadata'].forEach(ev => el.addEventListener(ev, ev === 'timeupdate' ? vbTime : vbPaint));
   }
   el.addEventListener('ended', advance);
   function playList(id) {

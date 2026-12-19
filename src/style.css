@@ -1725,3 +1725,21 @@ body.padmode .title .sub{display:none}
 #beatDlg [data-pl] .bart::after{content:'▶';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:15px;text-shadow:0 1px 4px #000a}
 #beatDlg [data-plnew] .bart::after{content:'＋';position:absolute;inset:0;display:grid;place-items:center;color:#aaa;font-size:20px}
 #beatDlg [data-plnew]{border-style:dashed!important}
+/* ---------- Voice | Beat switch under the player (src/beatlayer.js vbPaint) ---------- */
+.vbsw{display:flex;justify-content:center;gap:8px;margin:4px 0 2px;padding:0 20px}
+.vbsw button{border:1px solid #2a2a31;background:#161618;color:#ddd;border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vbsw #vbVoice.on{border-color:#25DD5F99;background:#25DD5F1f;color:#25DD5F}
+.vbsw #vbBeat.on{border-color:#E1019599;background:#E1019522;color:#ff5fbf}
+.bctl{display:none;padding:0 20px;margin:10px 0 16px}
+body.vbbeat .bctl{display:block}
+body.vbbeat .ctrls{display:none}
+.bcline{display:grid;gap:4px;max-width:520px;margin:0 auto 8px}
+#bcSeek{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:9px;background:linear-gradient(90deg,#E10195 var(--p,0%),#2a2a31 var(--p,0%));outline:none;margin:8px 0}
+#bcSeek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 10px #E10195;cursor:pointer}
+#bcSeek::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 10px #E10195}
+.bctimes{display:flex;justify-content:space-between;font-size:12px;color:#8d8d96}
+.bcrow{display:flex;justify-content:center;align-items:center;gap:22px}
+.bcrow button{background:none;border:0;padding:6px;display:grid;place-items:center;color:#ddd;cursor:pointer}
+.bcrow #bcShuf.on{color:#ff5fbf}
+.bcrow .bcbig{width:68px;height:68px;border-radius:50%;background:#E10195;box-shadow:0 0 28px #E1019588}
+body.padmode .vbsw,body.padmode .bctl{display:none}

@@ -1743,3 +1743,8 @@ body.vbbeat .ctrls{display:none}
 .bcrow #bcShuf.on{color:#ff5fbf}
 .bcrow .bcbig{width:68px;height:68px;border-radius:50%;background:#E10195;box-shadow:0 0 28px #E1019588}
 body.padmode .vbsw,body.padmode .bctl{display:none}
+/* beat sheet: fit the visible screen on iPhone (dvh ignores the browser bars) and keep a Done button in thumb reach */
+#beatDlg .box{max-height:86dvh}
+@media (min-width:900px){#beatDlg .box{max-height:88dvh}}
+#beatDlg .sdone{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));z-index:2;display:flex;justify-content:center;padding:10px 0 calc(12px + env(safe-area-inset-bottom));margin:0 -16px calc(-20px - env(safe-area-inset-bottom));background:linear-gradient(#12121500,#121215 35%)}
+#beatDlg .sdone button{border:0;background:#25DD5F;color:#0a0a0c;font-weight:800;font-size:15px;padding:12px 44px;border-radius:999px;box-shadow:0 4px 20px #0008}

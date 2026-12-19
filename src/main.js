@@ -3755,6 +3755,6 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(),
+initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t),
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 

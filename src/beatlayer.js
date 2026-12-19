@@ -11,9 +11,10 @@ const KEY = 'mp.beat';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
 
-export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc, onSaved = async () => {} }) {
+export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc, onSaved = async () => {}, onDelete = () => {} }) {
   const $ = id => document.getElementById(id);
-  let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], ...load() };
+  let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], hidden: [], ...load() };
+  let tidying = false; // remove mode: tapping a beat hides a MemoPad beat or deletes one of yours (both with Undo)
   let editing = null; // id of your playlist being edited: tapping beats then adds or removes them
   const el = new Audio(); el.loop = true; // stays true only for "Repeat beat"; otherwise the next beat follows when one ends el.preload = 'auto'; el.crossOrigin = 'anonymous'; el.playsInline = true; el.setAttribute('playsinline', '');
   let ctx = null, gain = null, curBeat = null, loading = null;
@@ -83,14 +84,16 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   document.addEventListener('visibilitychange', revive);
 
   // MemoPad's own beats (the ones in Play) are plain files in /beats/, so they act like tracks with a url
-  const BUILT = MP_BEATS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub, genre: b.genre, art: b.art }));
+  const ALL_BUILT = MP_BEATS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub, genre: b.genre, art: b.art }));
+  let BUILT = [];
+  const unhid = () => { BUILT = ALL_BUILT.filter(b => !st.hidden.includes(b.id)); }; 
   const SOUNDS = MP_SOUNDS.map(b => ({ id: 'mp:' + b.url, title: b.name, url: b.url, sub: b.sub }));
   const isBeat = t => !!t && t.category === 'Beats';
   const beats = () => getTracks().filter(t => isBeat(t) && t !== getCur());
   const voices = () => getTracks().filter(t => !isBeat(t) && t !== getCur());
   const pickFor = t => (t && st.per[t.id] !== undefined ? st.per[t.id] : isBeat(t) ? null : st.last) || null;
   const ytFromId = id => { const url = id.slice(3), p = YT_BEATS.find(b => b.url === url); return { id, yt: url, title: p ? p.name : (st.ytNames?.[url] || 'YouTube beat') }; };
-  const byId = id => (id && id.startsWith('yt:') ? ytFromId(id) : BUILT.find(b => b.id === id) || SOUNDS.find(b => b.id === id) || getTracks().find(t => t.id === id) || null);
+  const byId = id => (id && id.startsWith('yt:') ? ytFromId(id) : ALL_BUILT.find(b => b.id === id) || SOUNDS.find(b => b.id === id) || getTracks().find(t => t.id === id) || null);
 
   async function loadBeat(t) {
     if (!t || !isYt(t)) { ytPause(); ytBox(false); }
@@ -141,7 +144,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('beatTitle').textContent = overBeat ? 'Voice over the beat' : 'Beat';
     $('beatLead').textContent = overBeat ? 'Pick a voice track to play over this beat. They start and stop together.' : 'Pick a beat or a playlist. It starts and stops with the voice, and keeps playing when you leave the app.';
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>${overBeat ? 'No voice' : 'No beat'}</b><small>${overBeat ? 'beat only' : 'voice only'}</small></button>`;
-    const beatList = playBar() + grid('', [none]) + (B.length ? grid('Your beats', B.map(row)) : '') + GENRES.map(g => grid(g, BUILT.filter(b => b.genre === g).map(row))).join('') + grid('Sounds · no beat', SOUNDS.map(row)) + makeBox();
+    const beatList = playBar() + grid('', [none]) + (B.length ? grid('Your beats', B.map(row)) : '') + GENRES.map(g => BUILT.filter(b => b.genre === g)).map((L, i) => L.length ? grid(GENRES[i], L.map(row)) : '').join('') + grid('Sounds · no beat', SOUNDS.filter(b => !st.hidden.includes(b.id)).map(row)) + makeBox();
     const voiceList = V.length ? grid('', [none, ...V.map(row)]) : '<p class="lead">No voice tracks yet. Make one in the Reader.</p>';
     $('beatList').innerHTML = overBeat ? voiceList + `<details><summary>Or layer another beat</summary>${beatList}</details>` : beatList + (V.length ? `<details><summary>Use another track as the beat</summary>${grid('', V.map(row))}</details>` : '');
     $('ybTiles').innerHTML = YT_BEATS.map(b => `<button type="button" class="${curBeat?.yt === b.url ? 'on' : ''}" data-beat="yt:${esc(b.url)}" data-art="${b.art}"><i class="bart"></i><b>${esc(b.name)}</b><small>${esc(b.sub)}</small></button>`).join('');
@@ -159,7 +162,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const loopOne = () => st.mode === 'one';
   const allBeats = () => [...getTracks().filter(isBeat).map(t => ({ ...t, genre: 'Your beats' })), ...BUILT];
   function pool() {
-    if (st.list) return (listIds(st.list) || []).map(byId).filter(t => t && !isYt(t));
+    if (st.list) return (listIds(st.list) || []).filter(id => !st.hidden.includes(id)).map(byId).filter(t => t && !isYt(t));
     const A = allBeats();
     if (st.mode === 'genre') { const g = A.find(b => b.id === curBeat?.id)?.genre; return g ? A.filter(b => b.genre === g) : A; }
     return A;
@@ -180,7 +183,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   }
   el.addEventListener('ended', advance);
   function playList(id) {
-    const ids = (listIds(id) || []).filter(x => byId(x)); if (!ids.length) { toast('This playlist is empty. Tap Edit to add beats.'); return; }
+    const ids = (listIds(id) || []).filter(x => byId(x) && !st.hidden.includes(x)); if (!ids.length) { toast('This playlist is empty. Tap Edit to add beats.'); return; }
     st.list = id; if (st.mode === 'one') st.mode = 'on';
     const first = st.mode === 'on' ? ids[0] : ids[Math.floor(Math.random() * ids.length)];
     choose(first, true);
@@ -188,11 +191,12 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const MODES = [['one', '↻ Repeat beat'], ['on', '→ Play on'], ['genre', '⤨ Shuffle genre'], ['all', '⤨ Shuffle all']];
   const LMODES = [['one', '↻ Repeat beat'], ['on', '→ In order'], ['all', '⤨ Shuffle']];
   function playBar() {
+    if (tidying) return `<div class="bpbar edit"><b>Remove beats</b><span>Tap a beat to remove it. MemoPad beats are hidden (you can bring them back), your own beats are deleted. Both have Undo.</span><div class="bpacts">${st.hidden.length ? `<button type="button" data-unhide="1">Bring back hidden (${st.hidden.length})</button>` : ''}<button type="button" class="go" data-tidy="0">Done</button></div></div>`;
     if (editing) { const p = myPl(editing); return `<div class="bpbar edit"><input id="bplName" maxlength="40" value="${esc(p?.name || '')}" aria-label="Playlist name"><span>Tap beats to add or take them out (${p?.ids.length || 0})</span><div class="bpacts"><button type="button" data-pldel="${esc(editing)}">Delete</button><button type="button" class="go" data-pldone="1">Done</button></div></div>`; }
     const modes = (st.list ? LMODES : MODES).map(([m, l]) => `<button type="button" data-mode="${m}" class="${(st.mode === m || (st.list && m === 'all' && st.mode === 'genre')) ? 'on' : ''}">${l}</button>`).join('');
     const tile = (id, name, sub, mine) => `<button type="button" class="${st.list === id ? 'on' : ''}" data-pl="${esc(id)}" data-art="${mine ? 'mypl' : esc(id.slice(4))}"><i class="bart"></i><b>${esc(name)}</b><small>${esc(sub)}</small></button>`;
     const now = st.list ? `<p class="bpnow">Playing <b>${esc(plName(st.list))}</b>${myPl(st.list) ? ` · <button type="button" class="lnkbtn" data-pledit="${esc(st.list)}">Edit</button>` : ''} · <button type="button" class="lnkbtn" data-plx="1">Stop playlist</button></p>` : '';
-    return `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>${now}<h6>Playlists</h6><div class="moods">${MP_MIXES.map(m => tile(m.id, m.name, m.sub)).join('')}${st.pls.map(p => tile(p.id, p.name, `${p.ids.length} beat${p.ids.length === 1 ? '' : 's'} · yours`, true)).join('')}<button type="button" data-plnew="1" data-art="plnew"><i class="bart"></i><b>＋ New playlist</b><small>pick your own beats</small></button></div>`;
+    return `<h6>When a beat ends</h6><div class="bmodes">${modes}</div>${now}<h6>Playlists</h6><div class="moods">${MP_MIXES.map(m => tile(m.id, m.name, m.sub)).join('')}${st.pls.map(p => tile(p.id, p.name, `${p.ids.length} beat${p.ids.length === 1 ? '' : 's'} · yours`, true)).join('')}<button type="button" data-plnew="1" data-art="plnew"><i class="bart"></i><b>＋ New playlist</b><small>pick your own beats</small></button></div><p class="bpnow"><button type="button" class="lnkbtn" data-tidy="1">Remove beats I don't want</button></p>`;
   }
   // ---------- make a beat from a description (ElevenLabs Music through /api/music), saved to Your beats ----------
   const IDEAS = ['Upbeat afrobeats with piano, shakers and bright guitar', 'Piano hip-hop, boom bap drums, confident', 'Chill lofi with dusty piano and vinyl crackle', 'Dancehall riddim with warm piano chords', 'Afro pop with a catchy piano hook'];
@@ -222,9 +226,11 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     render();
   }
   function onSheetClick(e) {
-    const t = e.target.closest('[data-mode],[data-pl],[data-plnew],[data-pledit],[data-pldone],[data-pldel],[data-plx],[data-make],[data-idea]'); if (!t) return false;
+    const t = e.target.closest('[data-mode],[data-pl],[data-plnew],[data-pledit],[data-pldone],[data-pldel],[data-plx],[data-make],[data-idea],[data-tidy],[data-unhide]'); if (!t) return false;
     const d = t.dataset;
-    if (d.mode) { st.mode = d.mode; el.loop = loopOne(); store(st); }
+    if (d.tidy) { tidying = d.tidy === '1'; editing = null; }
+    else if (d.unhide) { st.hidden = []; unhid(); store(st); }
+    else if (d.mode) { st.mode = d.mode; el.loop = loopOne(); store(st); }
     else if (d.pl) playList(d.pl);
     else if (d.plnew) { const p = { id: 'pl:' + Date.now().toString(36), name: `My playlist ${st.pls.length + 1}`, ids: [] }; st.pls.push(p); editing = p.id; store(st); }
     else if (d.pledit) editing = d.pledit;
@@ -234,6 +240,14 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     else if (d.idea) { $('bmkQ').value = d.idea; return true; }
     else if (d.make) { makeBeat(); return true; }
     render(); return true;
+  }
+  function removeBeat(id) {
+    if (!id || id.startsWith('yt:')) return;
+    const t = byId(id); if (!t) return;
+    if (ALL_BUILT.some(b => b.id === id) || SOUNDS.some(b => b.id === id)) {
+      st.hidden = [...st.hidden, id]; unhid(); store(st); if (curBeat?.id === id) choose(null); render();
+      toast(`Hid "${t.title}".`, false, 6000, { label: 'UNDO', run: () => { st.hidden = st.hidden.filter(x => x !== id); unhid(); store(st); render(); } });
+    } else { if (curBeat?.id === id) choose(null); onDelete(t); setTimeout(render, 50); }
   }
   function togglePl(id) { const p = myPl(editing); if (!p || !id) return; p.ids = p.ids.includes(id) ? p.ids.filter(x => x !== id) : [...p.ids, id]; store(st); render(); }
   // YouTube search (needs YOUTUBE_API_KEY on the server; without it, a link to search on YouTube) and pasted links
@@ -250,9 +264,9 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   $('ybLoad').onclick = () => { const u = $('ybUrl').value.trim(); if (!parseYt(u)) { toast('Paste a YouTube link, like youtube.com/watch?v=…', true); return; } choose('yt:' + u); };
   $('ybStop').onclick = () => choose(null);
   $('beatBtn').onclick = () => { graph(); render(); $('beatDlg').classList.add('open'); };
-  $('beatClose').onclick = () => { $('beatDlg').classList.remove('open'); if (editing) { const p = myPl(editing), n = $('bplName')?.value.trim(); if (p && n) p.name = n.slice(0, 40); editing = null; store(st); } };
-  $('beatDlg').addEventListener('click', e => { if (e.target.id === 'beatDlg') { $('beatDlg').classList.remove('open'); if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = e.target.closest('[data-beat]'); if (b) { if (b.dataset.name) { st.ytNames = { ...(st.ytNames || {}), [b.dataset.beat.slice(3)]: b.dataset.name.slice(0, 60) }; store(st); } if (editing && !b.dataset.beat.startsWith('yt:')) return togglePl(b.dataset.beat); choose(b.dataset.beat || null); } });
+  $('beatClose').onclick = () => { $('beatDlg').classList.remove('open'); tidying = false; if (editing) { const p = myPl(editing), n = $('bplName')?.value.trim(); if (p && n) p.name = n.slice(0, 40); editing = null; store(st); } };
+  $('beatDlg').addEventListener('click', e => { if (e.target.id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = e.target.closest('[data-beat]'); if (b) { if (b.dataset.name) { st.ytNames = { ...(st.ytNames || {}), [b.dataset.beat.slice(3)]: b.dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat(b.dataset.beat); if (editing && !b.dataset.beat.startsWith('yt:')) return togglePl(b.dataset.beat); choose(b.dataset.beat || null); } });
   $('beatVol').oninput = e => { setVol(+e.target.value / 100); $('beatVolTxt').textContent = e.target.value + '%'; };
-  el.loop = loopOne(); label();
+  unhid(); el.loop = loopOne(); label();
   return { refresh: syncToVoice, label };
 }

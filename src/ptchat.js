@@ -7,7 +7,7 @@ import { supabase } from './cloud.js';
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
-const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['Mind Sweep', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'], memory: ['PT remembers', 'g'] };
+const KIND = { trigger: ['Trigger added', 'a'], tick: ['Ticked', 'm'], pillar: ['Pillar', 'g'], gratitude: ['Gratitude', 'g'], done: ['Done list', 'm'], sweep: ['To-do list', 'a'], notes: ['Notes', 'b'], sprint: ['Sprints', 'a'], journal: ['Journal', 'b'], reflections: ['Reflections', 'b'], quotes: ['Quotes', 'b'], memory: ['PT remembers', 'g'] };
 const QUADS = [['do', 'Do'], ['schedule', 'Schedule'], ['delegate', 'Delegate'], ['drop', 'Drop']];
 const STARTERS = ['Evening check-in', 'Sweep my mind', 'Log a win', 'How am I doing today?'];
 const MIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
@@ -35,11 +35,32 @@ function snapshot() {
   const P = getPad(), p = practice(); if (!P) return {};
   return { triggers: p.trig.map(t => `${t.name}${t.done ? ' (done)' : ''}`), mind_sweep_open: p.sweep.map(x => x.title).slice(0, 20), done_today: P.done.map(x => x.title).slice(0, 15), gratitude_today: P.gratitude.map(x => x.title).slice(0, 10), reflections_today: P.reflections.map(x => x.title).slice(0, 5), pillars_today: p.pillars, journal_today: (P.journal || []).filter(x => x.on_date === P.day).map(x => x.title).slice(0, 3) };
 }
+// what PT needs beyond today's snapshot: to-dos by day, sprints, notes, held things, and gentle nudges worked out from the time
+async function padExtra() {
+  const P = getPad(); if (!P) return {};
+  const today = localDay(), hr = new Date().getHours(), open = (P.sweep || []).filter(x => x.status === 'todo');
+  const dd = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const overdue = open.filter(x => x.on_date && x.on_date < today), later = open.filter(x => x.on_date && x.on_date > today), now = open.filter(x => !x.on_date || x.on_date === today);
+  let sprints = [];
+  try { const r = await supabase.from('micro_sprints').select('id,data,updated_at').order('updated_at', { ascending: false }).limit(20); sprints = (r.data || []).filter(x => (x.data?.status || 'active') === 'active').map(x => { const t = (x.data.tasks || []).filter(y => !y.draft && !y.cp); const next = t.find(y => !y.done); return { name: x.data.name, done: t.filter(y => y.done).length, of: t.length, next: next?.text || '', quiet_days: Math.floor((Date.now() - new Date(x.updated_at).getTime()) / 864e5) }; }); } catch {}
+  const held = ((await memLoad().catch(() => [])) || []).filter(isHeld).map(x => x.note.slice(2)).slice(0, 8);
+  const nudges = [];
+  overdue.slice(0, 3).forEach(x => nudges.push(`overdue to-do: "${x.title}" (was for ${dd(x.on_date)})`));
+  sprints.filter(x => x.quiet_days >= 3 && x.next).slice(0, 2).forEach(x => nudges.push(`sprint gone quiet: "${x.name}" (${x.quiet_days} days), next step "${x.next}"`));
+  // quick wins: the shortest open to-dos for now (overdue first) and each sprint's next step, so PT can offer one easy thing to do now
+  const quick_wins = [...overdue, ...now].sort((a, b) => a.title.length - b.title.length).slice(0, 4).map(x => x.title).concat(sprints.filter(x => x.next).slice(0, 2).map(x => `${x.next} (sprint: ${x.name})`));
+  return {
+    todo_overdue: overdue.slice(0, 10).map(x => `${x.title} (${dd(x.on_date)})`), todo_later: later.slice(0, 12).map(x => `${x.title} (${dd(x.on_date)})`),
+    sprints: sprints.slice(0, 8).map(x => `${x.name}: ${x.done}/${x.of} steps${x.next ? `, next "${x.next}"` : ''}`),
+    notes: (P.notes || []).slice(0, 12).map(x => x.title), pillar_notes_today: P.pnotes || {}, quotes_recent: (P.quotes || []).slice(0, 5).map(x => x.title),
+    held, nudges, quick_wins,
+  };
+}
 export async function ptAsk(body) { return ask(body); }
 async function ask(body) {
   const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token;
   if (!tok) throw new Error('Sign in to talk to PT.');
-  const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: snapshot(), today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
+  const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: { ...snapshot(), ...(body.extra || {}) }, today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error === 'not_configured' || j.error === 'bad_key' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
   return j;
@@ -78,10 +99,12 @@ async function memSave(notes) {
   mem = [...r.data, ...mem]; return r.data;
 }
 async function memForget(id) { const r = await supabase.from('memopad_pt_memory').delete().eq('id', id); if (r.error) toast('Could not forget that: ' + r.error.message, true); else mem = (mem || []).filter(x => x.id !== id); }
+const isHeld = x => String(x?.note || x || '').startsWith('⏳ ');
 function memPart() {
   return `<div class="pthead"><b>What PT knows about you</b><button type="button" class="pthbtn" data-mem="close">Talk to PT</button></div>
     <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks (your routines, preferences and people) and reads them every time, so it gets to know you. Remove anything that's wrong.</p>
-    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : mem.length ? mem.map(x => `<div class="ptmemrow"><span>${esc(x.note)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
+    ${(mem || []).some(isHeld) ? `<h6 class="ptmemh">Waiting to check with you</h6>${mem.filter(isHeld).map(x => `<div class="ptmemrow held"><span>${esc(x.note.slice(2))}</span><button type="button" data-mem="${x.id}" aria-label="Drop this">×</button></div>`).join('')}<h6 class="ptmemh">What PT knows</h6>` : ''}
+    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : mem.some(x => !isHeld(x)) ? mem.filter(x => !isHeld(x)).map(x => `<div class="ptmemrow"><span>${esc(x.note)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
     ${memErr ? '' : '<form class="ptmemadd"><input type="text" maxlength="200" placeholder="Tell PT something to remember…" aria-label="Something for PT to remember"><button type="submit">Add</button></form>'}</div>`;
 }
 // what they usually do on this weekday: achieved and planned triggers on the same weekday over the last six weeks
@@ -161,13 +184,15 @@ export function padGaps() {
     sprints: { key: 'sprints', label: 'Next step on a sprint', say: 'What’s the next step on one of my sprints?', why: 'their micro sprints: the next small step on one, or a new sprint for something big on their Mind Sweep tasks' },
     quotes: !(P.quotes || []).some(x => x.on_date === P.day) && { key: 'quotes', label: 'A quote for today', say: 'Help me find a quote for today', why: 'a quote for today (none yet): something they read, heard or said that is worth keeping' },
     winddown: hr >= 19 && { key: 'winddown', label: 'Wind down with me', say: 'Wind down with me', why: 'an evening wind-down: replay today’s wins, then one gratitude and one reflection' },
+    dayjournal: hr >= 19 && { key: 'dayjournal', label: 'Piece together my journal', say: 'Piece together my journal for today', why: 'their day journal: PT writes one journal entry from every piece of today (pillar notes, wins, gratitude, reflections, notes, sprints, this chat) and files it' },
     weekly: (wd === 0 || (wd === 6 && hr >= 17)) && { key: 'weekly', label: 'Weekly review', say: 'Do my weekly review with me', why: 'the weekly review: their week in pillars, wins and quotes, then plan Monday’s triggers' },
+    quick: open > 0 && hr < 22 && { key: 'quick', label: 'A quick win now', say: 'Give me a quick win I can do now', why: `a quick win: one small, easy to-do or sprint step they could do in the next few minutes (${open} open)` },
     tomorrow: hr >= 17 && { key: 'tomorrow', label: 'Plan tomorrow', say: 'Plan tomorrow with me', why: `planning tomorrow (${WD[(wd + 1) % 7]}): its triggers and the one thing that makes it a win` },
   };
   // business and tasks, feelings (journal) and looking back (reflection) take turns, so PT never only talks tasks
-  let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
-    : hr < 17 ? ['week', 'triggers', 'done', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
-    : ['winddown', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quotes', 'tomorrow'];
+  let order = hr < 12 ? ['week', 'triggers', 'gratitude', 'quick', 'journal', 'sweep', 'pillars', 'sprints', 'quotes']
+    : hr < 17 ? ['week', 'triggers', 'done', 'quick', 'journal', 'sweep', 'sprints', 'reflect', 'pillars', 'gratitude', 'quotes']
+    : ['winddown', 'dayjournal', 'reflect', 'journal', 'triggers', 'week', 'done', 'pillars', 'gratitude', 'quick', 'quotes', 'tomorrow'];
   if (g.weekly) order.unshift('weekly');
   return order.map(k => g[k]).filter(Boolean);
 }
@@ -208,6 +233,7 @@ async function triggerLib() {
   lib = q.error ? [] : q.data; libAt = Date.now(); return lib;
 }
 const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const dayWord = (d, today) => d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const addDays = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 function dayFrom(v, today) {
   v = String(v || '').trim().toLowerCase();
@@ -241,6 +267,45 @@ async function doActions(acts) {
         const p = norm(a.name).split(' ')[0], v = Math.round(+a.value); if (!PILL.includes(p) || !(v >= 1 && v <= 10)) continue;
         const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: v, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
         done.push({ kind: 'pillar', text: `${cap(p)} ${v}/10` });
+      } else if (a.type === 'add_sweep' || a.type === 'move_sweep') {
+        const day = dayFrom((a.dates || [])[0] || 'today', today) || today, P = getPad();
+        if (a.type === 'add_sweep') {
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: String(a.name).slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error; a.ref = { t: 'mind_sweep_items', id: r.data.id };
+        } else {
+          const open = (P?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === norm(a.name)) || open.find(y => norm(y.title).includes(norm(a.name)) || norm(a.name).includes(norm(y.title))); if (!x) continue;
+          const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title;
+        }
+        done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}`, ...(a.ref ? { ref: a.ref, raw: String(a.name) } : {}) });
+      } else if (a.type === 'add_note') {
+        const title = String(a.name).slice(0, 200), body = String(a.text || '').trim();
+        const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }).select('id').single(); if (r.error) throw r.error;
+        done.push({ kind: 'notes', text: title, ref: { t: 'memopad_notes', id: r.data.id } });
+      } else if (a.type === 'pillar_note') {
+        const p = norm(a.name).split(' ')[0], t = String(a.text || '').trim(); if (!PILL.includes(p) || !t) continue;
+        const q = await supabase.from('pillar_entries').select('rating,notes').eq('user_id', u).eq('on_date', today).eq('pillar_id', p).maybeSingle();
+        const notes = [q.data?.notes, t].filter(Boolean).join('\n').slice(0, 4000);
+        const r = await supabase.from('pillar_entries').upsert({ user_id: u, on_date: today, pillar_id: p, rating: q.data?.rating ?? 5, notes, updated_at: new Date().toISOString() }, { onConflict: 'user_id,on_date,pillar_id' }); if (r.error) throw r.error;
+        done.push({ kind: 'pillar', text: `${cap(p)}: ${t}` });
+      } else if (a.type === 'add_sprint') {
+        const name = String(a.name).slice(0, 120), steps = String(a.text || '').split('|').map(x => x.trim()).filter(Boolean).slice(0, 12);
+        const id = (name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'sprint') + '-' + Date.now().toString(36);
+        const r = await supabase.from('micro_sprints').insert({ user_id: u, id, data: { name, start: today, status: 'active', tasks: steps.map(x => ({ text: x.slice(0, 160) })), activity: [] } }); if (r.error) throw r.error;
+        done.push({ kind: 'sprint', text: `${name}${steps.length ? ` · ${steps.length} steps` : ''}` });
+      } else if (a.type === 'add_sprint_step') {
+        const t = String(a.text || '').trim(); if (!t) continue;
+        const q = await supabase.from('micro_sprints').select('id,data').eq('user_id', u); const L = q.data || [];
+        const x = L.find(y => norm(y.data?.name) === norm(a.name)) || L.find(y => norm(y.data?.name).includes(norm(a.name)) || norm(a.name).includes(norm(y.data?.name))); if (!x) continue;
+        const d = x.data, tk = d.tasks || (d.tasks = []), at = tk.findIndex(y => y.draft); tk.splice(at < 0 ? tk.length : at, 0, { text: t.slice(0, 160) });
+        const r = await supabase.from('micro_sprints').update({ data: d }).eq('user_id', u).eq('id', x.id); if (r.error) throw r.error;
+        done.push({ kind: 'sprint', text: `${d.name}: ${t}` });
+      } else if (a.type === 'hold') {
+        const t = String(a.text || a.name).trim(); if (!t) continue;
+        const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80), ref: { t: 'memopad_pt_memory', id: saved[0].id } });
+      } else if (a.type === 'forget') {
+        const M = await memLoad(), x = M.find(y => norm(y.note) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note))); if (!x) continue;
+        await memForget(x.id); done.push({ kind: 'memory', text: x.note.slice(0, 80), gone: true });
+      } else if (a.type === 'resolve_hold') {
+        const M = (await memLoad()).filter(isHeld), x = M.find(y => norm(y.note.slice(2)) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note.slice(2)))); if (x) await memForget(x.id);
       } else if (a.type === 'tick_sweep') {
         const P = getPad(), x = (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title) === norm(a.name)) || (P?.sweep || []).filter(y => y.status === 'todo').find(y => norm(y.title).includes(norm(a.name))); if (!x) continue;
         const r = await supabase.from('mind_sweep_items').update({ status: 'achieved', updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
@@ -258,6 +323,14 @@ async function recentEntries() {
   const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const q = await supabase.from('writing_entries').select('on_date,kind,title,notes').gte('on_date', since).order('on_date', { ascending: false }).limit(120);
   recent = q.error ? [] : q.data.map(x => ({ d: x.on_date, k: x.kind, t: x.title, n: x.notes && x.notes !== x.title && !/^(MemoPad|Ticked off in MemoPad|Added in MemoPad)$/.test(x.notes) ? String(x.notes).slice(0, 400) : undefined }));
+  // Six Pillars notes and MemoPad Notes too, so the weekly review and day journal can piece everything together
+  const [pn, mn] = await Promise.all([
+    supabase.from('pillar_entries').select('on_date,pillar_id,rating,notes').gte('on_date', since).not('notes', 'is', null).order('on_date', { ascending: false }).limit(90),
+    supabase.from('memopad_notes').select('title,body,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(30),
+  ]).catch(() => [{}, {}]);
+  (pn?.data || []).filter(x => String(x.notes || '').trim()).forEach(x => recent.push({ d: x.on_date, k: 'pillar:' + x.pillar_id, t: `${x.rating}/10`, n: String(x.notes).slice(0, 600) }));
+  (mn?.data || []).forEach(x => recent.push({ d: String(x.created_at).slice(0, 10), k: 'note', t: x.title, n: x.body ? String(x.body).slice(0, 400) : undefined }));
+  recent.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
   recentAt = Date.now(); return recent;
 }
 // a filed entry in the chat is tappable: it opens that tab with the entry lit up; an open Mind Sweep task can be ticked right here (it goes on the Done list)
@@ -275,12 +348,62 @@ function fmtReply(t) {
 }
 function chipRow(x) {
   const k = KIND[x.kind] || [x.kind, 'b'], P = getPad();
-  const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.text));
-  const tick = open ? `<button type="button" class="ptftk${open.status === 'achieved' ? ' on' : ''}" data-tk="${esc(x.text)}" aria-label="${open.status === 'achieved' ? 'Done' : 'Tick it off'}"></button>` : '<span class="ptok">✓</span>';
-  const go = x.kind === 'memory' ? 'data-mem="open"' : `data-go="${esc(x.kind)}" data-gt="${esc(x.text)}"`;
-  return `<div class="ptf ptgo" ${go} role="button" tabindex="0"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${tick}<span class="ptarr">›</span></div>`;
+  const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.raw ?? x.text) || nrm(y.title) === nrm(x.text));
+  const tick = open ? `<button type="button" class="ptftk${open.status === 'achieved' ? ' on' : ''}" data-tk="${esc(open.title)}" aria-label="${open.status === 'achieved' ? 'Done' : 'Tick it off'}"></button>` : '';
+  if (x.gone) return `<div class="ptf ptgone"><span class="ptchip ${k[1]}">${x.kind === 'memory' ? 'Forgotten' : 'Removed'}</span><span class="ptft">${esc(x.text)}</span></div>`;
+  if (x.ref && chipEdit === x.ref.id) return chipEditor(x);
+  // tap the card: open it to edit, move or delete (Kheron). Cards PT can't edit still open their place in the Pad.
+  const go = x.ref && COL[x.ref.t] ? `data-ed="${esc(x.ref.id)}"` : x.kind === 'memory' ? 'data-mem="open"' : `data-go="${esc(x.kind)}" data-gt="${esc(x.text)}"`;
+  return `<div class="ptf ptgo" ${go} role="button" tabindex="0">${tick}<span class="ptchip ${k[1]}">${k[0]}</span><span class="ptft">${esc(x.text)}</span></div>`;
+}
+// sections a card can move between: writing sections + the To-do list
+const MOVE = ['reflections', 'gratitude', 'journal', 'quotes', 'done', 'sweep'];
+let chipEdit = '', chipKind = '';
+function chipEditor(x) {
+  const mem = x.kind === 'memory', movable = MOVE.includes(x.kind), cur = chipKind || x.kind;
+  const secs = movable ? `<div class="ptfsecs" role="radiogroup" aria-label="Section">${MOVE.map(m => { const k = KIND[m]; return `<button type="button" class="ptchip ${k[1]}${m === cur ? ' on' : ''}" data-mv="${m}" role="radio" aria-checked="${m === cur}">${k[0]}</button>`; }).join('')}</div>` : `<div class="ptfsecs"><span class="ptchip ${(KIND[x.kind] || [0, 'b'])[1]} on">${(KIND[x.kind] || [x.kind])[0]}</span></div>`;
+  return `<form class="ptf ptfedit" data-fs="${esc(x.ref.t)}|${esc(x.ref.id)}">${secs}<textarea rows="3" maxlength="${mem ? 200 : 500}" aria-label="Edit">${esc(x.raw ?? x.text)}</textarea><div class="ptfbar"><button type="button" class="ptfdel">${mem ? 'Forget' : 'Delete'}</button>${mem ? '' : `<button type="button" class="ptfopen" data-go="${esc(cur)}" data-gt="${esc(x.raw ?? x.text)}">Open</button>`}<button type="button" class="ptfc">Cancel</button><button type="submit" class="ptfsave">Save</button></div></form>`;
+}
+// edit or delete what PT saved, right in the chat (Kheron). A memory's Forget = "don't remember that".
+const COL = { writing_entries: 'title', mind_sweep_items: 'title', memopad_notes: 'title', memopad_pt_memory: 'note' };
+function chipFind(id) { for (const m of [...(conv || []), ...(hist?.rows || [])]) for (const x of m.items || []) if (x.ref?.id === id) return { m, x }; return null; }
+async function chipLog() { try { const today = localDay(); const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u) return; /* keep the day's history in step */ const q = await supabase.from('memopad_pt_log').select('id,items').eq('user_id', u).in('day', [...new Set([today, hist?.day].filter(Boolean))]); for (const r of q.data || []) { const items = (r.items || []).map(y => { const f = y.ref && chipFind(y.ref.id); return f ? f.x : y; }); await supabase.from('memopad_pt_log').update({ items }).eq('id', r.id); } } catch {} }
+async function chipDel(t, id) {
+  const f = chipFind(id); if (!f || !COL[t]) return;
+  const r = await supabase.from(t).delete().eq('id', id); if (r.error) { toast('Could not delete that: ' + r.error.message, true); return; }
+  if (t === 'memopad_pt_memory') mem = (mem || []).filter(y => y.id !== id);
+  f.x.gone = true; chipEdit = ''; chipKind = ''; toast(t === 'memopad_pt_memory' ? 'PT won’t remember that ✓' : 'Deleted ✓', false, 1800); reload(); rerender(); chipLog();
+}
+async function chipSave(t, id, text, kind) {
+  const f = chipFind(id); text = String(text || '').trim(); if (!f || !COL[t] || !text) return;
+  kind = kind || f.x.kind; const moving = kind !== f.x.kind && MOVE.includes(kind) && MOVE.includes(f.x.kind);
+  try {
+    if (moving && t === 'writing_entries' && kind !== 'sweep') {
+      // same table: just change its section (keeps its day and any notes)
+      const r = await supabase.from(t).update({ kind, title: text.slice(0, 500) }).eq('id', id); if (r.error) throw r.error;
+    } else if (moving) {
+      const ref = await saveEntry(kind, text, true); if (!ref?.id) throw new Error('not saved');
+      const r = await supabase.from(t).delete().eq('id', id); if (r.error) throw r.error;
+      f.x.ref = ref;
+    } else {
+      const r = await supabase.from(t).update({ [COL[t]]: text.slice(0, t === 'memopad_pt_memory' ? 200 : 500) }).eq('id', id); if (r.error) throw r.error;
+      if (t === 'memopad_pt_memory') mem = (mem || []).map(y => y.id === id ? { ...y, note: text } : y);
+    }
+  } catch (err) { toast('Could not save that: ' + (err.message || err), true); return; }
+  f.x.text = text; f.x.raw = text; if (moving) f.x.kind = kind;
+  chipEdit = ''; chipKind = ''; toast(moving ? `Moved to ${KIND[kind][0]} ✓` : 'Saved ✓', false, 1600); reload(); rerender(); chipLog();
 }
 function bindGo(root) {
+  const stop = el => ['pointerdown', 'pointerup', 'click', 'keydown'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation()));
+  root.querySelectorAll('[data-ed]').forEach(b => { b.onclick = e => { e.stopPropagation(); chipEdit = b.dataset.ed; chipKind = ''; rerender(); setTimeout(() => { const i = document.querySelector('#padList .ptfedit textarea'); if (i) { i.style.height = 'auto'; i.style.height = i.scrollHeight + 2 + 'px'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 30); };
+    b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
+  root.querySelectorAll('.ptfedit').forEach(f => { const i = f.querySelector('textarea'), [t, id] = f.dataset.fs.split('|'); stop(i); stop(f);
+    i.addEventListener('input', () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 2 + 'px'; });
+    f.querySelectorAll('[data-mv]').forEach(c => c.onclick = e => { e.stopPropagation(); chipKind = c.dataset.mv; f.querySelectorAll('[data-mv]').forEach(y => { const on = y === c; y.classList.toggle('on', on); y.setAttribute('aria-checked', on); }); const o = f.querySelector('.ptfopen'); if (o) o.dataset.go = chipKind; });
+    f.onsubmit = e => { e.preventDefault(); e.stopPropagation(); chipSave(t, id, i.value, chipKind); };
+    f.querySelector('.ptfdel').onclick = e => { e.stopPropagation(); chipDel(t, id); };
+    f.querySelector('.ptfc').onclick = e => { e.stopPropagation(); chipEdit = ''; chipKind = ''; rerender(); };
+    const o = f.querySelector('.ptfopen'); if (o) o.onclick = e => { e.stopPropagation(); chipEdit = ''; chipKind = ''; hist = null; goTo(o.dataset.go, o.dataset.gt); }; });
   root.querySelectorAll('[data-tk]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (b.classList.contains('on')) return; b.disabled = true; try { if (await tickSweep(b.dataset.tk)) { b.classList.add('on'); } } catch (err) { toast('Could not tick that: ' + (err.message || err), true); } b.disabled = false; });
   root.querySelectorAll('.ptgo[data-go]').forEach(b => b.onclick = e => { e.stopPropagation(); hist = null; goTo(b.dataset.go, b.dataset.gt); });
 }
@@ -355,18 +478,19 @@ async function talk(text) {
     // weekly review plans Monday, so on a Sunday PT sees Monday's usual triggers
     const pday = conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) && new Date().getDay() === 0 ? addDays(localDay(), 1) : undefined;
     const [memory, patterns] = await Promise.all([memLoad().then(m => m.map(x => x.note)).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
-    r = await ask({ mode: 'talk', entries, library: trigLib, memory, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    const extra = await padExtra().catch(() => ({}));
+    r = await ask({ mode: 'talk', extra, entries, library: trigLib, memory: memory.filter(x => !isHeld(x)), patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();
   const words = m.text.split(/(\s+)/); let i = 0;
-  await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#ptRoot .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
+  await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#padList .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });
   m.typing = false; m.shown = null;
   const saved = [];
-  for (const x of m.items) { try { await saveEntry(x.kind, x.text, true); saved.push(x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
+  for (const x of m.items) { try { const ref = await saveEntry(x.kind, x.text, true); saved.push(ref?.id ? { ...x, ref } : x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
   const acted = await doActions(r.actions || []);
   const learnt = await memSave(r.remember || []).catch(() => []);
-  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: x.note }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: x.note, ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
   logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }
@@ -390,8 +514,10 @@ function resHtml() {
     <div class="ptacts">${h.saved ? '<span class="ptsaved">Saved to your Progress Pad ✓</span>' : items.length ? '<button type="button" class="ptsave">Save all to my pad</button>' : ''}<button type="button" class="ptagain">${h.saved ? 'Say something else' : 'Start again'}</button></div>`;
 }
 // living cards tabs: PT's line with a small hold-to-talk ring beside it. PT sorts what you say into every section.
-function sidePart(target, greet) {
+function sidePart(target, greet, compact) {
   if (conv == null) loadConv();
+  // compact (Sprints, Kheron): nothing on show until the PT logo is tapped, then just the little chat
+  if (compact && h.state === 'idle' && !h.res) return mini ? `<div class="pth ptside ptcompact" data-target="${target}">${miniPart()}</div>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking', words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const line = words && !h.res ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : esc(greet || '');
   const cap = listening ? 'Listening… tap the mic to send' : busy ? 'PT is sorting it…' : SR ? 'Tap the mic and talk to PT. Tap again to send.' : '';
@@ -400,12 +526,36 @@ function sidePart(target, greet) {
     <div class="ptsrow"><span class="ptav">PT</span><div class="ptsb"><div class="ptsaid" aria-live="polite">${line}</div>${bars}${h.res ? '' : `<div class="ptcap">${cap}</div>`}</div>
     ${SR && !h.res ? `<button type="button" class="ptring" aria-label="Tap to talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}</div>
     ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
-    ${conv && conv.length ? '<button type="button" class="ptcont">Carry on your chat with PT ›</button>' : ''}
+    ${mini ? miniPart() : `<button type="button" class="ptmopen">💬 Chat with PT here</button>`}
   </div>`;
 }
-export function ringPart(target, greet) {
+// a little chat under the PT line on every strip tab (Kheron): talk or type, PT answers here and you stay on the tab
+let mini = false;
+function miniPart() {
+  const list = conv || [], from = Math.max(0, list.length - 4);
+  const shown = list.slice(from).map((m, i) => bubble(m, from + i)).join('');
+  const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
+  return `<div class="ptminic">${from > 0 ? `<button type="button" class="ptcont ptmore">See the whole chat (${list.length}) ›</button>` : ''}<div class="ptthread" aria-live="polite">${shown}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>${box}
+    <div class="ptmrow"><button type="button" class="ptmclose">Close chat</button><button type="button" class="ptcont">Open full chat ›</button></div></div>`;
+}
+function bindMini(root) {
+  root.querySelector('.ptmopen')?.addEventListener('click', e => { e.stopPropagation(); mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => document.querySelector('#padList .ptminic textarea')?.focus(), 30); });
+  root.querySelector('.ptmclose')?.addEventListener('click', e => { e.stopPropagation(); mini = false; rerender(); });
+  const f = root.querySelector('.ptminic .ptconvin'); if (f) {
+    const ta = f.querySelector('textarea'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }; grow();
+    if (!f.dataset.bound) {
+      f.dataset.bound = '1';
+      ta.addEventListener('input', () => { convDraft = ta.value; grow(); });
+      ta.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !TOUCH) { e.preventDefault(); f.requestSubmit(); } });
+      f.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); talk(ta.value); });
+      ['pointerdown', 'pointerup', 'click'].forEach(t => ta.addEventListener(t, e => e.stopPropagation()));
+    }
+  }
+  const mc = root.querySelector('.ptminic'); if (mc) bindGo(mc);
+}
+export function ringPart(target, greet, compact) {
   if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
-  if (!BIG(target)) return sidePart(target, greet);
+  if (!BIG(target)) return sidePart(target, greet, compact);
   const big = true, words = (h.said + ' ' + h.live).trim(), parts = words.split(/\s+/), last = parts.pop() || '';
   const text = words ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : h.state === 'idle' && big ? `<span class="pthint">${HINT[target]}</span>` : '';
   const listening = h.state === 'listening', busy = h.state === 'thinking';
@@ -435,7 +585,8 @@ export function ringMount() {
     ring.addEventListener('contextmenu', e => e.preventDefault());
   }
   root.querySelector('.ptagain')?.addEventListener('click', () => { h = fresh(h.target); rerender(); });
-  root.querySelector('.ptcont')?.addEventListener('click', e => { e.stopPropagation(); convStick = true; openPt(); });
+  root.querySelectorAll('.ptcont').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); convStick = true; openPt(); }));
+  if (!BIG(h.target)) bindMini(root);
   root.querySelectorAll('.ptx').forEach(b => b.onclick = () => { h.res.items.splice(+b.dataset.x, 1); rerender(); });
   root.querySelector('.ptsave')?.addEventListener('click', async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Saving…'; let ok = 0;
@@ -495,8 +646,9 @@ async function finish() {
   if (h.state !== 'listening') return; h.said = (h.said + ' ' + h.live).trim(); h.live = '';
   if (!h.said) { h.state = 'idle'; rerender(); return; }
   // talking on any Pad tab carries on as one chat with PT, in the PT tab
+  // on a strip tab the little chat opens right there, so you stay on the tab (Kheron)
   const t = h.said, big = BIG(h.target); h = fresh(big ? 'pt' : h.target);
-  if (!big) openPt(); talk(t);
+  if (!big) mini = true; talk(t);
 }
 function paintSaid() { const el = document.querySelector('#padList .pth .ptsaid'); if (!el) { rerender(); return; } const words = (h.said + ' ' + h.live).trim().split(/\s+/), last = words.pop() || ''; el.innerHTML = `${esc(words.join(' '))} <span class="glow">${esc(last)}</span>`; }
 async function sortIt() {
@@ -562,6 +714,9 @@ async function send(text) {
     m.typing = false; m.done = true; m.shown = null; stick = true; rerender();
   } catch (e) { busy = false; msgs.push({ role: 'assistant', text: e.message, err: true, done: true }); rerender(); }
 }
+// open the little chat from anywhere (the PT logo on Sprints)
+export function ptMiniOpen() { mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => document.querySelector('#padList .ptminic textarea')?.focus(), 30); }
+export function ptMiniOn() { return mini; }
 export function stopPt() { stopRec(); if (chatRec) try { chatRec.stop(); } catch {} }
 // "Plan your day with PT": jump into the PT chat and let PT lead three short questions.
 export function ptPlan(text) { stopRec(); openPt(); talk(text); }

@@ -4,7 +4,7 @@ import './create.css';
 import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
 import { lineRepeater } from './linerep.js';
-import { mpTiles } from './beats.js';
+import { mpTiles, soundTiles } from './beats.js';
 import { VOICES, orb } from './voices.js';
 import { token, writeAffirmations, makeTrack, parseLines } from './voicemake.js';
 import { LOFI_DRAW } from './lofi.js';
@@ -131,7 +131,7 @@ $('presets').onclick = e => { const b = e.target.closest('button'); if (!b) retu
 $('yt').onkeydown = e => { if (e.key === 'Enter') $('ytLoad').click(); };
 // MemoPad's own beats: plain looping files, so they keep playing with the screen locked. Picking one never starts it on its own,
 // unless both are already playing, then it swaps straight in.
-$('mpBeats').innerHTML = mpTiles();
+$('mpBeats').innerHTML = mpTiles() + soundTiles();
 $('mpBeats').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.classList.contains('on')) { b.classList.remove('on'); mus.pause(); mus.removeAttribute('src'); showBoth(); return msg('Beat off.'); }
@@ -214,7 +214,7 @@ $('wGo').onclick = async () => {
   const tok = await token(); if (!tok) return (($('wInfo').innerHTML = 'Sign in on the <a href="/">MemoPad home page</a> first, then come back here.'));
   writing = true; $('wGo').disabled = true;
   try {
-    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', style: $('wStyle').querySelector('.on').dataset.s, tok, onInfo: info });
+    const r = await writeAffirmations({ goal, n: +$('wMany').querySelector('.on').dataset.n, intro: $('wIntro').querySelector('.on').dataset.i === '1', introHow: $('wIntroHow')?.value.trim() || '', style: $('wStyle').querySelector('.on').dataset.s, tok, onInfo: info });
     $('pasteText').value = r.text; made = null; wroteFor = goal.charAt(0).toUpperCase() + goal.slice(1); document.querySelector('[data-a=paste]').click();
     pInfo(`Written ✓ ${r.count} affirmations${r.chapters > 1 ? ` in ${r.chapters} chapters` : ''}${r.intro ? ', with an introduction' : ''}. Edit any you like, pick a voice, then tap Read it.`);
     info('Done. Your lines are in Paste words.');

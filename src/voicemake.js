@@ -8,7 +8,7 @@ export async function token() {
 }
 
 /* ---------- Write for me: titled chapters of 50, optional introduction ---------- */
-export async function writeAffirmations({ goal, n = 25, intro = true, tone = 'calm and steady', style = 'mixed', tok, onInfo = () => {} }) {
+export async function writeAffirmations({ goal, n = 25, intro = true, introHow = '', tone = 'calm and steady', style = 'mixed', tok, onInfo = () => {} }) {
   const PER = 50, nCh = Math.ceil(n / PER), done = []; let got = 0;
   const call = async body => {
     for (let a = 0; ; a++) {
@@ -19,7 +19,8 @@ export async function writeAffirmations({ goal, n = 25, intro = true, tone = 'ca
     }
   };
   onInfo(n > 50 ? 'Planning your chapters…' : 'Writing your affirmations…');
-  const [titles, introLines] = await Promise.all([call({ mode: 'titles', count: nCh }), intro ? call({ mode: 'intro', size: String(n) }) : []]);
+  const titles = await call({ mode: 'titles', count: nCh });
+  const introLines = intro ? await call({ mode: 'intro', size: String(n), introHow, title: nCh === 1 ? titles[0] || '' : '' }) : [];
   const name = k => (titles[k] || `Part ${k + 1}`).replace(/^chapter\s*\d*[:.\-\s]*/i, '').trim();
   let next = 0;
   const worker = async () => {

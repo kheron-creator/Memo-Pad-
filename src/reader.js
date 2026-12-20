@@ -5,7 +5,7 @@ import './create.css';
 import { VOICES, orb } from './voices.js';
 import { speakBlob } from './tts.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
-import { mpTiles } from './beats.js';
+import { mpTiles, soundTiles } from './beats.js';
 import { LOFI_DRAW } from './lofi.js';
 import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 import { audioGet, audioPut, supabase } from './cloud.js';
@@ -362,7 +362,7 @@ if ('mediaSession' in navigator) {
 
 /* ---------- beat: MemoPad's own beats (plain audio, loops, background) or YouTube ---------- */
 // "No beat" comes first, as in the main player: voice only, and the ♪ button won't start a beat by itself
-$('mpBeats').innerHTML = `<button data-beat="none" data-art="none"><i class="cv"></i><b>No beat</b><small>voice only</small></button>` + mpTiles();
+$('mpBeats').innerHTML = `<button data-beat="none" data-art="none"><i class="cv"></i><b>No beat</b><small>voice only</small></button>` + mpTiles() + soundTiles();
 $('presets').innerHTML = beatTiles();
 const tilesOff = () => document.querySelectorAll('#mpBeats button, #presets button, #ytRes button').forEach(x => x.classList.remove('on'));
 $('mpBeats').onclick = e => { const b = e.target.closest('button'); if (!b) return; tilesOff(); b.classList.add('on'); if (b.dataset.beat === 'none') return noBeat(); playFileBeat(b.dataset.beat); };
@@ -569,7 +569,8 @@ $('write').onclick = async () => {
   };
   try {
     info(n > 50 ? 'Planning your chapters…' : 'Writing your affirmations…');
-    const [titles, intro] = await Promise.all([call({ mode: 'titles', count: nCh }), wantIntro ? call({ mode: 'intro', size: String(n) }) : []]);
+    const titles = await call({ mode: 'titles', count: nCh });
+    const intro = wantIntro ? await call({ mode: 'intro', size: String(n), introHow: $('introHow')?.value.trim() || '', title: nCh === 1 ? titles[0] || '' : '' }) : [];
     const name = k => (titles[k] || `Part ${k + 1}`).replace(/^chapter\s*\d*[:.\-\s]*/i, '').trim();
     let next = 0;
     const worker = async () => {

@@ -767,6 +767,9 @@ document.querySelectorAll('#theme button').forEach(b => { b.classList.toggle('on
 document.querySelectorAll('#model button').forEach(b => { b.classList.toggle('on', b.dataset.v === model); b.onclick = () => { model = b.dataset.v; localStorage.setItem('vma.model', model); document.querySelectorAll('#model button').forEach(x => x.classList.toggle('on', x === b)); }; });
 // the filter-knobs button opens Voice, beat and speed; "More settings" in there opens the old menu
 $('setBtn').onclick = e => { e.stopPropagation(); $('pop').classList.remove('open'); $('beatBtn').click(); };
+// the same two buttons sit at the bottom of the beat sheet: transcript closes the sheet and shows the words; the blue knobs close it
+$('bdTx').onclick = e => { e.stopPropagation(); $('beatClose').click(); setMode('tx'); };
+$('bdSet').onclick = e => { e.stopPropagation(); $('beatClose').click(); };
 $('moreSet').onclick = e => { e.stopPropagation(); $('beatDlg').classList.remove('open'); $('pop').classList.add('open'); updateOffBtn(); if (user) refreshStorage(); };
 document.addEventListener('click', e => { if (!e.target.closest('#pop,#setBtn,#moreSet')) $('pop').classList.remove('open'); });
 

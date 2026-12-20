@@ -791,6 +791,9 @@ body.padmode .ctrls{margin-top:4px}
 .dsetm input[type=checkbox]{width:18px;height:18px;accent-color:#25DD5F}
 .dsetm .sleepleft{color:#25DD5F;font-size:13px;font-weight:600}
 #beatDlg .shfoot{display:flex;gap:16px;justify-content:space-between;margin-top:6px}
+/* transcript and settings buttons stay pinned at the bottom of the beat sheet, like on the player (Kheron) */
+#beatDlg .box{padding-bottom:0}
+#beatDlg .bdock{position:sticky;bottom:0;z-index:2;display:flex;justify-content:space-between;align-items:center;background:#121215;margin:10px -16px 0;padding:10px 28px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #222228}
 .ytcard{width:min(100%,340px);margin:2px auto 8px;background:#111114;border:1px solid #26262c;border-radius:14px;overflow:hidden}
 .ytcard[hidden]{display:none}
 .ytcard .ythd{display:flex;align-items:center;justify-content:space-between;padding:6px 6px 6px 12px;font-size:12px;font-weight:700;color:#fff}

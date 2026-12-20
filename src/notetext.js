@@ -68,9 +68,30 @@ export function htmlToPlain(html) {
 export const noteFull = x => isRich(x) ? htmlToPlain(x.body) : plainOf(x);
 // what shows under the title in the list
 export function notePreview(x) {
-  const t = noteFull(x).split('\n').map(l => l.trim()).filter(Boolean);
+  const t = noteFull(x).split('\n').map(l => l.trim()).filter(l => l && l !== '[photo]');
   if (t.length && (x.title || '').replace(/…$/, '').trim() && t[0].startsWith((x.title || '').replace(/…$/, '').trim())) t.shift();
   return t.join(' · ');
 }
 // image paths kept in a rich note (step 2)
 export const notePaths = x => isRich(x) ? [...String(x.body).matchAll(/data-path="([^"]+)"/g)].map(m => m[1]) : [];
+
+// photos live in the private memopad-notes bucket; the note keeps only their path (data-path) and
+// gets short-lived signed links each time it's shown
+export const PHOTO_BUCKET = 'memopad-notes';
+const urlCache = new Map(); // path -> { url, exp }
+export function photoUrlSet(path, url) { urlCache.set(path, { url, exp: Date.now() + 6 * 36e5 }); }
+export async function photoUrls(supabase, paths) {
+  const now = Date.now(), need = [...new Set(paths)].filter(p => !(urlCache.get(p)?.exp > now + 6e4));
+  if (need.length) {
+    const r = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(need, 6 * 3600).catch(() => ({}));
+    (r.data || []).forEach(x => { const u = x.signedUrl || x.signedURL; if (u && x.path) urlCache.set(x.path, { url: u, exp: now + 6 * 36e5 - 6e4 }); });
+  }
+  return Object.fromEntries(paths.map(p => [p, urlCache.get(p)?.url || '']));
+}
+// put fresh links into a note's HTML, or take them out again before it's saved
+export function photoSrc(html, map) {
+  if (!/data-path=/.test(html)) return html;
+  const d = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  d.querySelectorAll('img[data-path]').forEach(im => im.setAttribute('src', map ? map[im.getAttribute('data-path')] || '' : ''));
+  return d.body.firstChild.innerHTML;
+}

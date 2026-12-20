@@ -1506,6 +1506,14 @@ body.padmode .title .sub{display:none}
 .pswdel{position:absolute;right:0;top:0;bottom:0;width:84px;border:0;background:#e5484d;color:#fff;font-weight:700;font-size:14px;cursor:pointer;z-index:0}
 .prw:not(.swo):not(.swing) .pswdel{visibility:hidden}
 
+/* sprint sweep (1B) + next step rises (4B) */
+.spsw{margin-top:6px}.spsw .spst{padding:6px 0}
+.spst.next .ptk{border-color:#25DD5F;box-shadow:0 0 0 3px #25DD5F26}
+.spst.next .spx,.spst.next .spin{color:#fff}
+.spst.rise{animation:sprise .9s ease-out;border-radius:10px}
+@keyframes sprise{0%{transform:translateY(8px);opacity:.3;background:#25DD5F1f}60%{background:#25DD5F14}100%{transform:none;opacity:1;background:none}}
+.spmore{border:0;background:none;color:#77777f;font:inherit;font-size:13px;padding:4px 0 0 28px;text-align:left}
+@media (prefers-reduced-motion:reduce){.spst.rise{animation:none}}
 /* select several (hold a row) */
 .selmode .prw{cursor:pointer}
 .prw.psel{background:#16251b;box-shadow:inset 3px 0 #25DD5F}

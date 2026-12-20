@@ -3,6 +3,7 @@
 //  Look 6 "Living cards": chat with PT; it answers with small cards you can use (pillar sliders, triggers, Eisenhower grid).
 // Open with ?look=3 or ?look=6. Look 6 is practice mode (nothing saved). Look 3's ring also sits on every Pad tab and saves for real.
 import { supabase } from './cloud.js';
+import { noteFull } from './notetext.js';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
@@ -332,7 +333,7 @@ async function recentEntries() {
     supabase.from('memopad_notes').select('title,body,created_at').gte('created_at', since).order('created_at', { ascending: false }).limit(30),
   ]).catch(() => [{}, {}]);
   (pn?.data || []).filter(x => String(x.notes || '').trim()).forEach(x => recent.push({ d: x.on_date, k: 'pillar:' + x.pillar_id, t: `${x.rating}/10`, n: String(x.notes).slice(0, 600) }));
-  (mn?.data || []).forEach(x => recent.push({ d: String(x.created_at).slice(0, 10), k: 'note', t: x.title, n: x.body ? String(x.body).slice(0, 400) : undefined }));
+  (mn?.data || []).forEach(x => recent.push({ d: String(x.created_at).slice(0, 10), k: 'note', t: x.title, n: x.body ? noteFull(x).slice(0, 400) : undefined }));
   recent.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
   recentAt = Date.now(); return recent;
 }

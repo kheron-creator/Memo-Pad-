@@ -43,6 +43,12 @@ const TALK = { type: 'object', additionalProperties: false, required: ['items', 
   actions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['type', 'name', 'dates', 'value', 'text'], properties: { type: { type: 'string', enum: ACTS }, name: { type: 'string' }, dates: { type: 'array', items: { type: 'string' } }, value: { type: 'integer' }, text: { type: 'string' } } } },
   remember: { type: 'array', items: { type: 'string' } },
 } };
+// Memory Box tags (Kheron 2026-12-20: PT's notes get automatic tags so they're easy to search)
+const TAGS = ['goals', 'routine', 'helps', 'blocks', 'people', 'projects', 'promises', 'style', 'permissions', 'faith', 'wins', 'other'];
+const TAGS_HELP = `#goals = what they're aiming for, what a 10 looks like in a pillar; #routine = rhythms, sleep, best hours, what they do on which days; #helps = what works for them, what lifts them; #blocks = what gets in the way, patterns that pull them down, struggles; #people = who's who (team, clients, family, friends); #projects = ongoing work, businesses, products; #promises = commitments they've made out loud ("3 videos a week"); #style = how they like PT to coach and talk; #permissions = things PT may do without asking; #faith = faith, values, beliefs; #wins = big milestones worth recalling; #other = anything else.`;
+const TAGGED = { type: 'object', additionalProperties: false, required: ['tags'], properties: {
+  tags: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['i', 'tag'], properties: { i: { type: 'integer' }, tag: { type: 'string', enum: TAGS } } } },
+} };
 const STEPS = { type: 'object', additionalProperties: false, required: ['reply', 'steps'], properties: {
   reply: { type: 'string' },
   steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'mins', 'milestone'], properties: { text: { type: 'string' }, mins: { type: 'integer' }, milestone: { type: 'boolean' } } } },
@@ -73,7 +79,7 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
-  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : 'chat';
+  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : b?.mode === 'tags' ? 'tags' : 'chat';
   const pad = s(JSON.stringify(b?.pad || {}), 14000);
   const now = s(b?.now, 40);
   let messages;
@@ -107,6 +113,11 @@ export default async function handler(req, res) {
     // Six Pillars: sort whatever they list into the right pillar (Kheron: one mic on every pillar, PT files each thing where it belongs)
     const focus = PILS.includes(b?.focus) ? b.focus : '';
     messages = [{ role: 'user', content: `Time now: ${now}. Their Six Pillars today (rating 1-10 and notes so far, JSON): ${s(JSON.stringify(b?.pillars || {}), 4000)}\n${focus ? `They spoke into the ${focus} pillar's box, so lean towards ${focus} when something could fit there, but still file anything that clearly belongs to another pillar under that pillar.\n` : ''}\nThey said or typed:\n"${s(b?.text, 3000)}"\n\nSplit it into separate notes, one idea each, in their own words lightly tidied, and put each under the pillar it belongs to:\nmentally = mind, focus, learning, thinking, mental energy, stress load, faith and study;\nemotionally = feelings, mood, peace, gratitude felt, worries, self-care;\nprofessionally = work, business, clients, money, career, content, admin;\nphysically = body, sleep, exercise, food, water, health, energy;\nsocially = friends, family, community, church, calls, going out;\nromantically = partner, dating, love, intimacy, date nights.\nrating: only if they give a number for that pillar (e.g. "physically I'm a 6"), 1 to 10; otherwise 0. If they only give a number for a pillar with nothing else to note, text can be empty. Skip filler and never repeat notes they already have. also = anything in what they said that ALSO belongs elsewhere on their pad, even though it stays as a pillar note: journal (a longer personal thought or story about their day), reflections (a lesson or looking back), gratitude (something they're thankful for), quotes (a line worth keeping), done (something they finished or achieved), idea (a business, product or creative idea), todo (something they still need to do). Only real fits, in their own words, usually none or one or two; never copy a note there just to fill it. reply = one short warm sentence saying where things went (mention anything also filed elsewhere), and if a pillar is low (4 or under), one kind question about what would lift it by one point.` }];
+  } else if (mode === 'tags') {
+    // Memory Box: give each of PT's notes one tag so they can be searched and filtered
+    const notes = (Array.isArray(b?.notes) ? b.notes : []).slice(0, 80).map((x, i) => `${i}. ${s(x, 200)}`).join('\n');
+    if (!notes) return res.status(200).json({ tags: [] });
+    messages = [{ role: 'user', content: `These are short notes a progress coach keeps about the person they coach:\n${notes}\n\nGive every note exactly one tag, the best fit:\n${TAGS_HELP}\nReturn one entry per note: i = the note's number, tag = the tag without #.` }];
   } else if (mode === 'sort') {
     messages = [{ role: 'user', content: `Time now: ${now}. Today's pad so far (JSON): ${pad}\n\nThe person just said this out loud:\n"${s(b?.text, 3000)}"\n\nSplit it into separate entries and file each one in the right section: gratitude (things they are thankful for), done (things they finished or wins), sweep (things they still need to do), journal (feelings, what's on their mind, worries, hopes, longer thoughts), reflections (looking back: what went well, what didn't, a lesson or insight, what they'd do differently), quotes (a quote they want to keep). Keep their own words, lightly tidied, one idea per entry. Skip filler. Then write a one-sentence encouraging reply that celebrates any win and, if useful, suggests the next small step.` }];
   } else {
@@ -134,7 +145,7 @@ export default async function handler(req, res) {
   pillar_note: a note under one of the Six Pillars for today (what's behind a rating, or what would lift it). name = the pillar. text = the note in their words.
   add_sprint: start a micro sprint for something bigger with several steps. name = the sprint name. text = its first small steps, separated by " | " (3 to 6 steps, each a few words, the first one doable today).
   add_sprint_step: add a step to one of their sprints. name = the sprint name as in sprints. text = the step.
-  hold: when you are NOT sure where something goes, or what they meant (which day, which section, a to-do or just a thought), don't guess: hold it and ask one short question. name = your best guess of the section. text = what they said, in their words. It is kept safe (they can see it under "What PT knows") until it is sorted.
+  hold: when you are NOT sure where something goes, or what they meant (which day, which section, a to-do or just a thought), don't guess: hold it and ask one short question. name = your best guess of the section. text = what they said, in their words. It is kept safe (they can see it in their Memory Box) until it is sorted.
   forget: they ask you not to remember something ("don't remember that", "forget that"). name = that note exactly as in what you remember (or as close as you can). Say you've forgotten it.
   resolve_hold: once a held thing is filed (or they say drop it), remove it from held. name = the held text exactly as in held. In the same turn, file it with the right item or action.
   Only act when they ask for it or clearly say they did it. Never claim you can't add triggers, to-dos, notes or sprints. Everything filed must land in the right place: to-dos to the To-do list (with a day when known), wins to the Done list, feelings to Journal, looking back to Reflect, thanks to Gratitude, ratings and pillar thoughts to Six Pillars, wise lines to Quotes, reference material to Notes, bigger multi-step goals to Sprints.
@@ -159,7 +170,7 @@ export default async function handler(req, res) {
 - You ARE their mind sweep. The aim is to get everything out of their head and onto the pad, so they feel clear. Keep gently drawing it out ("What else is on your mind?", "Anything nagging at you for this week?", "Who are you waiting on?") until they say that's everything, then reflect back how much they've cleared. Each to-do they mention is its own sweep item. Work through every part of their pad over the day, not just tasks: today's triggers, Mind Sweep tasks, Done wins, micro sprints (the next step on one), Journal, Reflect, Gratitude, Six Pillars and Quotes, plus business on the days that suit it.
 - Quotes: when they say something quote-worthy (a line that's wise, funny, bold or that they'll want to read again, theirs or someone else's), file it as a quotes item in their exact words and say briefly that you kept it. At most one quote per turn, and never ordinary sentences.
 - Triggers, a little agentic: you can see which triggers they usually do on this weekday. When today's list is missing ones they usually do, suggest them by name in one short question ("You usually do Prayer and Gym on a Wednesday. Shall I add them?") and add_trigger them when they say yes. If they've told you before (see what you remember) that PT may add their usual triggers without asking, add them and say so. Suggest a new trigger when a routine keeps coming up in what they say.
-- remember: short notes for your long-term memory, so you know them better next time: preferences ("prefers one question at a time"), routines ("gym on Tuesday and Thursday mornings"), people and projects ("Novash is their assistant"), goals and what helps them. Only new, lasting facts they've shown or told you, each one line in the third person, never anything already in what you remember, never passing moods or one-off tasks. Most turns have none. If they ask you to remember something, always add it and say so. If they ask you to forget something, use the forget action and say it's gone.
+- remember: short notes for your long-term memory, so you know them better next time: preferences ("prefers one question at a time"), routines ("gym on Tuesday and Thursday mornings"), people and projects ("Novash is their assistant"), goals and what helps them. Only new, lasting facts they've shown or told you, each one line in the third person, never anything already in what you remember, never passing moods or one-off tasks. Start every note with exactly one tag, then a space: ${TAGS_HELP} Example: "#people Novash is their assistant". Most turns have none. If they ask you to remember something, always add it and say so. If they ask you to forget something, use the forget action and say it's gone.
 - items: only when they clearly share something new worth logging (a win, a gratitude, a to-do, a reflection, a journal thought, a quote). Use their own words, one idea each. Never re-file anything already in their pad or entries, never file questions or chit-chat. Most turns have no items.`;
   const extra = mode === 'talk' ? talkExtra : mode === 'chat' ? `\nYou reply in a chat. Alongside your short reply you can show small working cards the person can use right in the chat:
 pillars (six sliders to rate today), triggers (today's triggers to tick), sweep (open Mind Sweep items in an Eisenhower grid), done (today's wins), gratitude (today's gratitude).
@@ -169,16 +180,17 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
     const client = new Anthropic();
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
-      max_tokens: mode === 'plan' ? 3000 : 1500,
+      max_tokens: mode === 'plan' || mode === 'tags' ? 3000 : 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : mode === 'pillars' ? PILL : SORT } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'tags' ? TAGGED : mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : mode === 'pillars' ? PILL : SORT } },
       system: SYSTEM + extra,
       messages,
     });
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
     const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
     const stp = a => (a || []).map(x => x.milestone ? { text: s(x.text, 80), milestone: true } : { text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) }).filter(x => x.text).slice(0, 24);
+    if (mode === 'tags') return res.status(200).json({ tags: (out.tags || []).filter(x => Number.isInteger(x.i) && x.i >= 0 && x.i < 80 && TAGS.includes(x.tag)).map(x => ({ i: x.i, tag: x.tag })) });
     if (mode === 'steps') return res.status(200).json({ reply: s(out.reply, 300), steps: stp(out.steps) });
     if (mode === 'plan') return res.status(200).json({ reply: s(out.reply, 500), sprints: (out.sprints || []).map(x => ({ name: s(x.name, 120), why: s(x.why, 240), from: (x.from || []).filter(n => Number.isInteger(n) && n >= 0 && n < 60).slice(0, 20), steps: stp(x.steps) })).filter(x => x.name && x.steps.length).slice(0, 4) });
     if (mode === 'pillars') return res.status(200).json({ reply: s(out.reply, 400), items: (out.items || []).filter(x => PILS.includes(x.pillar)).map(x => ({ pillar: x.pillar, text: s(x.text, 300), rating: Math.min(10, Math.max(0, Math.round(+x.rating || 0))) })).filter(x => x.text || x.rating).slice(0, 24), also: (out.also || []).filter(x => ALSO.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 2000) })).filter(x => x.text).slice(0, 6) });

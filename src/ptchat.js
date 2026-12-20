@@ -72,13 +72,16 @@ const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { c
 
 // ---------- the panel ----------
 export function ptPart() {
-  return `<div class="pt" id="ptRoot">${memView ? memPart() : hist ? histPart() : `<div class="pthead">${conv && conv.length ? '<button type="button" class="pthbtn" data-new="1">＋ New talk</button>' : ''}<button type="button" class="pthbtn" data-hist="open">🕘 History</button><button type="button" class="pthbtn" data-mem="open">🧠 What PT knows</button></div>${convPart()}`}</div>`;
+  return `<div class="pt" id="ptRoot">${memView ? memPart() : hist ? histPart() : `<div class="pthead">${conv && conv.length ? '<button type="button" class="pthbtn" data-new="1">＋ New talk</button>' : ''}<button type="button" class="pthbtn" data-hist="open">🕘 History</button><button type="button" class="pthbtn" data-mem="open">🗃️ Memory Box</button></div>${convPart()}`}</div>`;
 }
 export function ptMount() {
   const root = document.getElementById('ptRoot'); if (!root) return;
   root.querySelectorAll('[data-hist]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.hist; if (v === 'open') openHist(); else if (v === 'close') { hist = null; rerender(); } else if (v === 'days') { hist = { days: hist.days }; rerender(); } else openDay(v); });
   root.querySelectorAll('[data-mem]').forEach(b => b.onclick = async e => { e.stopPropagation(); const v = b.dataset.mem;
-    if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); } else if (v === 'close') { memView = false; rerender(); } else { await memForget(v); rerender(); } });
+    if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); autoTag(); } else if (v === 'close') { memView = false; rerender(); } else { await memForget(v); rerender(); } });
+  const mq = root.querySelector('.ptmemq'); if (mq) mq.oninput = () => { memQ = mq.value; memFilter(root); };
+  root.querySelectorAll('[data-mtag]').forEach(b => b.onclick = e => { e.stopPropagation(); memTag = memTag === b.dataset.mtag ? '' : b.dataset.mtag; memFilter(root); });
+  if (memView) memFilter(root);
   const mf = root.querySelector('.ptmemadd'); if (mf) mf.onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { await memSave([t]); rerender(); } };
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
   bindGo(root);
@@ -95,20 +98,46 @@ async function memLoad() {
 }
 async function memSave(notes) {
   const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u || !notes?.length) return [];
-  const have = new Set((await memLoad()).map(x => norm(x.note))), add = notes.map(x => String(x).trim().slice(0, 200)).filter(x => x && !have.has(norm(x)));
+  const have = new Set((await memLoad()).map(x => norm(bodyOf(x.note)))), add = notes.map(x => String(x).trim().slice(0, 200)).filter(x => x && !have.has(norm(bodyOf(x))));
   if (!add.length) return [];
   const r = await supabase.from('memopad_pt_memory').insert(add.map(note => ({ user_id: u, note }))).select('id,note,created_at');
   if (r.error) return [];
-  mem = [...r.data, ...mem]; return r.data;
+  mem = [...r.data, ...mem]; autoTag(); return r.data;
 }
 async function memForget(id) { const r = await supabase.from('memopad_pt_memory').delete().eq('id', id); if (r.error) toast('Could not forget that: ' + r.error.message, true); else mem = (mem || []).filter(x => x.id !== id); }
 const isHeld = x => String(x?.note || x || '').startsWith('⏳ ');
+// Memory Box tags: each note starts with "#tag " (PT adds it; older or typed notes get tagged automatically in the background)
+const TAGS = { goals: 'Goals', routine: 'Routine', helps: 'What helps', blocks: 'What gets in the way', people: 'People', projects: 'Projects', promises: 'Promises', style: 'Coaching style', permissions: 'Permissions', faith: 'Faith', wins: 'Wins', other: 'Other' };
+const tagOf = n => { const m = /^#([a-z]+)\s+/.exec(String(n || '')); return m && TAGS[m[1]] ? m[1] : ''; };
+const bodyOf = n => tagOf(n) ? String(n).replace(/^#[a-z]+\s+/, '') : String(n || '');
+let tagging = false, memQ = '', memTag = '';
+async function autoTag() {
+  if (tagging || !mem) return; const todo = mem.filter(x => !isHeld(x) && !tagOf(x.note)).slice(0, 80); if (!todo.length) return;
+  tagging = true;
+  try {
+    const r = await ask({ mode: 'tags', notes: todo.map(x => x.note) });
+    for (const { i, tag } of r.tags || []) {
+      const x = todo[i]; if (!x || tagOf(x.note)) continue; const note = ('#' + tag + ' ' + x.note).slice(0, 200);
+      const u = await supabase.from('memopad_pt_memory').update({ note }).eq('id', x.id); if (!u.error) x.note = note;
+    }
+    if (memView) rerender();
+  } catch {} finally { tagging = false; }
+}
+function memFilter(root) {
+  const q = norm(memQ);
+  root.querySelectorAll('.ptmemrow[data-tag]').forEach(r => { r.hidden = !!(memTag && r.dataset.tag !== memTag) || !!(q && !norm(r.dataset.find).includes(q)); });
+  root.querySelectorAll('[data-mtag]').forEach(b => b.classList.toggle('on', b.dataset.mtag === memTag));
+}
 function memPart() {
-  return `<div class="pthead"><b>What PT knows about you</b><button type="button" class="pthbtn" data-mem="close">Talk to PT</button></div>
-    <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks (your routines, preferences and people) and reads them every time, so it gets to know you. Remove anything that's wrong.</p>
-    ${(mem || []).some(isHeld) ? `<h6 class="ptmemh">Waiting to check with you</h6>${mem.filter(isHeld).map(x => `<div class="ptmemrow held"><span>${esc(x.note.slice(2))}</span><button type="button" data-mem="${x.id}" aria-label="Drop this">×</button></div>`).join('')}<h6 class="ptmemh">What PT knows</h6>` : ''}
-    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : mem.some(x => !isHeld(x)) ? mem.filter(x => !isHeld(x)).map(x => `<div class="ptmemrow"><span>${esc(x.note)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
-    ${memErr ? '' : '<form class="ptmemadd"><input type="text" maxlength="200" placeholder="Tell PT something to remember…" aria-label="Something for PT to remember"><button type="submit">Add</button></form>'}</div>`;
+  const known = (mem || []).filter(x => !isHeld(x)), count = {}; known.forEach(x => { const g = tagOf(x.note) || 'other'; count[g] = (count[g] || 0) + 1; });
+  const chips = Object.keys(TAGS).filter(k => count[k]).map(k => `<button type="button" class="ptmemchip" data-mtag="${k}">${TAGS[k]} <i>${count[k]}</i></button>`).join('');
+  const row = x => { const g = tagOf(x.note), b = bodyOf(x.note); return `<div class="ptmemrow" data-tag="${g || 'other'}" data-find="${esc(b + ' ' + (TAGS[g] || ''))}">${g ? `<em class="ptmemtag">${TAGS[g]}</em>` : ''}<span>${esc(b)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`; };
+  return `<div class="pthead"><b>🗃️ Your Memory Box</b><button type="button" class="pthbtn" data-mem="close">Talk to PT</button></div>
+    <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks in your Memory Box (your goals, routines, people and what helps you) and reads them every time, so it gets to know you. Each note is tagged automatically. Remove anything that's wrong.</p>
+    ${known.length > 3 ? `<input type="search" class="ptmemq" placeholder="Search your Memory Box…" aria-label="Search your Memory Box" value="${esc(memQ)}"><div class="ptmemchips">${chips}</div>` : ''}
+    ${(mem || []).some(isHeld) ? `<h6 class="ptmemh">Waiting to check with you</h6>${mem.filter(isHeld).map(x => `<div class="ptmemrow held"><span>${esc(x.note.slice(2))}</span><button type="button" data-mem="${x.id}" aria-label="Drop this">×</button></div>`).join('')}<h6 class="ptmemh">In the box</h6>` : ''}
+    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : known.length ? known.map(row).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
+    ${memErr ? '' : '<form class="ptmemadd"><input type="text" maxlength="200" placeholder="Put something in the box for PT to remember…" aria-label="Something for PT to remember"><button type="submit">Add</button></form>'}</div>`;
 }
 // what they usually do on this weekday: achieved and planned triggers on the same weekday over the last six weeks
 let pat = null, patDay = '';
@@ -493,7 +522,7 @@ async function talk(text) {
   for (const x of m.items) { try { const ref = await saveEntry(x.kind, x.text, true); saved.push(ref?.id ? { ...x, ref } : x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
   const acted = await doActions(r.actions || []);
   const learnt = await memSave(r.remember || []).catch(() => []);
-  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: x.note, ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: bodyOf(x.note), ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
   logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }

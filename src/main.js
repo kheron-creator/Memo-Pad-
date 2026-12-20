@@ -2536,18 +2536,20 @@ function donePart() {
   const n = padData.done.length, bump = doneSeen >= 0 && n > doneSeen; doneSeen = n;
   const wins = doneAll ? padData.done : padData.done.slice(0, DONE_SHOW), more = n - DONE_SHOW;
   const th = dayThread(), shown = threadAll ? th : th.slice(-THREAD_SHOW);
-  return padClock(th)
-    + `<div class="lcards dnglow">${padH(`${n} ${n === 1 ? 'win' : 'wins'} ${dayWord()}`)}`
-    + (wins.map(x => padText('done', x)).join('') || '<div class="pempty">Your first win today will show here.</div>')
-    + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
-    + padAdd('done', 'Add a win…') + '</div>'
-    + `<form class="dnchat"><input type="text" maxlength="3000" placeholder="Chat with PT about your day…" enterkeyhint="send" autocomplete="off" aria-label="Chat with PT"><button type="submit" aria-label="Send to PT">↑</button></form>`
-    + `<div class="lcard dnthread">${padH(`Your day as a thread · ${th.length}`)}`
+  const view = dnView(), thread = `<div class="lcard dnthread">${padH(`Your day as a thread · ${th.length}`)}`
     + (th.length ? (!threadAll && th.length > THREAD_SHOW ? `<div class="dnthint">${th.length - THREAD_SHOW} earlier</div>` : '')
       + `<div class="dnth">${shown.map(x => `<div class="dnti"><time>${hhmm(x.at)}</time><i></i><div><span class="ptchip ${TH_CLS[x.kind] || 'g'}">${x.kind}</span><p>${esc(x.text)}</p></div></div>`).join('')}</div>`
       + (th.length > THREAD_SHOW ? `<button type="button" class="dnmore" data-dn="day">${threadAll ? 'Show less' : 'See the whole day'}</button>` : '')
       : '<div class="pempty">Tick a trigger or add a win and your day starts here.</div>')
     + '</div>';
+  const sw = `<div class="dnview" role="group" aria-label="Done list view">${[['wins', 'Wins'], ['clock', 'Clock']].map(([k, l]) => `<button type="button" data-dnview="${k}" aria-pressed="${view === k}" class="${view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  if (view === 'clock') return sw + padClock(th) + thread;
+  return sw + `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
+    + (wins.map(x => padText('done', x)).join('') || '<div class="pempty">Your first win today will show here.</div>')
+    + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
+    + padAdd('done', 'Add a win…') + '</div>'
+    + `<form class="dnchat"><input type="text" maxlength="3000" placeholder="Chat with PT about your day…" enterkeyhint="send" autocomplete="off" aria-label="Chat with PT"><button type="submit" aria-label="Send to PT">↑</button></form>`
+    + thread;
 }
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-dn]'); if (!b) return; e.stopPropagation();
   if (b.dataset.dn === 'more') doneAll = !doneAll; else threadAll = !threadAll; padRender(); });
@@ -2565,6 +2567,11 @@ function padClock(th) {
   ];
   return dayClock({ events: th.map(x => x.at), parts, isToday: day === dayOf(), look: clockLook() });
 }
+// Done list: Wins view (pink glow ring + wins, the normal view) or Clock view (24-hour progress clock). Kheron, 19 Dec.
+const dnView = () => localStorage.getItem('mp.dnview') === 'clock' ? 'clock' : 'wins';
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-dnview]'); if (!b) return; e.stopPropagation(); localStorage.setItem('mp.dnview', b.dataset.dnview); padRender(); });
+// keep the clock telling the time while it is on screen
+setInterval(() => { const el = document.querySelector('#padList .dclock'); if (!el || !padData || document.hidden) return; const th = dayThread(); const t = document.createElement('div'); t.innerHTML = padClock(th); if (t.firstElementChild) el.replaceWith(t.firstElementChild); }, 30000);
 $('padList').addEventListener('click', e => { const b = e.target.closest('[data-clook],[data-dcgo]'); if (!b) return; e.stopPropagation();
   if (b.dataset.clook) { localStorage.setItem('mp.clook', b.dataset.clook); padRender(); return; }
   padEdit = null; padSec = b.dataset.dcgo; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });

@@ -351,37 +351,62 @@ function fmtReply(t) {
 }
 function chipRow(x) {
   const k = KIND[x.kind] || [x.kind, 'b'], P = getPad();
-  const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.text));
-  const tick = open ? `<button type="button" class="ptftk${open.status === 'achieved' ? ' on' : ''}" data-tk="${esc(x.text)}" aria-label="${open.status === 'achieved' ? 'Done' : 'Tick it off'}"></button>` : '<span class="ptok">✓</span>';
-  const go = x.kind === 'memory' ? 'data-mem="open"' : `data-go="${esc(x.kind)}" data-gt="${esc(x.text)}"`;
-  if (x.gone) return `<div class="ptf ptgone"><span class="ptchip ${k[1]}">${x.kind === 'memory' ? 'Forgotten' : 'Removed'}</span><span>${esc(x.text)}</span></div>`;
-  const ed = x.ref ? `<button type="button" class="ptfe" data-fe="${esc(x.ref.t)}|${esc(x.ref.id)}" aria-label="Edit" title="Edit">✎</button><button type="button" class="ptfx" data-fx="${esc(x.ref.t)}|${esc(x.ref.id)}" aria-label="${x.kind === 'memory' ? "Don't remember this" : 'Delete'}" title="${x.kind === 'memory' ? "Don't remember this" : 'Delete'}">×</button>` : '';
-  if (x.ref && chipEdit === x.ref.id) return `<form class="ptf ptfedit" data-fs="${esc(x.ref.t)}|${esc(x.ref.id)}"><span class="ptchip ${k[1]}">${k[0]}</span><input type="text" maxlength="500" value="${esc(x.raw ?? x.text)}" aria-label="Edit"><button type="submit">Save</button><button type="button" class="ptfc">Cancel</button></form>`;
-  return `<div class="ptf ptgo" ${go} role="button" tabindex="0"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span>${tick}${ed}<span class="ptarr">›</span></div>`;
+  const open = x.kind === 'sweep' && P && (P.sweep || []).find(y => nrm(y.title) === nrm(x.raw ?? x.text) || nrm(y.title) === nrm(x.text));
+  const tick = open ? `<button type="button" class="ptftk${open.status === 'achieved' ? ' on' : ''}" data-tk="${esc(open.title)}" aria-label="${open.status === 'achieved' ? 'Done' : 'Tick it off'}"></button>` : '';
+  if (x.gone) return `<div class="ptf ptgone"><span class="ptchip ${k[1]}">${x.kind === 'memory' ? 'Forgotten' : 'Removed'}</span><span class="ptft">${esc(x.text)}</span></div>`;
+  if (x.ref && chipEdit === x.ref.id) return chipEditor(x);
+  // tap the card: open it to edit, move or delete (Kheron). Cards PT can't edit still open their place in the Pad.
+  const go = x.ref && COL[x.ref.t] ? `data-ed="${esc(x.ref.id)}"` : x.kind === 'memory' ? 'data-mem="open"' : `data-go="${esc(x.kind)}" data-gt="${esc(x.text)}"`;
+  return `<div class="ptf ptgo" ${go} role="button" tabindex="0">${tick}<span class="ptchip ${k[1]}">${k[0]}</span><span class="ptft">${esc(x.text)}</span></div>`;
 }
-// edit or delete what PT saved, right in the chat (Kheron). A memory chip's × = "don't remember that".
-let chipEdit = '';
+// sections a card can move between: writing sections + the To-do list
+const MOVE = ['reflections', 'gratitude', 'journal', 'quotes', 'done', 'sweep'];
+let chipEdit = '', chipKind = '';
+function chipEditor(x) {
+  const mem = x.kind === 'memory', movable = MOVE.includes(x.kind), cur = chipKind || x.kind;
+  const secs = movable ? `<div class="ptfsecs" role="radiogroup" aria-label="Section">${MOVE.map(m => { const k = KIND[m]; return `<button type="button" class="ptchip ${k[1]}${m === cur ? ' on' : ''}" data-mv="${m}" role="radio" aria-checked="${m === cur}">${k[0]}</button>`; }).join('')}</div>` : `<div class="ptfsecs"><span class="ptchip ${(KIND[x.kind] || [0, 'b'])[1]} on">${(KIND[x.kind] || [x.kind])[0]}</span></div>`;
+  return `<form class="ptf ptfedit" data-fs="${esc(x.ref.t)}|${esc(x.ref.id)}">${secs}<textarea rows="3" maxlength="${mem ? 200 : 500}" aria-label="Edit">${esc(x.raw ?? x.text)}</textarea><div class="ptfbar"><button type="button" class="ptfdel">${mem ? 'Forget' : 'Delete'}</button>${mem ? '' : `<button type="button" class="ptfopen" data-go="${esc(cur)}" data-gt="${esc(x.raw ?? x.text)}">Open</button>`}<button type="button" class="ptfc">Cancel</button><button type="submit" class="ptfsave">Save</button></div></form>`;
+}
+// edit or delete what PT saved, right in the chat (Kheron). A memory's Forget = "don't remember that".
 const COL = { writing_entries: 'title', mind_sweep_items: 'title', memopad_notes: 'title', memopad_pt_memory: 'note' };
-function chipFind(id) { for (const m of conv || []) for (const x of m.items || []) if (x.ref?.id === id) return { m, x }; return null; }
-async function chipLog() { try { const today = localDay(); const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u) return; /* keep the day's history in step */ const q = await supabase.from('memopad_pt_log').select('id,items').eq('user_id', u).eq('day', today); for (const r of q.data || []) { const items = (r.items || []).map(y => { const f = y.ref && chipFind(y.ref.id); return f ? f.x : y; }); await supabase.from('memopad_pt_log').update({ items }).eq('id', r.id); } } catch {} }
+function chipFind(id) { for (const m of [...(conv || []), ...(hist?.rows || [])]) for (const x of m.items || []) if (x.ref?.id === id) return { m, x }; return null; }
+async function chipLog() { try { const today = localDay(); const { data } = await supabase.auth.getSession(); const u = data?.session?.user?.id; if (!u) return; /* keep the day's history in step */ const q = await supabase.from('memopad_pt_log').select('id,items').eq('user_id', u).in('day', [...new Set([today, hist?.day].filter(Boolean))]); for (const r of q.data || []) { const items = (r.items || []).map(y => { const f = y.ref && chipFind(y.ref.id); return f ? f.x : y; }); await supabase.from('memopad_pt_log').update({ items }).eq('id', r.id); } } catch {} }
 async function chipDel(t, id) {
   const f = chipFind(id); if (!f || !COL[t]) return;
   const r = await supabase.from(t).delete().eq('id', id); if (r.error) { toast('Could not delete that: ' + r.error.message, true); return; }
   if (t === 'memopad_pt_memory') mem = (mem || []).filter(y => y.id !== id);
-  f.x.gone = true; toast(t === 'memopad_pt_memory' ? 'PT won’t remember that ✓' : 'Deleted ✓', false, 1800); reload(); rerender(); chipLog();
+  f.x.gone = true; chipEdit = ''; chipKind = ''; toast(t === 'memopad_pt_memory' ? 'PT won’t remember that ✓' : 'Deleted ✓', false, 1800); reload(); rerender(); chipLog();
 }
-async function chipSave(t, id, text) {
+async function chipSave(t, id, text, kind) {
   const f = chipFind(id); text = String(text || '').trim(); if (!f || !COL[t] || !text) return;
-  const r = await supabase.from(t).update({ [COL[t]]: text.slice(0, t === 'memopad_pt_memory' ? 200 : 500) }).eq('id', id); if (r.error) { toast('Could not save that: ' + r.error.message, true); return; }
-  if (t === 'memopad_pt_memory') mem = (mem || []).map(y => y.id === id ? { ...y, note: text } : y);
-  f.x.text = text; f.x.raw = text; chipEdit = ''; toast('Saved ✓', false, 1500); reload(); rerender(); chipLog();
+  kind = kind || f.x.kind; const moving = kind !== f.x.kind && MOVE.includes(kind) && MOVE.includes(f.x.kind);
+  try {
+    if (moving && t === 'writing_entries' && kind !== 'sweep') {
+      // same table: just change its section (keeps its day and any notes)
+      const r = await supabase.from(t).update({ kind, title: text.slice(0, 500) }).eq('id', id); if (r.error) throw r.error;
+    } else if (moving) {
+      const ref = await saveEntry(kind, text, true); if (!ref?.id) throw new Error('not saved');
+      const r = await supabase.from(t).delete().eq('id', id); if (r.error) throw r.error;
+      f.x.ref = ref;
+    } else {
+      const r = await supabase.from(t).update({ [COL[t]]: text.slice(0, t === 'memopad_pt_memory' ? 200 : 500) }).eq('id', id); if (r.error) throw r.error;
+      if (t === 'memopad_pt_memory') mem = (mem || []).map(y => y.id === id ? { ...y, note: text } : y);
+    }
+  } catch (err) { toast('Could not save that: ' + (err.message || err), true); return; }
+  f.x.text = text; f.x.raw = text; if (moving) f.x.kind = kind;
+  chipEdit = ''; chipKind = ''; toast(moving ? `Moved to ${KIND[kind][0]} ✓` : 'Saved ✓', false, 1600); reload(); rerender(); chipLog();
 }
 function bindGo(root) {
-  root.querySelectorAll('[data-fe]').forEach(b => b.onclick = e => { e.stopPropagation(); chipEdit = b.dataset.fe.split('|')[1]; rerender(); setTimeout(() => { const i = document.querySelector('#padList .ptfedit input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 30); });
-  root.querySelectorAll('[data-fx]').forEach(b => b.onclick = e => { e.stopPropagation(); const [t, id] = b.dataset.fx.split('|'); chipDel(t, id); });
-  root.querySelectorAll('.ptfedit').forEach(f => { const i = f.querySelector('input'); ['pointerdown', 'pointerup', 'click', 'keydown'].forEach(ev => i.addEventListener(ev, e => e.stopPropagation()));
-    f.onsubmit = e => { e.preventDefault(); e.stopPropagation(); const [t, id] = f.dataset.fs.split('|'); chipSave(t, id, i.value); };
-    f.querySelector('.ptfc').onclick = e => { e.stopPropagation(); chipEdit = ''; rerender(); }; });
+  const stop = el => ['pointerdown', 'pointerup', 'click', 'keydown'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation()));
+  root.querySelectorAll('[data-ed]').forEach(b => { b.onclick = e => { e.stopPropagation(); chipEdit = b.dataset.ed; chipKind = ''; rerender(); setTimeout(() => { const i = document.querySelector('#padList .ptfedit textarea'); if (i) { i.style.height = 'auto'; i.style.height = i.scrollHeight + 2 + 'px'; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 30); };
+    b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } }; });
+  root.querySelectorAll('.ptfedit').forEach(f => { const i = f.querySelector('textarea'), [t, id] = f.dataset.fs.split('|'); stop(i); stop(f);
+    i.addEventListener('input', () => { i.style.height = 'auto'; i.style.height = i.scrollHeight + 2 + 'px'; });
+    f.querySelectorAll('[data-mv]').forEach(c => c.onclick = e => { e.stopPropagation(); chipKind = c.dataset.mv; f.querySelectorAll('[data-mv]').forEach(y => { const on = y === c; y.classList.toggle('on', on); y.setAttribute('aria-checked', on); }); const o = f.querySelector('.ptfopen'); if (o) o.dataset.go = chipKind; });
+    f.onsubmit = e => { e.preventDefault(); e.stopPropagation(); chipSave(t, id, i.value, chipKind); };
+    f.querySelector('.ptfdel').onclick = e => { e.stopPropagation(); chipDel(t, id); };
+    f.querySelector('.ptfc').onclick = e => { e.stopPropagation(); chipEdit = ''; chipKind = ''; rerender(); };
+    const o = f.querySelector('.ptfopen'); if (o) o.onclick = e => { e.stopPropagation(); chipEdit = ''; chipKind = ''; hist = null; goTo(o.dataset.go, o.dataset.gt); }; });
   root.querySelectorAll('[data-tk]').forEach(b => b.onclick = async e => { e.stopPropagation(); if (b.classList.contains('on')) return; b.disabled = true; try { if (await tickSweep(b.dataset.tk)) { b.classList.add('on'); } } catch (err) { toast('Could not tick that: ' + (err.message || err), true); } b.disabled = false; });
   root.querySelectorAll('.ptgo[data-go]').forEach(b => b.onclick = e => { e.stopPropagation(); hist = null; goTo(b.dataset.go, b.dataset.gt); });
 }

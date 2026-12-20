@@ -1644,14 +1644,7 @@ body.padmode .title .sub{display:none}
 .spst .spmn{flex:none;color:#777;font-size:12px}
 .spst.spr.drag{background:#1d1d22;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.45);transform:scale(1.02);position:relative;z-index:2}
 /* edit / delete what PT saved, in the chat */
-.ptf .ptfe,.ptf .ptfx{flex:none;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:#77777f;font-size:15px;line-height:1;cursor:pointer}
-.ptf .ptfe:hover{color:#25DD5F;background:rgba(37,221,95,.1)}
-.ptf .ptfx{font-size:19px}.ptf .ptfx:hover{color:#e5484d;background:rgba(229,72,77,.12)}
 .ptf.ptgone{opacity:.5}.ptf.ptgone span:last-child{text-decoration:line-through}
-.ptfedit{display:flex;align-items:center;gap:6px}
-.ptfedit input{flex:1;min-width:0;padding:6px 10px;border:1px solid #2e2e34;border-radius:10px;background:#0f0f12;color:#fff;font:inherit}
-.ptfedit button{border:0;border-radius:999px;padding:6px 10px;font:600 12.5px/1 inherit;cursor:pointer;background:#25DD5F;color:#0b0b0d}
-.ptfedit .ptfc{background:transparent;color:#8a8a93}
 
 /* Sprints: the PT logo is the chat button (Kheron); the little chat opens under it */
 .sppt .sptalk{width:30px;height:30px;border-radius:50%;background:#25DD5F;color:#000;border:0;padding:0;font-weight:800;font-size:12px;font-family:inherit;display:grid;place-items:center;flex:0 0 auto;cursor:pointer;box-shadow:0 0 0 0 #25DD5F66;transition:box-shadow .2s,transform .1s}
@@ -1666,8 +1659,8 @@ body.padmode .title .sub{display:none}
 .dcdial{position:relative;width:min(300px,82vw);aspect-ratio:1;margin:4px auto 0}
 .dcdial svg{position:relative;width:100%;height:100%;display:block}
 .dchalo{position:absolute;inset:-12%;border-radius:50%;filter:blur(30px);background:radial-gradient(circle,color-mix(in srgb,var(--dcD) 30%,transparent) 0%,color-mix(in srgb,var(--dcA) 13%,transparent) 45%,transparent 70%);pointer-events:none}
-.dcbig{text-anchor:middle;font-family:var(--head);font-weight:800;font-size:56px;fill:var(--dcAcc);filter:drop-shadow(0 0 10px var(--dcD))}
-.dcbig.dusk{font-size:34px;fill:#fff;filter:none}
+.dcbig{text-anchor:middle;font-family:var(--head);font-weight:800;font-size:44px;fill:var(--dcAcc);filter:drop-shadow(0 0 10px var(--dcD))}
+.dcbig.dusk{fill:#fff;filter:none}
 .dcsmall{text-anchor:middle;font-family:var(--body);font-weight:600;font-size:14px;fill:var(--dcSub)}
 .dcn{text-anchor:middle;dominant-baseline:middle;font-family:var(--body);font-weight:600;font-size:12px;fill:#8e8e93}
 .dcsleep{display:flex;gap:8px;align-items:center;margin:8px 4px 2px;font-size:14px;color:#b9bde8}
@@ -1756,3 +1749,25 @@ body.vbbeat .ctrls{display:none}
 .bcrow #bcShuf.on{color:#ff5fbf}
 .bcrow .bcbig{width:68px;height:68px;border-radius:50%;background:#E10195;box-shadow:0 0 28px #E1019588}
 body.padmode .vbsw,body.padmode .bctl{display:none}
+/* Done list view switch: Wins (pink glow ring) | Clock */
+.dnview{display:flex;gap:6px;justify-content:center;margin:2px 0 10px}
+.dnview button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 14px var(--body);padding:6px 18px;border-radius:999px;cursor:pointer}
+.dnview button.on{color:#fff;border-color:#E10195;box-shadow:0 0 12px #E1019566}
+/* PT entry cards: the words run across the card after a small section chip; tap the card to edit, move or delete (Kheron, 19 Dec) */
+.ptf.ptgo{display:block;line-height:1.45;padding:11px 14px}
+.ptf.ptgo .ptchip{display:inline-flex;font-size:12px;padding:1px 9px;margin:0 8px 0 0;vertical-align:1px}
+.ptf.ptgo .ptftk{float:right;margin:2px 0 4px 10px}
+.ptf .ptft{overflow-wrap:anywhere}
+.ptf.ptgo:active{background:#232329}
+.ptfedit{display:flex;flex-direction:column;gap:10px;align-items:stretch;padding:12px 14px}
+.ptfsecs{display:flex;flex-wrap:wrap;gap:6px}
+.ptfsecs .ptchip{font-size:12.5px;padding:4px 11px;background:transparent;cursor:pointer;opacity:.5;font-family:inherit}
+.ptfsecs .ptchip.on{opacity:1;box-shadow:inset 0 0 0 1px currentColor}
+.ptfedit textarea{width:100%;box-sizing:border-box;min-height:70px;max-height:260px;resize:none;padding:10px 12px;border:1px solid #2e2e34;border-radius:12px;background:#0f0f12;color:#fff;font:inherit;font-size:16px;line-height:1.45}
+.ptfbar{display:flex;align-items:center;gap:2px}
+.ptfbar button{border:0;border-radius:999px;padding:8px 10px;white-space:nowrap;font:600 13.5px/1 inherit;font-family:inherit;cursor:pointer;background:transparent;color:#8a8a93;min-height:36px}
+.ptfbar .ptfdel{color:#e5484d;padding-left:4px}
+.ptfbar .ptfc{margin-left:auto}
+.ptfbar .ptfsave{background:#25DD5F;color:#0b0b0d;padding:8px 18px}
+/* nothing peeks out under the Reply to PT box */
+.ptconvin::after{content:'';position:absolute;left:0;right:0;top:100%;height:24px;background:#141417;pointer-events:none}

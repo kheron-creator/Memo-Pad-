@@ -81,6 +81,8 @@ export function ptMount() {
     if (v === 'open') { memView = true; mem = null; rerender(); await memLoad(); rerender(); autoTag(); } else if (v === 'close') { memView = false; rerender(); } else { await memForget(v); rerender(); } });
   const mq = root.querySelector('.ptmemq'); if (mq) mq.oninput = () => { memQ = mq.value; memFilter(root); };
   root.querySelectorAll('[data-mtag]').forEach(b => b.onclick = e => { e.stopPropagation(); memTag = memTag === b.dataset.mtag ? '' : b.dataset.mtag; memFilter(root); });
+  root.querySelectorAll('[data-pin]').forEach(b => b.onclick = async e => { e.stopPropagation(); await memPin(b.dataset.pin); rerender(); });
+  root.querySelector('[data-memcheck]')?.addEventListener('click', e => { e.stopPropagation(); localStorage.setItem(MEMCHECK, localDay()); memView = false; talk('Let’s do my Memory Box check.'); });
   if (memView) memFilter(root);
   const mf = root.querySelector('.ptmemadd'); if (mf) mf.onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { await memSave([t]); rerender(); } };
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
@@ -92,7 +94,7 @@ export function ptMount() {
 let mem = null, memErr = '', memView = false;
 async function memLoad() {
   if (mem) return mem;
-  const q = await supabase.from('memopad_pt_memory').select('id,note,created_at').order('created_at', { ascending: false }).limit(80);
+  const q = await supabase.from('memopad_pt_memory').select('id,note,created_at').order('created_at', { ascending: false }).limit(200);
   memErr = q.error ? (/memopad_pt_memory|relation|schema cache|404/i.test(q.error.message || q.error.code || '') ? 'PT’s memory is almost ready: it needs one setup step in Supabase.' : 'Could not load what PT knows (' + q.error.message + ').') : '';
   mem = q.error ? [] : q.data; return mem;
 }
@@ -108,16 +110,31 @@ async function memForget(id) { const r = await supabase.from('memopad_pt_memory'
 const isHeld = x => String(x?.note || x || '').startsWith('⏳ ');
 // Memory Box tags: each note starts with "#tag " (PT adds it; older or typed notes get tagged automatically in the background)
 const TAGS = { goals: 'Goals', routine: 'Routine', helps: 'What helps', blocks: 'What gets in the way', people: 'People', projects: 'Projects', promises: 'Promises', style: 'Coaching style', permissions: 'Permissions', faith: 'Faith', wins: 'Wins', other: 'Other' };
-const tagOf = n => { const m = /^#([a-z]+)\s+/.exec(String(n || '')); return m && TAGS[m[1]] ? m[1] : ''; };
-const bodyOf = n => tagOf(n) ? String(n).replace(/^#[a-z]+\s+/, '') : String(n || '');
+// a pinned note starts with "📌 " and is always read by PT, however old it is
+const PIN = '📌 ', isPinned = n => String(n?.note ?? n ?? '').startsWith(PIN), core = n => String(n || '').replace(/^📌 /, '');
+const tagOf = n => { const m = /^#([a-z]+)\s+/.exec(core(n)); return m && TAGS[m[1]] ? m[1] : ''; };
+const bodyOf = n => tagOf(n) ? core(n).replace(/^#[a-z]+\s+/, '') : core(n);
+// what PT reads each talk: pinned notes and the always-on kinds (goals, promises, permissions, coaching style) first, then the newest of the rest
+const ALWAYS = ['goals', 'promises', 'permissions', 'style'];
+function memForPT(list) {
+  const known = (list || []).filter(x => !isHeld(x)), keep = known.filter(x => isPinned(x) || ALWAYS.includes(tagOf(x.note))).slice(0, 50);
+  return [...keep, ...known.filter(x => !keep.includes(x))].slice(0, 100).map(x => x.note);
+}
+async function memPin(id) {
+  const x = (mem || []).find(y => y.id === id); if (!x) return;
+  const note = (isPinned(x) ? core(x.note) : PIN + x.note).slice(0, 200);
+  const r = await supabase.from('memopad_pt_memory').update({ note }).eq('id', id); if (r.error) toast('Could not pin that: ' + r.error.message, true); else x.note = note;
+}
+// monthly Memory Box check: PT offers it once a month, or you start it from the box
+const MEMCHECK = 'pt_memcheck', memCheckDue = () => { const l = localStorage.getItem(MEMCHECK); return (mem || []).filter(x => !isHeld(x)).length >= 5 && (!l || (Date.now() - new Date(l + 'T12:00').getTime()) / 864e5 >= 30); };
 let tagging = false, memQ = '', memTag = '';
 async function autoTag() {
   if (tagging || !mem) return; const todo = mem.filter(x => !isHeld(x) && !tagOf(x.note)).slice(0, 80); if (!todo.length) return;
   tagging = true;
   try {
-    const r = await ask({ mode: 'tags', notes: todo.map(x => x.note) });
+    const r = await ask({ mode: 'tags', notes: todo.map(x => core(x.note)) });
     for (const { i, tag } of r.tags || []) {
-      const x = todo[i]; if (!x || tagOf(x.note)) continue; const note = ('#' + tag + ' ' + x.note).slice(0, 200);
+      const x = todo[i]; if (!x || tagOf(x.note)) continue; const note = ((isPinned(x) ? PIN : '') + '#' + tag + ' ' + core(x.note)).slice(0, 200);
       const u = await supabase.from('memopad_pt_memory').update({ note }).eq('id', x.id); if (!u.error) x.note = note;
     }
     if (memView) rerender();
@@ -131,12 +148,14 @@ function memFilter(root) {
 function memPart() {
   const known = (mem || []).filter(x => !isHeld(x)), count = {}; known.forEach(x => { const g = tagOf(x.note) || 'other'; count[g] = (count[g] || 0) + 1; });
   const chips = Object.keys(TAGS).filter(k => count[k]).map(k => `<button type="button" class="ptmemchip" data-mtag="${k}">${TAGS[k]} <i>${count[k]}</i></button>`).join('');
-  const row = x => { const g = tagOf(x.note), b = bodyOf(x.note); return `<div class="ptmemrow" data-tag="${g || 'other'}" data-find="${esc(b + ' ' + (TAGS[g] || ''))}">${g ? `<em class="ptmemtag">${TAGS[g]}</em>` : ''}<span>${esc(b)}</span><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`; };
+  const row = x => { const g = tagOf(x.note), b = bodyOf(x.note), p = isPinned(x); return `<div class="ptmemrow${p ? ' pinned' : ''}" data-tag="${g || 'other'}" data-find="${esc(b + ' ' + (TAGS[g] || ''))}">${g ? `<em class="ptmemtag">${TAGS[g]}</em>` : ''}<span>${esc(b)}</span><button type="button" class="ptmempin" data-pin="${x.id}" aria-pressed="${p}" aria-label="${p ? 'Unpin' : 'Pin so PT always reads it'}" title="${p ? 'Pinned: PT always reads this' : 'Pin so PT always reads it'}">📌</button><button type="button" data-mem="${x.id}" aria-label="Forget this">×</button></div>`; };
+  const sorted = [...known.filter(isPinned), ...known.filter(x => !isPinned(x))];
   return `<div class="pthead"><b>🗃️ Your Memory Box</b><button type="button" class="pthbtn" data-mem="close">Talk to PT</button></div>
-    <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks in your Memory Box (your goals, routines, people and what helps you) and reads them every time, so it gets to know you. Each note is tagged automatically. Remove anything that's wrong.</p>
+    <div class="ptmem"><p class="ptmemhint">PT keeps short notes from your talks in your Memory Box (your goals, routines, people and what helps you) and reads them every time, so it gets to know you. Each note is tagged automatically. 📌 Pin what PT must never lose sight of (goals, promises and how you like to be coached are always read). Remove anything that's wrong.</p>
+    ${known.length >= 3 ? '<button type="button" class="pthbtn ptmemcheck" data-memcheck="1">✓ Check my Memory Box with PT</button>' : ''}
     ${known.length > 3 ? `<input type="search" class="ptmemq" placeholder="Search your Memory Box…" aria-label="Search your Memory Box" value="${esc(memQ)}"><div class="ptmemchips">${chips}</div>` : ''}
     ${(mem || []).some(isHeld) ? `<h6 class="ptmemh">Waiting to check with you</h6>${mem.filter(isHeld).map(x => `<div class="ptmemrow held"><span>${esc(x.note.slice(2))}</span><button type="button" data-mem="${x.id}" aria-label="Drop this">×</button></div>`).join('')}<h6 class="ptmemh">In the box</h6>` : ''}
-    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : known.length ? known.map(row).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
+    ${mem == null ? '<div class="pempty">Loading…</div>' : memErr ? `<div class="pempty">${esc(memErr)}</div>` : known.length ? sorted.map(row).join('') : '<div class="pempty">Nothing yet. Talk to PT and it will start to learn what helps you.</div>'}
     ${memErr ? '' : '<form class="ptmemadd"><input type="text" maxlength="200" placeholder="Put something in the box for PT to remember…" aria-label="Something for PT to remember"><button type="submit">Add</button></form>'}</div>`;
 }
 // what they usually do on this weekday: achieved and planned triggers on the same weekday over the last six weeks
@@ -334,8 +353,11 @@ async function doActions(acts) {
         const t = String(a.text || a.name).trim(); if (!t) continue;
         const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80), ref: { t: 'memopad_pt_memory', id: saved[0].id } });
       } else if (a.type === 'forget') {
-        const M = await memLoad(), x = M.find(y => norm(y.note) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note))); if (!x) continue;
-        await memForget(x.id); done.push({ kind: 'memory', text: x.note.slice(0, 80), gone: true });
+        const M = await memLoad(), k = norm(bodyOf(a.name)), x = M.find(y => norm(bodyOf(y.note)) === k) || M.find(y => norm(bodyOf(y.note)).includes(k) || k.includes(norm(bodyOf(y.note)))); if (!x || !k) continue;
+        await memForget(x.id); done.push({ kind: 'memory', text: bodyOf(x.note).slice(0, 80), gone: true });
+      } else if (a.type === 'pin') {
+        const M = (await memLoad()).filter(y => !isHeld(y)), k = norm(bodyOf(a.name)), x = M.find(y => norm(bodyOf(y.note)) === k) || M.find(y => norm(bodyOf(y.note)).includes(k) || k.includes(norm(bodyOf(y.note)))); if (!x || !k || isPinned(x)) continue;
+        await memPin(x.id); done.push({ kind: 'memory', text: '📌 ' + bodyOf(x.note).slice(0, 80), ref: { t: 'memopad_pt_memory', id: x.id } });
       } else if (a.type === 'resolve_hold') {
         const M = (await memLoad()).filter(isHeld), x = M.find(y => norm(y.note.slice(2)) === norm(a.name)) || M.find(y => norm(y.note).includes(norm(a.name)) || norm(a.name).includes(norm(y.note.slice(2)))); if (x) await memForget(x.id);
       } else if (a.type === 'tick_sweep') {
@@ -509,9 +531,10 @@ async function talk(text) {
     const week = wantWeek ? await weekSummary().catch(() => null) : null;
     // weekly review plans Monday, so on a Sunday PT sees Monday's usual triggers
     const pday = conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) && new Date().getDay() === 0 ? addDays(localDay(), 1) : undefined;
-    const [memory, patterns] = await Promise.all([memLoad().then(m => m.map(x => x.note)).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
+    const [memory, patterns] = await Promise.all([memLoad().then(memForPT).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
     const extra = await padExtra().catch(() => ({}));
-    r = await ask({ mode: 'talk', extra, entries, library: trigLib, memory: memory.filter(x => !isHeld(x)), patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    const check = memCheckDue(); if (check) localStorage.setItem(MEMCHECK, localDay());
+    r = await ask({ mode: 'talk', extra, entries, library: trigLib, memory, memCheck: check, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();

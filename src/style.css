@@ -583,7 +583,7 @@ body.padmode #meta{display:none}
 .padsec::-webkit-scrollbar{display:none}
 .padsec button{flex:0 0 auto;border:0;background:#1f1f24;color:#b8b8be;font-weight:700;font-size:14px;padding:7px 13px;border-radius:999px;min-height:34px}
 .padsec button.on{background:#fff;color:#000}
-.padlist{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px 16px}
+.padlist{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px calc(72px + env(safe-area-inset-bottom))}
 .ph{font-family:var(--head);font-weight:600;font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin:12px 2px 4px}
 .prw{display:flex;align-items:center;border-bottom:1px solid #202026}
 .prow{display:flex;align-items:flex-start;gap:14px;flex:1;min-width:0;text-align:left;border:0;background:none;padding:14px 4px;font-size:18.5px;line-height:1.3;font-weight:600;color:#fff}
@@ -1339,6 +1339,19 @@ body.padmode .title .sub{display:none}
 .dnti>i::after{content:'';position:absolute;left:2px;top:6px;width:10px;height:10px;border-radius:50%;background:#E10195;box-shadow:0 0 6px #E10195}
 .dnti p{margin:3px 0 0;color:#F2F2F5;font-size:14px;line-height:1.35}
 .dnti .ptchip{font-size:10px;padding:1px 7px}
+.dnti{width:100%;border:0;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer;border-radius:10px}
+.dnti:hover{background:#ffffff08}
+.dnti small{display:block;margin-top:2px;font-size:12px;color:#8E8E99}
+/* My day: a calm summary over the thread */
+.mdstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 6px}
+.mdst{display:flex;flex-direction:column;align-items:center;padding:8px 4px;border:1px solid #2E2E38;border-radius:14px}
+.mdst b{font:800 20px Poppins,sans-serif;color:#F2F2F5}.mdst span{font-size:12px;color:#8E8E99}
+.mdspan{font-size:12px;color:#8E8E99;text-align:center;margin-bottom:6px}
+.mdkinds{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px}
+.mdkinds::-webkit-scrollbar{display:none}
+.mdkinds button{flex:none;border:1px solid #2E2E38;background:none;color:#B8B8C2;border-radius:999px;padding:5px 11px;font:600 12px Poppins,sans-serif;cursor:pointer}
+.mdkinds button.on{border-color:#25DD5F;color:#25DD5F}
+.mdlink{margin-top:10px}
 
 
 /* Favourites (Kheron's picks): pink ring, My favourites playlist card, two tabs, a sheet on each row */
@@ -1493,6 +1506,14 @@ body.padmode .title .sub{display:none}
 .pswdel{position:absolute;right:0;top:0;bottom:0;width:84px;border:0;background:#e5484d;color:#fff;font-weight:700;font-size:14px;cursor:pointer;z-index:0}
 .prw:not(.swo):not(.swing) .pswdel{visibility:hidden}
 
+/* sprint sweep (1B) + next step rises (4B) */
+.spsw{margin-top:6px}.spsw .spst{padding:6px 0}
+.spst.next .ptk{border-color:#25DD5F;box-shadow:0 0 0 3px #25DD5F26}
+.spst.next .spx,.spst.next .spin{color:#fff}
+.spst.rise{animation:sprise .9s ease-out;border-radius:10px}
+@keyframes sprise{0%{transform:translateY(8px);opacity:.3;background:#25DD5F1f}60%{background:#25DD5F14}100%{transform:none;opacity:1;background:none}}
+.spmore{border:0;background:none;color:#77777f;font:inherit;font-size:13px;padding:4px 0 0 28px;text-align:left}
+@media (prefers-reduced-motion:reduce){.spst.rise{animation:none}}
 /* select several (hold a row) */
 .selmode .prw{cursor:pointer}
 .prw.psel{background:#16251b;box-shadow:inset 3px 0 #25DD5F}
@@ -1736,6 +1757,11 @@ body.vbbeat .ctrls{display:none}
 .bcrow #bcShuf.on{color:#ff5fbf}
 .bcrow .bcbig{width:68px;height:68px;border-radius:50%;background:#E10195;box-shadow:0 0 28px #E1019588}
 body.padmode .vbsw,body.padmode .bctl{display:none}
+/* beat sheet: fit the visible screen on iPhone (dvh ignores the browser bars) and keep a Done button in thumb reach */
+#beatDlg .box{max-height:86dvh}
+@media (min-width:900px){#beatDlg .box{max-height:88dvh}}
+#beatDlg .sdone{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));z-index:2;display:flex;justify-content:center;padding:10px 0 calc(12px + env(safe-area-inset-bottom));margin:0 -16px calc(-20px - env(safe-area-inset-bottom));background:linear-gradient(#12121500,#121215 35%)}
+#beatDlg .sdone button{border:0;background:#25DD5F;color:#0a0a0c;font-weight:800;font-size:15px;padding:12px 44px;border-radius:999px;box-shadow:0 4px 20px #0008}
 /* Done list view switch: Wins (pink glow ring) | Clock */
 .dnview{display:flex;gap:6px;justify-content:center;margin:2px 0 10px}
 .dnview button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 14px var(--body);padding:6px 18px;border-radius:999px;cursor:pointer}
@@ -1758,3 +1784,6 @@ body.padmode .vbsw,body.padmode .bctl{display:none}
 .ptfbar .ptfsave{background:#25DD5F;color:#0b0b0d;padding:8px 18px}
 /* nothing peeks out under the Reply to PT box */
 .ptconvin::after{content:'';position:absolute;left:0;right:0;top:100%;height:24px;background:#141417;pointer-events:none}
+/* Done list: ↩ sends a win back */
+.pback{flex:0 0 auto;width:38px;height:38px;border:0;background:none;color:#8b8b94;font-size:19px;border-radius:12px;display:grid;place-items:center}
+.pback:active{background:#ffffff14}

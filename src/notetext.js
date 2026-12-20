@@ -70,7 +70,7 @@ export const noteFull = x => isRich(x) ? htmlToPlain(x.body) : plainOf(x);
 export function notePreview(x) {
   const t = noteFull(x).split('\n').map(l => l.trim()).filter(l => l && l !== '[photo]');
   if (t.length && (x.title || '').replace(/…$/, '').trim() && t[0].startsWith((x.title || '').replace(/…$/, '').trim())) t.shift();
-  return t.join(' · ');
+  return t.map(l => l.replace(/^(?:[•☐☑]|\d+\.)\s+/, '')).join(' · ');
 }
 // image paths kept in a rich note (step 2)
 export const notePaths = x => isRich(x) ? [...String(x.body).matchAll(/data-path="([^"]+)"/g)].map(m => m[1]) : [];

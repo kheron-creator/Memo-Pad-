@@ -1863,3 +1863,24 @@ html.nedon,html.nedon body{overflow:hidden}
 .pnrow.ph{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
 .pnrow.ph .pnt,.pnrow.ph .pnsub{grid-column:1}
 .pnimg{grid-column:2;grid-row:1/span 2;width:46px;height:46px;border-radius:8px;object-fit:cover;background:#26262c;align-self:center}
+/* folders, tags and search in Notes */
+.pnchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 10px;padding-bottom:2px}
+.pnchips::-webkit-scrollbar{display:none}
+.pnchips button{flex:none;height:32px;padding:0 12px;border-radius:999px;border:1px solid #2e2e34;background:none;color:#d8d8dc;font:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+.pnchips button.on{background:var(--amber);border-color:var(--amber);color:#000}
+.pntags{margin-top:-4px}
+.pntags button{height:28px;font-size:13px;color:#b9b9c0;border-color:#26262c}
+.pnmeta{display:block;font-size:12.5px;color:#8e8e93;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.pnmeta i{font-style:normal;color:#c9c9cf;margin-right:8px}
+.pnrow.ph .pnmeta{grid-column:1}
+.pnrow.ph .pnimg{grid-row:1/span 3}
+.pnrow mark{background:#ffb00040;color:#fff;border-radius:3px;padding:0 1px}
+.pnfound{color:var(--mute);font-size:13px;margin:0 2px 8px}
+.nedtags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 30px}
+.nedtag{display:inline-flex;align-items:center;gap:2px;height:30px;padding:0 4px 0 11px;border-radius:999px;background:#1d1d22;color:var(--amber);font-size:14px;font-weight:600}
+.nedtag button{width:24px;height:24px;border:0;background:none;color:#8e8e93;font-size:16px;line-height:1;border-radius:50%}
+.nedtagadd{height:30px;padding:0 12px;border-radius:999px;border:1px dashed #3a3a40;background:none;color:#8e8e93;font:inherit;font-size:14px;font-weight:600}
+.nedfold{color:var(--amber)}
+.nedmh{color:var(--mute);font-size:13px;padding:10px 16px 4px}
+.nedmenu button.on{color:var(--amber)}
+.nedmenu{max-height:60vh;overflow-y:auto}

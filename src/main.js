@@ -2183,7 +2183,7 @@ async function padLoad() {
       supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'quotes').order('created_at', { ascending: false }).limit(30),
       supabase.from('pillar_entries').select('pillar_id,rating,notes,updated_at').eq('user_id', u).eq('on_date', day),
       supabase.from('writing_entries').select('id,title,notes,on_date,created_at').eq('user_id', u).eq('kind', 'journal').order('created_at', { ascending: false }).limit(15),
-      supabase.from('memopad_notes').select('id,title,body,pinned,created_at,updated_at').eq('user_id', u).order('pinned', { ascending: false }).order('updated_at', { ascending: false }).limit(500),
+      notesLoad(u),
       supabase.from('memopad_pillar_checkins').select('id,at,ratings').eq('user_id', u).eq('on_date', day).order('at'),
     ]);
     const err = [as, st, ms, wr, qu, pi, jn].find(r => r.error); if (err) throw err.error;
@@ -2646,45 +2646,103 @@ function padPart1(k) {
 }
 // ---------- Notes: plain notes to keep and scroll back through (MemoPad's own table, not the journal) ----------
 const PAD_PIN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>';
-const NOTE_COLS = 'id,title,body,pinned,created_at,updated_at';
+const NOTE_BASE = 'id,title,body,pinned,created_at,updated_at';
+let NOTE_COLS = NOTE_BASE + ',folder,tags', noteMeta = true; // folders + tags need supabase/09 (falls back without them)
+async function notesLoad(u) {
+  const q = cols => supabase.from('memopad_notes').select(cols).eq('user_id', u).order('pinned', { ascending: false }).order('updated_at', { ascending: false }).limit(500);
+  let r = await q(NOTE_COLS);
+  if (r.error && /folder|tags|column/i.test(r.error.message || '')) { noteMeta = false; NOTE_COLS = NOTE_BASE; r = await q(NOTE_COLS); }
+  else if (!r.error) { noteMeta = true; }
+  return r;
+}
 const noteWhen = x => { const d = x.updated_at || x.created_at || ''; if (!d) return '';
   const day = d.slice(0, 10); return day === padData.day ? new Date(d).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : padDay(day); };
-// Apple Notes style: a search box and a compose button, then Pinned and Notes, each note a row (title, date + first words)
+// tags: the ones PT (or you) gave the note, plus any #tags typed in the note itself
+const tagClean = t => String(t || '').toLowerCase().replace(/^#/, '').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24);
+const noteTxt = new Map(); // note id + version -> its plain text (worked out once)
+const noteTextC = x => { const k = x.id + '|' + x.updated_at + '|' + (x.body || '').length; let t = noteTxt.get(k); if (t == null) { t = noteFull(x); noteTxt.set(k, t); } return t; };
+const noteTagsOf = x => [...new Set([...(x.tags || []), ...[...noteTextC(x).matchAll(/(?:^|\s)#([A-Za-z][\w-]{1,23})/g)].map(m => tagClean(m[1]))])].filter(Boolean);
+// folders: whatever the notes are in, plus empty ones you've made on this device
+const folderKey = () => 'mp.nfolders.' + (user?.id || '');
+const noteFolders = () => [...new Set([...(padData?.notes || []).map(x => x.folder).filter(Boolean), ...JSON.parse(localStorage.getItem(folderKey()) || '[]')])].sort((a, b) => a.localeCompare(b));
+const folderAdd = f => { const L = JSON.parse(localStorage.getItem(folderKey()) || '[]'); if (!L.includes(f)) localStorage.setItem(folderKey(), JSON.stringify([...L, f])); };
+// Apple Notes style: a search box and a compose button, folders and tags, then Pinned and Notes, each note a row (title, date + first words)
 const NOTE_NEW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
-let noteHay = new Map(); // note id -> lowercase searchable text (rebuilt when a note changes)
-const noteHayOf = x => { const k = x.id + '|' + x.updated_at; let h = noteHay.get(k); if (h == null) { h = (x.title + '\n' + noteFull(x)).toLowerCase(); noteHay.set(k, h); } return h; };
-function noteRow(x) {
-  const pv = notePreview(x), ph = notePaths(x)[0];
-  return `<button type="button" class="pnrow${ph ? ' ph' : ''}${x.id === padNewQ ? ' new' : ''}" data-open="${x.id}" data-n="${esc(noteHayOf(x))}"><span class="pnt">${esc(x.title || 'New note')}</span><span class="pnsub"><span class="pnd">${noteWhen(x)}</span><span class="pnp">${esc(pv || (ph ? 'Photo' : 'No additional text'))}</span></span>${ph ? `<img class="pnimg" data-path="${esc(ph)}" alt="">` : ''}</button>`;
+let padNoteF = localStorage.getItem('mp.nfolder') || '', padNoteT = '';
+const noteHay = new Map(); // note id + version -> { text, hay } for search
+const noteIdx = x => { const k = x.id + '|' + x.updated_at + '|' + (x.tags || []).join(',') + '|' + (x.folder || ''); let h = noteHay.get(k);
+  if (!h) { const text = noteTextC(x); h = { text, hay: (x.title + '\n' + text + '\n' + noteTagsOf(x).map(t => '#' + t).join(' ') + '\n' + (x.folder || '')).toLowerCase() }; noteHay.set(k, h); } return h; };
+// every word typed must be found somewhere in the note (title, text, tags or folder)
+const noteHit = (x, words) => { const h = noteIdx(x).hay; return words.every(w => h.includes(w)); };
+// while searching, show the line around the first match with the words lit up
+function noteSnip(x, words) {
+  const t = noteIdx(x).text.replace(/\s+/g, ' '), lo = t.toLowerCase(), i = Math.max(0, ...[lo.indexOf(words[0])]);
+  if (lo.indexOf(words[0]) < 0) return '';
+  const st = Math.max(0, i - 24), part = (st ? '…' : '') + t.slice(st, st + 110);
+  let out = esc(part); words.forEach(w => { if (w.length > 1) out = out.replace(new RegExp(esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`); });
+  return out;
+}
+function noteRow(x, words) {
+  const ph = notePaths(x)[0], snip = words?.length ? noteSnip(x, words) : '', pv = snip || esc(notePreview(x) || (ph ? 'Photo' : 'No additional text'));
+  const tg = noteTagsOf(x).slice(0, 3);
+  return `<button type="button" class="pnrow${ph ? ' ph' : ''}${x.id === padNewQ ? ' new' : ''}" data-open="${x.id}"><span class="pnt">${esc(x.title || 'New note')}</span><span class="pnsub"><span class="pnd">${noteWhen(x)}</span><span class="pnp">${pv}</span></span>${tg.length || (x.folder && !padNoteF) ? `<span class="pnmeta">${x.folder && !padNoteF ? `<i>${esc(x.folder)}</i>` : ''}${tg.map(t => `#${esc(t)}`).join(' ')}</span>` : ''}${ph ? `<img class="pnimg" data-path="${esc(ph)}" alt="">` : ''}</button>`;
+}
+function notesList() {
+  const N = padData.notes, words = padNoteQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = N.filter(x => (!padNoteF || x.folder === padNoteF) && (!padNoteT || noteTagsOf(x).includes(padNoteT)) && (!words.length || noteHit(x, words)));
+  const pins = shown.filter(x => x.pinned), rest = shown.filter(x => !x.pinned);
+  const group = (h, L) => L.length ? `<div class="pngroup"><div class="pnh">${h}</div><div class="pnlist">${L.map(x => noteRow(x, words)).join('')}</div></div>` : '';
+  if (!shown.length) return `<div class="pempty">${N.length ? (words.length || padNoteT ? 'No notes match that.' : 'Nothing in this folder yet. Tap ✎ to write one here.') : 'Jot down anything you want to come back to: a how-to, an idea, a list. Tap ✎ to start a note.'}</div>`;
+  return (words.length ? `<div class="pnfound">${shown.length} found</div>` : '') + group('Pinned', pins) + group(pins.length ? 'Notes' : `${esc(padNoteF || 'Notes')} · ${shown.length}`, rest);
 }
 function notesPart() {
   const N = padData.notes;
   if (N?.some(x => notePaths(x).length)) setTimeout(noteThumbs, 0);
   if (N && !noteEd) setTimeout(() => import('./noteeditor.js').then(m => { noteEd = noteEd || m; }, () => {}), 400); // warm up the editor
+  if (N && noteMeta) setTimeout(noteAutoTagAll, 1500);
   if (!N) return padH('Notes') + `<div class="pempty">Notes need a one-time setup in Supabase before they can save. ${/relation|does not exist|schema cache|not find/i.test(padData.notesErr) ? '' : esc(padData.notesErr)}</div>`;
-  const q = padNoteQ.trim().toLowerCase(), shown = q ? N.filter(x => noteHayOf(x).includes(q)) : N, pins = shown.filter(x => x.pinned), rest = shown.filter(x => !x.pinned);
-  const group = (h, L) => L.length ? `<div class="pngroup"><div class="pnh">${h}</div><div class="pnlist">${L.map(noteRow).join('')}</div></div>` : '';
-  return `<div class="pntop"><input type="search" class="pnq" placeholder="Search" value="${esc(padNoteQ)}" autocomplete="off" aria-label="Search notes"><button type="button" class="pnnew" data-open="new" aria-label="New note">${NOTE_NEW}</button></div>`
-    + (shown.length ? group('Pinned', pins) + group(pins.length ? 'Notes' : `Notes · ${N.length}`, rest)
-      : `<div class="pempty">${N.length ? 'No notes match that.' : 'Jot down anything you want to come back to: a how-to, an idea, a list. Tap ✎ to start a note.'}</div>`)
-    + `<div class="pempty pnnone" hidden>No notes match that.</div>`;
+  const fs = noteMeta ? noteFolders() : []; if (padNoteF && !fs.includes(padNoteF)) padNoteF = '';
+  const tags = [...new Set(N.flatMap(noteTagsOf))].sort(); if (padNoteT && !tags.includes(padNoteT)) padNoteT = '';
+  const count = f => N.filter(x => x.folder === f).length;
+  return `<div class="pntop"><input type="search" class="pnq" placeholder="Search notes, #tags, folders" value="${esc(padNoteQ)}" autocomplete="off" aria-label="Search notes"><button type="button" class="pnnew" data-open="new" aria-label="New note">${NOTE_NEW}</button></div>`
+    + (noteMeta ? `<div class="pnchips"><button type="button" data-nf=""${!padNoteF ? ' class="on"' : ''}>All · ${N.length}</button>${fs.map(f => `<button type="button" data-nf="${esc(f)}"${padNoteF === f ? ' class="on"' : ''}>${esc(f)} · ${count(f)}</button>`).join('')}<button type="button" data-nf="+" aria-label="New folder">＋ Folder</button></div>` : '')
+    + (tags.length ? `<div class="pnchips pntags">${tags.map(t => `<button type="button" data-nt="${esc(t)}"${padNoteT === t ? ' class="on"' : ''}>#${esc(t)}</button>`).join('')}</div>` : '')
+    + `<div class="pnres">${notesList()}</div>`;
 }
 // photo thumbnails on note rows (signed links, fetched together)
 async function noteThumbs() {
   const ims = [...$('padList').querySelectorAll('img.pnimg[data-path]:not([src])')]; if (!ims.length) return;
   const map = await photoUrls(supabase, ims.map(i => i.dataset.path)); ims.forEach(i => { if (map[i.dataset.path]) i.src = map[i.dataset.path]; else i.remove(); });
 }
+const notesRefresh = () => { const R = $('padList').querySelector('.pnres'); if (R && vizStyle === 'pad' && padSec === 'notes') { R.innerHTML = notesList(); noteThumbs(); } };
+// automatic tags: notes with no tags get one to three from PT (in the background, a batch at a time)
+let noteTagBusy = false; const noteTagTried = new Set();
+async function noteAutoTag(list) {
+  list = list.filter(x => x.id && !noteTagTried.has(x.id) && !(x.tags || []).length && !noteTagsOf(x).length && noteFull(x).length > 12).slice(0, 30);
+  if (!list.length || noteTagBusy || !noteMeta) return; noteTagBusy = true; list.forEach(x => noteTagTried.add(x.id));
+  try {
+    const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token; if (!tok) return;
+    const known = [...new Set((padData?.notes || []).flatMap(noteTagsOf))];
+    const r = await fetch('/api/notetags', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ known, notes: list.map(x => (x.title + ' — ' + noteFull(x).slice(0, 500))) }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) return;
+    for (const t of j.notes || []) { const x = list[t.i]; if (!x || !t.tags?.length) continue;
+      const u = await supabase.from('memopad_notes').update({ tags: t.tags }).eq('id', x.id).eq('user_id', user.id);
+      if (!u.error && padData?.notes) padData.notes = padData.notes.map(n => n.id === x.id ? { ...n, tags: t.tags } : n); }
+    notesRefresh();
+  } catch {} finally { noteTagBusy = false; }
+}
+const noteAutoTagAll = () => { if (padData?.notes && sessionStorage.getItem('mp.ntagged') !== '1') { sessionStorage.setItem('mp.ntagged', '1'); noteAutoTag(padData.notes); } };
 // open a note in the full-screen editor (loaded on first use)
 let noteEd = null;
 async function noteOpenEd(id) {
   if (!padData?.notes || !user) return;
   const x = id === 'new' ? null : padData.notes.find(n => n.id === id); if (id !== 'new' && !x) return;
   try { noteEd = noteEd || await import('./noteeditor.js'); } catch (err) { toast('Could not open the editor: ' + (err.message || err), true); return; }
-  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS,
+  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean,
     onSaved: (row, isNew) => { if (!padData?.notes) return; padData.notes = isNew ? [row, ...padData.notes] : padData.notes.map(n => n.id === row.id ? row : n);
       padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); if (isNew) padNewQ = row.id; },
     onDeleted: nid => { if (padData?.notes) padData.notes = padData.notes.filter(n => n.id !== nid); },
-    onClosed: () => { if (vizStyle === 'pad' && padSec === 'notes') padRender(); } });
+    onClosed: n => { if (vizStyle === 'pad' && padSec === 'notes') padRender(); if (n?.id) { noteTagTried.delete(n.id); const fresh = padData?.notes?.find(y => y.id === n.id); if (fresh) noteAutoTag([fresh]); } } });
 }
 // ---------- Sprints: micro sprints as lines on the T; PT anticipates the steps you'll need ----------
 let spr = null; // { list: [{ id, data }], open, busy: {}, msg, err }
@@ -3513,12 +3571,15 @@ $('padList').addEventListener('click', async e => {
   } catch (err) { toast('Could not change that: ' + (err.message || err), true); }
   P.busy = false; padRender(); const q = $('padList').querySelector('.pkq'); if (q && P.q) q.dispatchEvent(new Event('input', { bubbles: true }));
 }, true);
-// notes search filters as you type (title and every word inside); a row opens the note
-$('padList').addEventListener('input', e => { const q = e.target.closest('.pnq'); if (!q) return; padNoteQ = q.value; const v = q.value.trim().toLowerCase(); let any = false;
-  $('padList').querySelectorAll('.pngroup').forEach(g => { let n = 0; g.querySelectorAll('.pnrow').forEach(r => { r.hidden = !!v && !r.dataset.n.includes(v); if (!r.hidden) n++; }); g.hidden = !n; any = any || !!n; });
-  const none = $('padList').querySelector('.pnnone'); if (none) none.hidden = any || !padData?.notes?.length; });
+// notes search: every word, as you type (title, text, #tags, folder); folders and tags filter the list; a row opens the note
+$('padList').addEventListener('input', e => { if (!e.target.closest('.pnq') || !padData?.notes) return; padNoteQ = e.target.value; notesRefresh(); });
 $('padList').addEventListener('click', e => {
-  const b = e.target.closest('[data-open]'); if (!b || !padData?.notes || !user) return; e.preventDefault(); e.stopPropagation();
+  if (!padData?.notes || !user) return;
+  const f = e.target.closest('[data-nf]'), t = e.target.closest('[data-nt]'), b = e.target.closest('[data-open]');
+  if (!f && !t && !b) return; e.preventDefault(); e.stopPropagation();
+  if (f) { let v = f.dataset.nf; if (v === '+') { v = (prompt('New folder name') || '').trim().slice(0, 40); if (!v) return; folderAdd(v); }
+    padNoteF = v; localStorage.setItem('mp.nfolder', v); padRender(); return; }
+  if (t) { padNoteT = padNoteT === t.dataset.nt ? '' : t.dataset.nt; padRender(); return; }
   noteOpenEd(b.dataset.open);
 }, true);
 // Eisenhower: hold the grip and drag a task into a box. A tap on the grip shows the four boxes to choose from instead.

@@ -17,6 +17,7 @@ import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, pt
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
+import { noteFull, notePreview } from './notetext.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -2131,7 +2132,7 @@ const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'soc
 let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '', padMulti = null, padSelJust = false;
 let padFocus = false;
 let padAddK = localStorage.getItem('mp.addk') === 'sweep' ? 'sweep' : 'trig'; // Today's one add box: adds a trigger or a Mind Sweep item
-let padNoteQ = '', padNoteDel = ''; // notes search text, and the note waiting for a second tap to delete
+let padNoteQ = ''; // notes search text
 const padDone = {}; // mind sweep id -> the Done entry we added, so an untick can take it back off
 function drawPadWave(cv, wx, d, band) {
   const W = cv.width, y = 62 * d, h = 26 * d, n = Math.floor(W / (6 * d));
@@ -2645,30 +2646,39 @@ function padPart1(k) {
 }
 // ---------- Notes: plain notes to keep and scroll back through (MemoPad's own table, not the journal) ----------
 const PAD_PIN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/></svg>';
-const noteSplit = text => { const t = String(text || '').replace(/\r/g, '').trim(), i = t.indexOf('\n'), first = (i < 0 ? t : t.slice(0, i)).trim();
-  const title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first, rest = first.length > 120 ? t : (i < 0 ? '' : t.slice(i + 1).trim());
-  return { title, body: rest || null }; };
-const noteText = x => x.title.endsWith('…') && x.body ? x.body : [x.title, x.body].filter(Boolean).join('\n');
-const noteWhen = x => { const d = (x.updated_at || x.created_at || '').slice(0, 10); return d === padData.day ? 'Today' : d ? padDay(d) : ''; };
-const padNoteBox = () => `<form class="padadd pjbox pnbox" data-k="notes"><textarea rows="3" maxlength="20000" placeholder="New note. The first line becomes its title." aria-label="New note"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save note</button></div></form>`;
-function noteCard(x) {
-  if (padEdit && padEdit.k === 'notes' && padEdit.id === x.id) return `<form class="padadd pjbox pnedit" data-id="${x.id}"><textarea rows="6" maxlength="20000" aria-label="Edit note">${esc(noteText(x))}</textarea><div class="pjbar"><button type="button" class="pcancel">Cancel</button><button type="submit">Save</button></div></form>`;
-  const body = x.title.endsWith('…') && x.body ? x.body.slice(x.title.length - 1).trim() : x.body || '', hay = esc((x.title + ' ' + (x.body || '')).toLowerCase());
-  return `<details class="pn${x.pinned ? ' pinned' : ''}${x.id === padNewQ ? ' new' : ''}" data-n="${hay}"><summary><span class="pnt">${x.pinned ? `<i class="pnpin">${PAD_PIN}</i>` : ''}${esc(x.title || 'Untitled')}</span>${body ? `<span class="pnp">${esc(body)}</span>` : ''}<span class="pjd">${noteWhen(x)}</span></summary>
-    <div class="pnbar"><button type="button" data-pn="pin" data-id="${x.id}">${x.pinned ? 'Unpin' : 'Pin to top'}</button><button type="button" data-pn="copy" data-id="${x.id}">Copy</button><button type="button" data-pn="edit" data-id="${x.id}">Edit</button><button type="button" data-pn="del" data-id="${x.id}" class="${padNoteDel === x.id ? 'sure' : ''}">${padNoteDel === x.id ? 'Tap again to delete' : 'Delete'}</button></div></details>`;
+const NOTE_COLS = 'id,title,body,pinned,created_at,updated_at';
+const noteWhen = x => { const d = x.updated_at || x.created_at || ''; if (!d) return '';
+  const day = d.slice(0, 10); return day === padData.day ? new Date(d).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : padDay(day); };
+// Apple Notes style: a search box and a compose button, then Pinned and Notes, each note a row (title, date + first words)
+const NOTE_NEW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+let noteHay = new Map(); // note id -> lowercase searchable text (rebuilt when a note changes)
+const noteHayOf = x => { const k = x.id + '|' + x.updated_at; let h = noteHay.get(k); if (h == null) { h = (x.title + '\n' + noteFull(x)).toLowerCase(); noteHay.set(k, h); } return h; };
+function noteRow(x) {
+  const pv = notePreview(x);
+  return `<button type="button" class="pnrow${x.id === padNewQ ? ' new' : ''}" data-open="${x.id}" data-n="${esc(noteHayOf(x))}"><span class="pnt">${esc(x.title || 'New note')}</span><span class="pnsub"><span class="pnd">${noteWhen(x)}</span><span class="pnp">${esc(pv || 'No additional text')}</span></span></button>`;
 }
 function notesPart() {
   const N = padData.notes;
+  if (N && !noteEd) setTimeout(() => import('./noteeditor.js').then(m => { noteEd = noteEd || m; }, () => {}), 400); // warm up the editor
   if (!N) return padH('Notes') + `<div class="pempty">Notes need a one-time setup in Supabase before they can save. ${/relation|does not exist|schema cache|not find/i.test(padData.notesErr) ? '' : esc(padData.notesErr)}</div>`;
-  const q = padNoteQ.trim().toLowerCase(), shown = q ? N.filter(x => (x.title + ' ' + (x.body || '')).toLowerCase().includes(q)) : N;
-  return padNoteBox() + (N.length > 3 ? `<input type="search" class="pkq pnq" placeholder="Search your notes…" value="${esc(padNoteQ)}" autocomplete="off">` : '') + padH(`Notes · ${N.length}`)
-    + (shown.map(noteCard).join('') || `<div class="pempty">${N.length ? 'No notes match that.' : 'Jot down anything you want to come back to: a how-to, an idea, a list. Tap a note to open it.'}</div>`);
+  const q = padNoteQ.trim().toLowerCase(), shown = q ? N.filter(x => noteHayOf(x).includes(q)) : N, pins = shown.filter(x => x.pinned), rest = shown.filter(x => !x.pinned);
+  const group = (h, L) => L.length ? `<div class="pngroup"><div class="pnh">${h}</div><div class="pnlist">${L.map(noteRow).join('')}</div></div>` : '';
+  return `<div class="pntop"><input type="search" class="pnq" placeholder="Search" value="${esc(padNoteQ)}" autocomplete="off" aria-label="Search notes"><button type="button" class="pnnew" data-open="new" aria-label="New note">${NOTE_NEW}</button></div>`
+    + (shown.length ? group('Pinned', pins) + group(pins.length ? 'Notes' : `Notes · ${N.length}`, rest)
+      : `<div class="pempty">${N.length ? 'No notes match that.' : 'Jot down anything you want to come back to: a how-to, an idea, a list. Tap ✎ to start a note.'}</div>`)
+    + `<div class="pempty pnnone" hidden>No notes match that.</div>`;
 }
-async function noteSave(id, text) {
-  const { title, body } = noteSplit(text); if (!title) return false; const now = new Date().toISOString();
-  if (id) { const r = await supabase.from('memopad_notes').update({ title, body, updated_at: now }).eq('id', id).eq('user_id', user.id).select('id,title,body,pinned,created_at,updated_at').single(); if (r.error) throw r.error; padData.notes = padData.notes.map(x => x.id === id ? r.data : x); }
-  else { const r = await supabase.from('memopad_notes').insert({ user_id: user.id, title, body }).select('id,title,body,pinned,created_at,updated_at').single(); if (r.error) throw r.error; const p = padData.notes.filter(x => x.pinned); padData.notes = [...p, r.data, ...padData.notes.filter(x => !x.pinned)]; padNewQ = r.data.id; }
-  return true;
+// open a note in the full-screen editor (loaded on first use)
+let noteEd = null;
+async function noteOpenEd(id) {
+  if (!padData?.notes || !user) return;
+  const x = id === 'new' ? null : padData.notes.find(n => n.id === id); if (id !== 'new' && !x) return;
+  try { noteEd = noteEd || await import('./noteeditor.js'); } catch (err) { toast('Could not open the editor: ' + (err.message || err), true); return; }
+  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS,
+    onSaved: (row, isNew) => { if (!padData?.notes) return; padData.notes = isNew ? [row, ...padData.notes] : padData.notes.map(n => n.id === row.id ? row : n);
+      padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); if (isNew) padNewQ = row.id; },
+    onDeleted: nid => { if (padData?.notes) padData.notes = padData.notes.filter(n => n.id !== nid); },
+    onClosed: () => { if (vizStyle === 'pad' && padSec === 'notes') padRender(); } });
 }
 // ---------- Sprints: micro sprints as lines on the T; PT anticipates the steps you'll need ----------
 let spr = null; // { list: [{ id, data }], open, busy: {}, msg, err }
@@ -3497,20 +3507,13 @@ $('padList').addEventListener('click', async e => {
   } catch (err) { toast('Could not change that: ' + (err.message || err), true); }
   P.busy = false; padRender(); const q = $('padList').querySelector('.pkq'); if (q && P.q) q.dispatchEvent(new Event('input', { bubbles: true }));
 }, true);
-$('padList').addEventListener('input', e => { const q = e.target.closest('.pnq'); if (!q) return; padNoteQ = q.value; const v = q.value.trim().toLowerCase(); let any = false; $('padList').querySelectorAll('.pn').forEach(r => { r.hidden = !!v && !r.dataset.n.includes(v); any = any || !r.hidden; }); });
-$('padList').addEventListener('click', async e => {
-  const b = e.target.closest('[data-pn]'); if (!b || !padData?.notes || !user) return; e.preventDefault(); e.stopPropagation();
-  const a = b.dataset.pn, id = b.dataset.id, x = padData.notes.find(n => n.id === id); if (!x) return;
-  if (a !== 'del') padNoteDel = '';
-  if (a === 'edit') { padEdit = { k: 'notes', id }; padRender(); const t = $('padList').querySelector('.pnedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } return; }
-  if (a === 'copy') { try { await navigator.clipboard.writeText(noteText(x)); toast('Note copied ✓', false, 1500); } catch { toast('Could not copy that note.', true); } return; }
-  if (a === 'del' && padNoteDel !== id) { padNoteDel = id; b.textContent = 'Tap again to delete'; b.classList.add('sure'); setTimeout(() => { if (padNoteDel === id) { padNoteDel = ''; b.textContent = 'Delete'; b.classList.remove('sure'); } }, 4000); return; }
-  b.disabled = true;
-  try {
-    if (a === 'pin') { const r = await supabase.from('memopad_notes').update({ pinned: !x.pinned }).eq('id', id).eq('user_id', user.id); if (r.error) throw r.error; x.pinned = !x.pinned; padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); toast(x.pinned ? 'Pinned to the top ✓' : 'Unpinned', false, 1500); }
-    if (a === 'del') { const r = await supabase.from('memopad_notes').delete().eq('id', id).eq('user_id', user.id); if (r.error) throw r.error; padNoteDel = ''; padData.notes = padData.notes.filter(n => n.id !== id); toast('Note deleted', false, 1500); }
-    padRender();
-  } catch (err) { b.disabled = false; toast('Could not change that note: ' + (err.message || err), true); }
+// notes search filters as you type (title and every word inside); a row opens the note
+$('padList').addEventListener('input', e => { const q = e.target.closest('.pnq'); if (!q) return; padNoteQ = q.value; const v = q.value.trim().toLowerCase(); let any = false;
+  $('padList').querySelectorAll('.pngroup').forEach(g => { let n = 0; g.querySelectorAll('.pnrow').forEach(r => { r.hidden = !!v && !r.dataset.n.includes(v); if (!r.hidden) n++; }); g.hidden = !n; any = any || !!n; });
+  const none = $('padList').querySelector('.pnnone'); if (none) none.hidden = any || !padData?.notes?.length; });
+$('padList').addEventListener('click', e => {
+  const b = e.target.closest('[data-open]'); if (!b || !padData?.notes || !user) return; e.preventDefault(); e.stopPropagation();
+  noteOpenEd(b.dataset.open);
 }, true);
 // Eisenhower: hold the grip and drag a task into a box. A tap on the grip shows the four boxes to choose from instead.
 let eDrag = null;
@@ -3650,11 +3653,6 @@ $('padList').addEventListener('submit', async e => {
   if (sa && spr?.list) { const inp = sa.querySelector('input'), text = inp.value.trim(); const x = spr.list.find(y => y.id === sa.dataset.id); if (!text || !x) return; const t = x.data.tasks || (x.data.tasks = []); const at = t.findIndex(y => y.draft); t.splice(at < 0 ? t.length : at, 0, { text: text.slice(0, 160) }); inp.value = ''; padRender(); $('padList').querySelector(`.spadd[data-id="${x.id}"] input`)?.focus({ preventScroll: true }); await sprSave(x); return; }
   const sf = e.target.closest('.padadd[data-k="sprint"]');
   if (sf && spr?.list) { const inp = sf.querySelector('input'), text = inp.value.trim(); if (!text) return; inp.disabled = true; try { await sprCreate(text.slice(0, 120)); inp.value = ''; } catch (err) { toast('Could not start the sprint: ' + (err.message || err), true); } inp.disabled = false; return; }
-  const ne = e.target.closest('.pnedit');
-  if (ne && padData?.notes && user) { const t = ne.querySelector('textarea'); if (!t.value.trim()) return; t.disabled = true;
-    try { await noteSave(ne.dataset.id, t.value); padEdit = null; padRender(); toast('Note saved ✓', false, 1500); } catch (err) { t.disabled = false; toast('Could not save that note: ' + (err.message || err), true); } return; }
-  if (e.target.closest('.pnbox')) { padMicStop(); const t = e.target.querySelector('textarea'); if (!t.value.trim() || !padData?.notes || !user) return; t.disabled = true;
-    try { await noteSave(null, t.value); t.value = ''; padNoteQ = ''; padRender(); toast('Note saved ✓', false, 1500); } catch (err) { t.disabled = false; toast('Could not save that note: ' + (err.message || err), true); } return; }
   const ed = e.target.closest('.padedit');
   if (ed && padData && user) {
     const inp = ed.querySelector('input'), text = inp.value.trim().slice(0, 500), k = ed.dataset.k, id = ed.dataset.id; if (!text) return; inp.disabled = true;

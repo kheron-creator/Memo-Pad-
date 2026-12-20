@@ -17,7 +17,7 @@ import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, pt
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
-import { noteFull, notePreview } from './notetext.js';
+import { noteFull, notePreview, notePaths, photoUrls } from './notetext.js';
 
 const $ = id => document.getElementById(id);
 const audio = $('audio');
@@ -2654,11 +2654,12 @@ const NOTE_NEW = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
 let noteHay = new Map(); // note id -> lowercase searchable text (rebuilt when a note changes)
 const noteHayOf = x => { const k = x.id + '|' + x.updated_at; let h = noteHay.get(k); if (h == null) { h = (x.title + '\n' + noteFull(x)).toLowerCase(); noteHay.set(k, h); } return h; };
 function noteRow(x) {
-  const pv = notePreview(x);
-  return `<button type="button" class="pnrow${x.id === padNewQ ? ' new' : ''}" data-open="${x.id}" data-n="${esc(noteHayOf(x))}"><span class="pnt">${esc(x.title || 'New note')}</span><span class="pnsub"><span class="pnd">${noteWhen(x)}</span><span class="pnp">${esc(pv || 'No additional text')}</span></span></button>`;
+  const pv = notePreview(x), ph = notePaths(x)[0];
+  return `<button type="button" class="pnrow${ph ? ' ph' : ''}${x.id === padNewQ ? ' new' : ''}" data-open="${x.id}" data-n="${esc(noteHayOf(x))}"><span class="pnt">${esc(x.title || 'New note')}</span><span class="pnsub"><span class="pnd">${noteWhen(x)}</span><span class="pnp">${esc(pv || (ph ? 'Photo' : 'No additional text'))}</span></span>${ph ? `<img class="pnimg" data-path="${esc(ph)}" alt="">` : ''}</button>`;
 }
 function notesPart() {
   const N = padData.notes;
+  if (N?.some(x => notePaths(x).length)) setTimeout(noteThumbs, 0);
   if (N && !noteEd) setTimeout(() => import('./noteeditor.js').then(m => { noteEd = noteEd || m; }, () => {}), 400); // warm up the editor
   if (!N) return padH('Notes') + `<div class="pempty">Notes need a one-time setup in Supabase before they can save. ${/relation|does not exist|schema cache|not find/i.test(padData.notesErr) ? '' : esc(padData.notesErr)}</div>`;
   const q = padNoteQ.trim().toLowerCase(), shown = q ? N.filter(x => noteHayOf(x).includes(q)) : N, pins = shown.filter(x => x.pinned), rest = shown.filter(x => !x.pinned);
@@ -2667,6 +2668,11 @@ function notesPart() {
     + (shown.length ? group('Pinned', pins) + group(pins.length ? 'Notes' : `Notes · ${N.length}`, rest)
       : `<div class="pempty">${N.length ? 'No notes match that.' : 'Jot down anything you want to come back to: a how-to, an idea, a list. Tap ✎ to start a note.'}</div>`)
     + `<div class="pempty pnnone" hidden>No notes match that.</div>`;
+}
+// photo thumbnails on note rows (signed links, fetched together)
+async function noteThumbs() {
+  const ims = [...$('padList').querySelectorAll('img.pnimg[data-path]:not([src])')]; if (!ims.length) return;
+  const map = await photoUrls(supabase, ims.map(i => i.dataset.path)); ims.forEach(i => { if (map[i.dataset.path]) i.src = map[i.dataset.path]; else i.remove(); });
 }
 // open a note in the full-screen editor (loaded on first use)
 let noteEd = null;

@@ -74,7 +74,7 @@ export default async function handler(req, res) {
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
   const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : 'chat';
-  const pad = s(JSON.stringify(b?.pad || {}), 9000);
+  const pad = s(JSON.stringify(b?.pad || {}), 14000);
   const now = s(b?.now, 40);
   let messages;
   const entries = s(JSON.stringify(Array.isArray(b?.entries) ? b.entries.slice(0, 220) : []), 24000);
@@ -117,6 +117,7 @@ export default async function handler(req, res) {
     messages = hist;
   }
   const talkExtra = `\nYou are having a real back-and-forth conversation with the person, often about their own entries.
+- pad.day_thread is their day so far as a timeline (time · kind · text). When they ask how their day went or for feedback on it, use it: where their time and energy went (which areas got entries, which got none), gaps between entries, what is missing (pillars, gratitude, reflection, rest), one thing to celebrate and one next thing to do now. Keep it short.
 - Read their pad and recent entries closely. When it helps, mention specific things they wrote (their words, briefly quoted), notice patterns across days, and celebrate wins.
 - Reflect back what you hear, then ask ONE gentle, open follow-up question at a time. Help them upcycle frustrations into useful insights and a small next step.
 - Layout: what you say first (short sentences), and your one question LAST, as its own sentence, so the app can show it on its own line.

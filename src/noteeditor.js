@@ -38,8 +38,8 @@ export async function openNote(note, ctx) {
   el.className = 'ned'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note');
   el.innerHTML = `<header class="nedtop"><button type="button" class="nedback" aria-label="Back to notes">${I.back}<span>Notes</span></button><span class="nedstat"></span>
       <button type="button" class="nedic nedpin${note?.pinned ? ' on' : ''}" aria-label="Pin">${I.pin}</button><button type="button" class="nedic nedmore" aria-label="More">${I.more}</button></header>
-    <div class="nedmenu" hidden><button type="button" data-m="copy">Copy text</button><button type="button" data-m="del" class="neddel">Delete note</button></div>
-    <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div></div>
+    <div class="nedmenu" hidden></div>
+    <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}</div>
     <div class="nedfmt" hidden>
       <div class="nfrow nfst"><button type="button" data-f="h1">Title</button><button type="button" data-f="h2">Heading</button><button type="button" data-f="h3">Subheading</button><button type="button" data-f="p">Body</button></div>
       <div class="nfrow nfmk"><button type="button" data-f="bold"><b>B</b></button><button type="button" data-f="italic"><i>I</i></button><button type="button" data-f="underline"><u>U</u></button><button type="button" data-f="strike"><s>S</s></button><button type="button" data-f="quote" aria-label="Quote">❝</button></div>
@@ -49,7 +49,7 @@ export async function openNote(note, ctx) {
   document.documentElement.classList.add('nedon');
   const $ = s => el.querySelector(s);
   const when = d => d ? new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  $('.nedwhen').textContent = note ? when(note.updated_at || note.created_at) : when(new Date());
+  const whenTxt = note ? when(note.updated_at || note.created_at) : when(new Date());
 
   let c = null;
   const ed = new Editor({
@@ -67,7 +67,18 @@ export async function openNote(note, ctx) {
       handleDrop: (v, e) => { const fs = imgFiles(e.dataTransfer?.files); if (!fs.length) return false; e.preventDefault(); addPhotos(c, fs); return true; },
     },
   });
-  c = cur = { ed, el, note: note ? { ...note } : null, ctx, dirty: false, timer: 0, saving: null, delArm: 0, ups: new Set() };
+  c = cur = { ed, el, note: note ? { ...note } : { pinned: false, folder: ctx.folder || null, tags: [] }, ctx, dirty: false, timer: 0, saving: null, delArm: 0, ups: new Set() };
+  const escT = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  // date, and which folder it's in
+  c.head = () => { $('.nedwhen').innerHTML = escT(whenTxt) + (ctx.meta && c.note.folder ? ` · <span class="nedfold">${escT(c.note.folder)}</span>` : ''); };
+  // tags sit at the end of the note, like Notes: tap × to drop one, ＋ to add your own
+  c.tagsPaint = () => { const T = $('.nedtags'); if (!T) return; T.innerHTML = (c.note.tags || []).map(t => `<span class="nedtag">#${escT(t)}<button type="button" data-tx="${escT(t)}" aria-label="Remove tag">×</button></span>`).join('') + '<button type="button" class="nedtagadd" data-tadd="1">＋ Tag</button>'; };
+  // the ⋯ menu: copy, move to a folder, delete
+  c.menu = (page = 'main') => { const M = $('.nedmenu');
+    M.innerHTML = page === 'folders'
+      ? `<div class="nedmh">Move to folder</div>` + ['', ...ctx.folders()].map(f => `<button type="button" data-mf="${escT(f)}"${(c.note.folder || '') === f ? ' class="on"' : ''}>${f ? escT(f) : 'No folder'}</button>`).join('') + '<button type="button" data-mf="+">＋ New folder…</button>'
+      : `<button type="button" data-m="copy">Copy text</button>${ctx.meta ? '<button type="button" data-m="folder">Move to folder…</button>' : ''}<button type="button" data-m="del" class="neddel">Delete note</button>`; };
+  c.head(); c.tagsPaint(); c.menu();
 
   const stat = t => { $('.nedstat').textContent = t; };
   ed.on('update', () => { c.dirty = true; stat(''); clearTimeout(c.timer); c.timer = setTimeout(() => save(c), 900); });
@@ -98,7 +109,13 @@ export async function openNote(note, ctx) {
     if (f === 'strike') return void ch().toggleStrike().run();
     if (f === 'quote') return void ch().toggleBlockquote().run();
     if (e.target.closest('.nedback')) return void closeNote();
-    if (e.target.closest('.nedmore')) { $('.nedmenu').hidden = !$('.nedmenu').hidden; c.delArm = 0; $('.neddel').textContent = 'Delete note'; return; }
+    if (e.target.closest('.nedmore')) { c.menu(); $('.nedmenu').hidden = !$('.nedmenu').hidden; c.delArm = 0; return; }
+    if (e.target.closest('[data-tx]')) { const t = e.target.closest('[data-tx]').dataset.tx; return void meta(c, { tags: (c.note.tags || []).filter(x => x !== t) }); }
+    if (e.target.closest('[data-tadd]')) { const t = ctx.tagClean(prompt('Add a tag') || ''); if (t && !(c.note.tags || []).includes(t)) meta(c, { tags: [...(c.note.tags || []), t] }); return; }
+    if (e.target.closest('[data-m="folder"]')) return void c.menu('folders');
+    const mf = e.target.closest('[data-mf]')?.dataset.mf;
+    if (mf != null) { let f = mf; if (f === '+') { f = (prompt('New folder name') || '').trim().slice(0, 40); if (!f) return; ctx.addFolder(f); }
+      $('.nedmenu').hidden = true; meta(c, { folder: f || null }).then(ok => { if (ok) ctx.toast(f ? `Moved to ${f} ✓` : 'Taken out of its folder', false, 1500); }); return; }
     if (e.target.closest('.nedpin')) return void pin(c);
     const m = e.target.closest('[data-m]')?.dataset.m;
     if (m === 'copy') { navigator.clipboard.writeText(htmlToPlain(ed.getHTML())).then(() => ctx.toast('Note copied ✓', false, 1500), () => ctx.toast('Could not copy that note.', true)); $('.nedmenu').hidden = true; return; }
@@ -143,13 +160,23 @@ async function save(c) {
   c.saving = (async () => {
     const q = c.note?.id
       ? ctx.supabase.from('memopad_notes').update({ title, body, updated_at: now }).eq('id', c.note.id).eq('user_id', ctx.user.id)
-      : ctx.supabase.from('memopad_notes').insert({ user_id: ctx.user.id, title, body, pinned: !!c.note?.pinned });
+      : ctx.supabase.from('memopad_notes').insert({ user_id: ctx.user.id, title, body, pinned: !!c.note?.pinned, ...(ctx.meta ? { folder: c.note?.folder || null, tags: c.note?.tags || [] } : {}) });
     const r = await q.select(ctx.cols).single();
     if (r.error) throw r.error;
     const isNew = !c.note?.id; c.note = r.data; ctx.onSaved(r.data, isNew);
     if (st && cur === c) st.textContent = 'Saved';
   })().catch(err => { c.dirty = true; if (st) st.textContent = 'Not saved'; ctx.toast('Could not save that note: ' + (err.message || err), true); throw err; }).finally(() => { c.saving = null; });
   return c.saving;
+}
+
+// folder or tags changed: saved straight away for a saved note (without moving it up the list), or kept for the first save
+async function meta(c, patch) {
+  const old = { folder: c.note.folder, tags: c.note.tags };
+  Object.assign(c.note, patch); c.head(); c.tagsPaint();
+  if (!c.note.id) return true;
+  const r = await c.ctx.supabase.from('memopad_notes').update(patch).eq('id', c.note.id).eq('user_id', c.ctx.user.id).select(c.ctx.cols).single();
+  if (r.error) { Object.assign(c.note, old); c.head(); c.tagsPaint(); c.ctx.toast('Could not change that: ' + r.error.message, true); return false; }
+  c.note = r.data; c.ctx.onSaved(r.data, false); return true;
 }
 
 async function pin(c) {
@@ -188,7 +215,7 @@ function teardown(c) {
   window.visualViewport?.removeEventListener('resize', c.vv); window.visualViewport?.removeEventListener('scroll', c.vv);
   c.ed.destroy(); c.el.remove();
   document.documentElement.classList.remove('nedon');
-  c.ctx.onClosed?.();
+  c.ctx.onClosed?.(c.note);
 }
 
 // ---------- photos ----------

@@ -2646,13 +2646,14 @@ function todayPart() {
   // only Mind Sweep items scheduled for today (Kheron): not older ones carried over, not later ones
   const isToday = x => (x.on_date || '').slice(0, 10) === P.day;
   const open = P.sweep.filter(x => x.status === 'todo' && isToday(x)), got = P.sweep.filter(x => x.status !== 'todo' && isToday(x));
+  if (!spr && user) sprLoad(); const spd = spr?.list ? spDue(P.day) : [];
   const rated = PILLARS.filter(p => P.pillars[p] != null).length;
   return `<div class="tdhead"><b>${dayTitle()}</b><span>${P.trig.length ? `${td} of ${P.trig.length} triggers` : 'No triggers yet'}</span></div>`
     + (P.trig.length ? `<div class="ptbar tdbar"><i style="width:${Math.round(td / P.trig.length * 100)}%"></i></div>` : '')
     + `<div class="tdgrid${padBig.today ? ' hasbig' : ''}"><div class="lcard tdc${padBig.today === 'trig' ? ' big' : padBig.today ? ' shut' : ''}"><div class="phrow">${bigH('today:trig', 'Triggers', padBig.today === 'trig')}<button type="button" class="pkopen" data-pk="open" aria-label="Choose triggers from my list">＋</button></div>`
     + (P.trig.length ? P.trig.map(t => padRow('trig', t.id, t.name, t.done, t.times > 1 ? `<span class="pct">×${t.times}</span>` : '')).join('') : '<div class="pempty">Nothing planned. Add one below, or tap ＋ for your list.</div>')
-    + `</div><div class="lcard tdc${padBig.today === 'sweep' ? ' big' : padBig.today ? ' shut' : ''}"><div class="phrow">${bigH('today:sweep', `Mind Sweep · ${open.length}`, padBig.today === 'sweep')}<button type="button" class="pkopen" data-qadd="sweep" aria-label="Add to Mind Sweep">＋</button></div>`
-    + (open.map(x => sweepRow(x, false)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
+    + `</div><div class="lcard tdc${padBig.today === 'sweep' ? ' big' : padBig.today ? ' shut' : ''}"><div class="phrow">${bigH('today:sweep', `Mind Sweep · ${open.length + spd.filter(([, y]) => !y.done).length}`, padBig.today === 'sweep')}<button type="button" class="pkopen" data-qadd="sweep" aria-label="Add to Mind Sweep">＋</button></div>`
+    + (open.map(x => sweepRow(x, false)).join('') + spd.map(([x, y, i]) => spListRow(x, y, i, true)).join('') + got.map(x => sweepRow(x, true)).join('') || '<div class="pempty">Nothing scheduled for today.</div>')
     + `</div></div><div class="lcard tdadd"><div class="tdsw">${[['trig', 'Trigger'], ['sweep', 'Mind Sweep']].map(([k, n]) => `<button type="button" data-addk="${k}" class="${padAddK === k ? 'on' : ''}">${n}</button>`).join('')}${padAddK === 'trig' ? '<button type="button" class="tdql" data-pk="open">My list ›</button>' : ''}</div>${padAddK === 'trig' ? padAdd('trig', 'Add a trigger…').replace('<input ', '<input list="trigLib" ') : padAdd('sweep', 'Add to Mind Sweep…')}<datalist id="trigLib">${(P.lib || []).map(t => `<option value="${esc(t.name)}">`).join('')}</datalist></div>`
     + `<div class="lcard tdpil">${padH(`Six Pillars · ${rated ? `${rated} of 6 rated` : 'slide to rate 1 to 10'}`)}${pillarRows()}</div>`;
 }
@@ -2804,6 +2805,7 @@ function sweepPart() {
   const box = ([q, l, sub]) => { const items = open.filter(x => x.priority === q), big = padBig.eis === q, shut = padBig.eis && !big;
     return `<div class="ebox eq-${q}${big ? ' big' : ''}${shut ? ' shut' : ''}" data-q="${q}"><button type="button" class="eh" data-big="eis:${q}" aria-expanded="${big}"><b>${l}${shut ? ` <i class="ebn">${items.length}</i>` : ''}</b>${shut ? '' : `<small>${sub}</small>`}<span class="bigi" aria-hidden="true">${big ? '⤡' : '⤢'}</span></button>${shut ? '' : items.map(eisItem).join('') || '<div class="edrop">Drop here</div>'}</div>`; };
   return padAdd('sweep', 'Add to Mind Sweep…')
+    + spSweepPart()
     + (open.length >= 2 ? `<button type="button" class="swspr" data-spgo="1">✦ Turn these into micro sprints</button>` : '')
     + `<div class="phrow">${padH(`Eisenhower · ${open.length - loose.length} sorted`)}</div><div class="emx${padBig.eis ? ' hasbig' : ''}">${EIS.map(box).join('')}</div>`
     + `<div class="eloose" data-q="">${padH(`To sort · ${loose.length}`)}${loose.map(x => `<div class="erow">${sweepRow(x, false)}${gripBtn(x.id)}</div>${eisChoices(x)}`).join('') || '<div class="pempty">Everything is sorted. Lovely.</div>'}</div>`
@@ -2956,7 +2958,43 @@ function sprStep(x, y, i, t, flat) {
     : `<div class="spst spm spr${msDone(t, i) ? ' done' : ''}" data-id="${x.id}" data-i="${i}"><span class="spk">◆</span>${spIn(x, y, i)}${spCount(t, i)}</div>`;
   return y.draft
     ? `<button type="button" class="spst dr${i && t.slice(0, i).some(z => z.cp) ? ' in' : ''}" data-sp="keep" data-id="${x.id}" data-i="${i}"><span class="spk">✦</span><span class="spx">${esc(y.text)}${y.mins ? ` <small>· ${y.mins} min</small>` : ''}</span><small class="spg">tap to keep</small></button>`
-    : `<div class="spst spr${y.done ? ' done' : ''}${!flat && t.slice(0, i).some(z => z.cp) ? ' in' : ''}${!y.done && i === spNext(t) ? ' next' : ''}${spr.rise === x.id + ':' + i ? ' rise' : ''}" data-id="${x.id}" data-i="${i}"><button type="button" class="ptk" data-sp="tick" data-id="${x.id}" data-i="${i}" aria-label="${y.done ? 'Untick' : 'Tick'}"></button>${spIn(x, y, i)}${y.mins ? `<small class="spmn">${y.mins} min</small>` : ''}</div>`;
+    : `<div class="spst spr${y.done ? ' done' : ''}${!flat && t.slice(0, i).some(z => z.cp) ? ' in' : ''}${!y.done && i === spNext(t) ? ' next' : ''}${spr.rise === x.id + ':' + i ? ' rise' : ''}" data-id="${x.id}" data-i="${i}"><button type="button" class="ptk" data-sp="tick" data-id="${x.id}" data-i="${i}" aria-label="${y.done ? 'Untick' : 'Tick'}"></button>${spIn(x, y, i)}${y.mins ? `<small class="spmn">${y.mins} min</small>` : ''}${spDateChip(x, y, i)}</div>`;
+}
+// ---------- sprint steps with dates, pins and a list view (Kheron: treat sprint steps like Mind Sweep tasks) ----------
+const spDayLbl = d => { const t = dayOf(); return d === t ? 'Today' : d === dayShift(t, 1) ? 'Tomorrow' : d === dayShift(t, -1) ? 'Yesterday' : padDay(d); };
+// a little 📅 chip; the real date input sits invisibly on top so a tap opens the phone's date picker
+const spDateChip = (x, y, i) => `<label class="spdl${y.date ? ' on' : ''}${y.date && !y.done && y.date < dayOf() ? ' late' : ''}" title="Schedule this step"><span>${y.date ? '📅 ' + esc(spDayLbl(y.date)) : '📅'}</span><input type="date" class="spdate" data-id="${x.id}" data-i="${i}" value="${y.date || ''}" aria-label="Schedule this step"></label>`;
+// one plain row for lists (sprint list view, Mind Sweep): tick circle, words, sprint name, date chip
+function spListRow(x, y, i, showName) {
+  return `<div class="spst splr${y.done ? ' done' : ''}" data-id="${x.id}" data-i="${i}"><button type="button" class="ptk" data-sp="tick" data-id="${x.id}" data-i="${i}" aria-label="${y.done ? 'Untick' : 'Tick'}"></button><span class="spx">${esc(y.text || '')}${showName ? `<small class="spfrom">◆ ${esc(x.data.name || 'Sprint')}</small>` : ''}</span>${spDateChip(x, y, i)}</div>`;
+}
+const spActive = () => (spr?.list || []).filter(x => x.data.status !== 'done' && x.data.status !== 'idea').sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0));
+// steps scheduled for a day (and overdue ones when that day is today)
+function spDue(day) {
+  const today = dayOf(), out = [];
+  for (const x of spActive()) (x.data.tasks || []).forEach((y, i) => { if (y.cp || y.draft || !y.date) return; if (y.date === day || (day === today && !y.done && y.date < today)) out.push([x, y, i]); });
+  return out;
+}
+// every sprint as a drop-down: tap a name to open it (several can be open), pin to keep it at the top
+function spDropList(where) {
+  const L = spActive(); if (!L.length) return '<div class="pempty">No sprints on the go.</div>';
+  const op = spr.drops || (spr.drops = new Set());
+  return L.map(x => { const d = x.data, t = d.tasks || [], w = spWork(d), n = w.filter(spDone).length, on = op.has(x.id);
+    const rows = t.map((y, i) => [y, i]).filter(([y]) => !y.cp && !y.draft);
+    const todo = rows.filter(([y]) => !y.done), got = rows.filter(([y]) => y.done);
+    return `<div class="spdd${on ? ' on' : ''}${d.pinned ? ' pin' : ''}"><div class="spddh"><button type="button" class="spddn" data-sp="drop" data-id="${x.id}" aria-expanded="${on}"><i aria-hidden="true">${on ? '▾' : '▸'}</i><span>${esc(d.name || 'Untitled sprint')}</span><em>${n} / ${w.length}</em></button><button type="button" class="sppin${d.pinned ? ' on' : ''}" data-sp="pin" data-id="${x.id}" aria-label="${d.pinned ? 'Unpin' : 'Pin'} sprint">📌</button></div>`
+      + (on ? `<div class="spsteps">${todo.map(([y, i]) => spListRow(x, y, i)).join('') || '<div class="pempty">No open steps.</div>'}${got.length ? `<div class="spddg">${got.length} done</div>` : ''}${where === 'sprints' ? `<button type="button" class="spmore" data-sp="toline" data-id="${x.id}">Open on the T ›</button>` : ''}</div>` : '')
+      + '</div>'; }).join('');
+}
+// Mind Sweep: sprint steps due that day, then every sprint as a drop-down list
+function spSweepPart() {
+  if (!user) return '';
+  if (!spr) { sprLoad(); return ''; }
+  if (!spr.list) return '';
+  const due = spDue(padData.day), all = spActive(); if (!all.length) return '';
+  return `<div class="spsweep">${due.length ? padH(`From your sprints · ${due.length}`) + due.map(([x, y, i]) => spListRow(x, y, i, true)).join('') : ''}`
+    + `<button type="button" class="spswall${spr.swAll ? ' on' : ''}" data-sp="swall" aria-expanded="${!!spr.swAll}"><i aria-hidden="true">${spr.swAll ? '▾' : '▸'}</i> Sprint tasks · ${all.length} sprint${all.length > 1 ? 's' : ''}</button>`
+    + (spr.swAll ? `<div class="spswlist">${spDropList('sweep')}</div>` : '') + '</div>';
 }
 // Reminders-style steps (Kheron): tap the words to edit, Enter makes a new step below, hold a row to drag it
 const spIn = (x, y, i) => `<input class="spin" data-id="${x.id}" data-i="${i}" value="${esc(y.text || '')}" maxlength="160" aria-label="Step" enterkeyhint="next" autocomplete="off">`;
@@ -2972,13 +3010,13 @@ function sprEditPart(x) {
 function sprCard(x) {
   const d = x.data, t = d.tasks || [], w = spWork(d), n = w.filter(spDone).length, open = spr.open === x.id, drafts = t.filter(y => y.draft).length, busy = spr.busy[x.id];
   const ms = spReal(d).filter(y => y.cp).length;
-  let h = `<div class="sp${open ? ' open' : ''}"><button type="button" class="sph" data-sp="open" data-id="${x.id}"><span>${esc(d.name || 'Untitled sprint')}</span><em>${n} / ${w.length}</em></button>${sprLine(d)}`;
+  let h = `<div class="sp${open ? ' open' : ''}"><button type="button" class="sph" data-sp="open" data-id="${x.id}"><span>${d.pinned ? '📌 ' : ''}${esc(d.name || 'Untitled sprint')}</span><em>${n} / ${w.length}</em></button>${sprLine(d)}`;
   if (open) {
     const ed = spr.edit === x.id;
     h += ed ? sprEditPart(x) : `<div class="spsteps">${t.map((y, i) => sprStep(x, y, i, t)).join('') || '<div class="pempty">No steps yet. Let PT lay out the line, or add your own.</div>'}</div>`;
     if (drafts) h += `<div class="spbtns"><button type="button" data-sp="keepall" data-id="${x.id}">Keep all ${drafts}</button><button type="button" data-sp="clear" data-id="${x.id}">Clear</button></div>`;
     h += `<form class="spadd" data-id="${x.id}"><input type="text" maxlength="160" placeholder="Add a step…" enterkeyhint="done" autocomplete="off" aria-label="Add a step"><button type="submit">Add</button></form>`;
-    h += `<div class="spbtns spedb"><button type="button" class="${ed ? 'spfin' : ''}" data-sp="edit" data-id="${x.id}">${ed ? 'Done editing ✓' : '✎ Edit steps'}</button></div>`;
+    h += `<div class="spbtns spedb"><button type="button" class="${ed ? 'spfin' : ''}" data-sp="edit" data-id="${x.id}">${ed ? 'Done editing ✓' : '✎ Edit steps'}</button><button type="button" class="sppin${d.pinned ? ' on' : ''}" data-sp="pin" data-id="${x.id}">📌 ${d.pinned ? 'Pinned' : 'Pin'}</button></div>`;
     if (ed) return h + '</div>';
     const lbl = !w.length ? '✦ Lay out the line with PT' : !ms ? '✦ Add milestones and missing steps' : '✦ Guess the steps I’ll need';
     h += `<div class="spbtns"><button type="button" class="spguess" data-sp="guess" data-id="${x.id}"${busy ? ' disabled' : ''}>${busy ? 'PT is thinking…' : lbl}</button>${w.length && n === w.length && !drafts ? `<button type="button" class="spfin" data-sp="finish" data-id="${x.id}">Finish sprint ✓</button>` : ''}</div>`;
@@ -3011,10 +3049,10 @@ function sprintsPart(chat = '') {
   if (!spr || (!spr.list && !spr.loading)) { if (user) sprLoad(); return chat + '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>'; }
   if (spr.loading && !spr.list) return '<div class="lcards"><div class="pempty">Loading your sprints…</div></div>';
   if (spr.err) return `<div class="lcards">${padH('Sprints')}<div class="pempty">Sprints need a one-time setup in Supabase before they can show. ${/relation|does not exist|schema cache|not find/i.test(spr.err) ? '' : esc(spr.err)}</div></div>`;
-  const act = spr.list.filter(x => x.data.status !== 'done' && x.data.status !== 'idea'), fin = spr.list.filter(x => x.data.status === 'done'), sw = spOpenSweep().length;
+  const act = spActive(), list = localStorage.getItem('mp.sprview') === 'list', fin = spr.list.filter(x => x.data.status === 'done'), sw = spOpenSweep().length;
   const msg = spr.msg || 'Think in sprints: one outcome, a few milestones along the line, and short tasks that get you to each one. Name a sprint and I’ll lay out the line.';
   return `<div class="sppt"><button type="button" class="sptalk${ptMiniOn() ? ' on' : ''}" aria-label="Chat with PT">PT</button><div>${esc(msg)}${sw ? `<div class="spbtns"><button type="button" class="spguess" data-sp="plan"${spr.planBusy ? ' disabled' : ''}>${spr.planBusy ? 'PT is thinking…' : `✦ Turn my Mind Sweep into sprints (${sw})`}</button></div>` : ''}</div></div>${chat}`
-    + `<div class="lcards">${sprPlanPart()}${padAdd('sprint', 'Start a new sprint…')}${padH(`The T · ${act.length} active`)}<div class="spt"></div>${act.map(sprCard).join('') || '<div class="pempty">No sprints on the go.</div>'}`
+    + `<div class="lcards">${sprPlanPart()}${padAdd('sprint', 'Start a new sprint…')}<div class="phrow spvw">${padH(list ? `Sprints · ${act.length} active` : `The T · ${act.length} active`)}<div class="spvsw">${[['line', 'The T'], ['list', 'List']].map(([k, l]) => `<button type="button" data-sp="view" data-v="${k}" class="${(list ? 'list' : 'line') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>${list ? spDropList('sprints') : `<div class="spt"></div>${act.map(sprCard).join('') || '<div class="pempty">No sprints on the go.</div>'}`}`
     + (fin.length ? `<details class="spfinished"><summary>${padH(`Finished · ${fin.length}`)}</summary>${fin.map(x => `<div class="spfn">✓ ${esc(x.data.name || '')}<button type="button" data-sp="reopen" data-id="${x.id}">Reopen</button></div>`).join('')}</details>` : '') + '</div>';
 }
 // merge PT's steps into the line: steps that match an existing one keep it (and its ticks); new ones arrive as drafts
@@ -3082,9 +3120,14 @@ $('padList').addEventListener('click', async e => {
   if (a === 'plan') { sprPlan(); return; }
   if (a === 'pstart') { sprStartPlan(b.dataset.id); return; }
   if (a === 'pskip') { sprSkipIdea(b.dataset.id); return; }
+  if (a === 'view') { localStorage.setItem('mp.sprview', b.dataset.v); padRender(); return; }
+  if (a === 'swall') { spr.swAll = !spr.swAll; padRender(); return; }
   if (a === 'pall') { const L = sprIdeas(); for (const x of L) await sprStartPlan(x.id, true); padRender(); toast(`${L.length} sprints started ✓`, false, 2000); return; }
   const x = spr.list.find(y => y.id === b.dataset.id); if (!x) return; const d = x.data, t = d.tasks || (d.tasks = []), i = +b.dataset.i;
   if (a === 'open') { spr.open = spr.open === x.id ? '' : x.id; padRender(); return; }
+  if (a === 'drop') { const S = spr.drops || (spr.drops = new Set()); S.has(x.id) ? S.delete(x.id) : S.add(x.id); padRender(); return; }
+  if (a === 'toline') { localStorage.setItem('mp.sprview', 'line'); spr.open = x.id; padRender(); return; }
+  if (a === 'pin') { d.pinned = !d.pinned; if (!d.pinned) delete d.pinned; padRender(); toast(d.pinned ? `Pinned: ${d.name} 📌` : 'Unpinned', false, 1300); await sprSave(x); return; }
   if (a === 'guess') { sprGuess(x); return; }
   if (a === 'tick') { const st = t[i]; if (!st || st.cp) return; await sprTick(x, st, true); return; }
   if (a === 'edit') { spr.edit = spr.edit === x.id ? '' : x.id; padRender(); return; }
@@ -3102,6 +3145,13 @@ $('padList').addEventListener('click', async e => {
   padEdit = null; padSec = 'sprints'; localStorage.setItem('mp.padsec', 'sprints'); $('padList').scrollTop = 0;
   if (!spr?.list) await sprLoad(); else padRender();
   sprPlan();
+}, true);
+$('padList').addEventListener('change', async e => {
+  const inp = e.target.closest('input.spdate'); if (!inp || !spr?.list) return; e.stopPropagation();
+  const x = spr.list.find(y => y.id === inp.dataset.id), st = x?.data.tasks?.[+inp.dataset.i]; if (!st) return;
+  const was = st.date; if (inp.value) st.date = inp.value; else delete st.date; padRender(); await sprSave(x);
+  if (st.date) undoToast(`Scheduled for ${spDayLbl(st.date)} · shows in Mind Sweep`, async () => { if (was) st.date = was; else delete st.date; padRender(); await sprSave(x); });
+  else toast('Date removed', false, 1200);
 }, true);
 $('padList').addEventListener('change', async e => {
   const inp = e.target.closest('.sped input'); if (!inp || !spr?.list) return;
@@ -3156,10 +3206,10 @@ async function spHoldEnd(ev) {
   const rest = t.map((_, k) => k).filter(k => !shown.includes(k));
   x.data.tasks = [...shown, ...rest].map(k => t[k]).filter(Boolean); padRender(); await sprSave(x); toast('Moved ✓', false, 900);
 }
-$('padList').addEventListener('touchstart', e => { const row = e.target.closest('.spsteps:not(.spsw) > .spr'); if (!row || e.touches.length > 1 || e.target.closest('.ptk')) return; const p = e.touches[0]; spHoldStart(row, p.clientX, p.clientY, 'touch'); }, { capture: true, passive: true });
+$('padList').addEventListener('touchstart', e => { const row = e.target.closest('.spsteps:not(.spsw) > .spr'); if (!row || e.touches.length > 1 || e.target.closest('.ptk,.spdl')) return; const p = e.touches[0]; spHoldStart(row, p.clientX, p.clientY, 'touch'); }, { capture: true, passive: true });
 window.addEventListener('touchmove', e => { if (spHold) spHoldMove(e.touches[0].clientX, e.touches[0].clientY, e); }, { capture: true, passive: false });
 window.addEventListener('touchend', e => { if (spHold) spHoldEnd(e); }, true); window.addEventListener('touchcancel', e => { if (spHold) spHoldEnd(e); }, true);
-$('padList').addEventListener('mousedown', e => { const row = e.target.closest('.spsteps:not(.spsw) > .spr'); if (!row || e.button || e.target.closest('.ptk')) return; spHoldStart(row, e.clientX, e.clientY, 'mouse'); }, true);
+$('padList').addEventListener('mousedown', e => { const row = e.target.closest('.spsteps:not(.spsw) > .spr'); if (!row || e.button || e.target.closest('.ptk,.spdl')) return; spHoldStart(row, e.clientX, e.clientY, 'mouse'); }, true);
 window.addEventListener('mousemove', e => { if (spHold?.kind === 'mouse') spHoldMove(e.clientX, e.clientY, e); }, true);
 window.addEventListener('mouseup', e => { if (spHold?.kind === 'mouse') spHoldEnd(e); }, true);
 $('padList').addEventListener('contextmenu', e => { if (e.target.closest('.spsteps:not(.spsw) > .spr')) e.preventDefault(); }, true);

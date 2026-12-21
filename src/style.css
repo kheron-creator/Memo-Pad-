@@ -1952,3 +1952,37 @@ html.nedon,html.nedon body{overflow:hidden}
 .calwk.on>span{background:#E10195}.pcalpage .calwk>span{background:#0d0b10}
 .pcal{max-height:92dvh;overflow-y:auto}
 .pcal .pcalwins{margin:0}
+/* Journal tab (21 Dec): ring + practice toggles, All / toggled-on, drop-down groups, PT chat at the bottom */
+.jtop{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+.wkring{position:relative;width:124px;height:124px;flex:none}
+.wkmid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.wkmid b{font-family:Poppins,sans-serif;font-size:22px;line-height:1;color:#fff}.wkmid span{font-size:12px;color:#a1a1aa;margin-top:3px}
+.jchips{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.jchip{min-height:38px;border-radius:999px;border:1.5px solid var(--jc);background:none;color:var(--jc);font-weight:600;font-size:14px;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jchip.on{background:var(--jc);color:#000}
+.jchip.jnew{border:1.5px dashed #52525b;color:#a1a1aa}
+.jview{display:flex;gap:4px;background:#111114;border-radius:999px;padding:4px;margin:0 0 12px}
+.jview button{flex:1;border:0;background:none;color:#a1a1aa;border-radius:999px;padding:8px 6px;font-size:14px;min-height:36px}
+.jview button.on{background:#2a2a30;color:#fff;font-weight:700}
+.jgroups{display:flex;flex-direction:column;gap:10px}
+.jgrp{border-radius:16px;background:#0e0e11;border:1px solid #1f1f24;overflow:hidden}
+.jgh{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-left:4px solid var(--jc);padding:12px 13px;color:#fff;text-align:left;min-height:48px}
+.jgh b{font-family:Poppins,sans-serif;font-size:15.5px;color:var(--jc);flex:1}
+.jdot{width:9px;height:9px;border-radius:50%;background:var(--jc);box-shadow:0 0 6px var(--jc);flex:none}
+.jn{font-size:13px;color:#a1a1aa}.jcv{color:#a1a1aa;font-size:13px;width:14px;text-align:center}
+.jgb{border-left:4px solid color-mix(in srgb,var(--jc) 35%,transparent);padding:4px 10px 10px}
+.jgb .pq,.jgb .pj{border-top:1px solid #1a1a1f}
+.jgb small{display:block;font-size:12px;color:#8e8e99;margin-top:2px}
+.jadd{background:none;border:0;color:var(--jc);font-weight:600;font-size:14px;padding:10px 4px 2px;min-height:40px}
+.jaddf{margin-top:8px}
+.jpt{margin-top:16px;padding-bottom:8px}
+.jsheet{display:flex;flex-direction:column;gap:12px;background:#141417;border:1px solid #2a2a30;border-radius:22px;padding:16px;margin:0 0 12px}
+.jsheet b{font-family:Poppins,sans-serif;font-size:17px}
+.jsheet input{border:1px solid #FFB000;background:#0c0c0f;color:#fff;border-radius:14px;padding:12px;font-size:16px}
+.jsw{display:flex;gap:10px}.jsw button{width:32px;height:32px;border-radius:50%;border:0;padding:0}.jsw button.on{outline:2px solid #fff;outline-offset:2px}
+.jsugs{display:flex;flex-wrap:wrap;gap:7px}.jsugs button{border:1px solid #3f3f46;background:none;color:#d4d4d8;border-radius:999px;padding:6px 12px;font-size:14px;min-height:34px}
+.jsheet p{margin:0;font-size:14px;line-height:1.35}
+.jsheet .jview{margin:0}
+.jsbtns{display:flex;gap:8px}.jsbtns button{flex:1;border-radius:999px;padding:12px;font-size:15px;font-weight:700;border:1px solid #3f3f46;background:none;color:#fff}
+.jsbtns .go{background:#25DD5F;border-color:#25DD5F;color:#000}
+.jgb .pq.rr .pqt .rin{flex:1 1 100%;width:100%}

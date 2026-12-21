@@ -311,7 +311,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   $('ybLoad').onclick = () => { const u = $('ybUrl').value.trim(); if (!parseYt(u)) { toast('Paste a YouTube link, like youtube.com/watch?v=…', true); return; } choose('yt:' + u); };
   $('ybStop').onclick = () => choose(null);
   $('beatBtn').onclick = () => { graph(); render(); $('beatDlg').classList.add('open'); };
-  $('beatDone').onclick = () => $('beatClose').click();
+  if ($('beatDone')) $('beatDone').onclick = () => $('beatClose').click();
   $('beatClose').onclick = () => { $('beatDlg').classList.remove('open'); tidying = false; if (editing) { const p = myPl(editing), n = $('bplName')?.value.trim(); if (p && n) p.name = n.slice(0, 40); editing = null; store(st); } };
   $('beatDlg').addEventListener('click', e => { if (e.target.id === 'beatDlg') { $('beatDlg').classList.remove('open'); tidying = false; if (editing) { editing = null; store(st); } } if (onSheetClick(e)) return; const b = e.target.closest('[data-beat]'); if (b) { if (b.dataset.name) { st.ytNames = { ...(st.ytNames || {}), [b.dataset.beat.slice(3)]: b.dataset.name.slice(0, 60) }; store(st); } if (tidying) return removeBeat(b.dataset.beat); if (editing && !b.dataset.beat.startsWith('yt:')) return togglePl(b.dataset.beat); choose(b.dataset.beat || null); } });
   $('beatVol').oninput = e => { setVol(+e.target.value / 100); $('beatVolTxt').textContent = e.target.value + '%'; };

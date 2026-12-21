@@ -1916,3 +1916,39 @@ html.nedon,html.nedon body{overflow:hidden}
 .nedpicklist button{background:none;border:0;color:#fff;font:inherit;font-size:16px;text-align:left;padding:11px 8px;border-radius:10px}
 .nedpicklist button:hover,.nedpicklist button:focus{background:#ffffff10}
 .nedpickno{color:var(--mute);padding:10px 8px}
+/* calendar command centre: big Wins ring (C) on top of the ring calendar (F), PT line, plan, insights */
+.calpt{display:flex;gap:6px;align-items:flex-start;width:100%;border:0;background:none;padding:2px 2px 0;text-align:left;color:#f3b6d8;font:500 13.5px/1.35 Poppins,sans-serif;cursor:pointer}
+.calpt span{color:#d9c7d1}
+.calring{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 0}
+.calarr{width:38px;height:38px;border-radius:50%;border:1px solid #E1019544;background:none;color:#ff8fcf;font-size:22px;cursor:pointer}
+.calbig{position:relative;width:132px;height:132px;border:0;border-radius:50%;padding:5px;background:conic-gradient(#E10195 0 var(--p),#2a2a32 0);box-shadow:0 0 26px #E1019577;cursor:pointer;touch-action:pan-y;transition:box-shadow .3s}
+.calbig.full{box-shadow:0 0 34px #E10195cc}
+.calbig>span{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#0d0b10;box-shadow:inset 0 0 18px #E1019544}
+.calbig small{font-size:11.5px;color:#f3b6d8;font-weight:600}
+.calbig b{font:800 42px/1.05 Poppins,sans-serif;color:#ff8fcf;text-shadow:0 0 14px #E10195}
+.calbig i{font-style:normal;font-size:12.5px;color:#f3b6d8;font-weight:600}
+.calbig .calfl{position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);font-style:normal;font-size:12px;font-weight:700;background:#2a1020;border:1px solid #E1019577;color:#ffd0e8;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.calbig.plan{background:conic-gradient(#ff8fcf 0 var(--p),#2a2a32 0);box-shadow:0 0 18px #E1019544}
+.calbig.plan>span{background:repeating-conic-gradient(#0d0b10 0 8deg,#120d12 8deg 16deg)}
+.calsub{text-align:center;color:#f3b6d8;font-size:13px;margin:6px 0 2px}
+.calmon{text-align:center;color:#a9a2a8;font-size:12.5px;line-height:1.5}.calmon b{color:#F2F2F5}
+.calmon button{border:0;background:none;color:#ff8fcf;font:600 12.5px Poppins,sans-serif;padding:0;cursor:pointer}
+.pcd.pcr .pcpil{position:absolute;left:50%;bottom:1px;width:5px;height:5px;border-radius:50%;transform:translateX(-50%)}
+.pcd.pcr.best::after{content:'★';position:absolute;top:-3px;right:-1px;font-size:10px;color:#ffd27a;text-shadow:0 0 6px #ffb000}
+.calacts{display:flex;flex-wrap:wrap;gap:6px}
+.calacts button{flex:1 1 auto;min-height:40px;padding:0 12px;border-radius:999px;border:1px solid #E1019566;background:#1a0f17;color:#ffd0e8;font:600 13px Poppins,sans-serif;cursor:pointer}
+.calacts button.on{background:#E10195;color:#fff}
+.caltodo{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto}
+.caltodo small{color:#9A9AA6;font-size:12px}
+.caltodo button{text-align:left;border:1px solid #2E2E38;background:#1B1B23;color:#F2F2F5;border-radius:12px;padding:9px 12px;font:500 14px Poppins,sans-serif;cursor:pointer}
+.calins{display:flex;flex-direction:column;gap:8px}
+.calins p{margin:0;color:#e9dfe5;font-size:14px;line-height:1.5}
+.calpat{color:#f3b6d8;font-size:13px;line-height:1.4}
+.calweek .ph{margin:0 0 6px}
+.calweek>div:last-child{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.calwk{aspect-ratio:1;border:0;border-radius:50%;padding:3px;background:conic-gradient(#ff8fcf 0 var(--p),#2a2a32 0);cursor:pointer}
+.calwk small,.calwk b{display:block;color:#f3b6d8;line-height:1.1}.calwk small{font-size:10px}.calwk b{font:700 13px Poppins,sans-serif;color:#fff}
+.calwk>span{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;background:#15151C}
+.calwk.on>span{background:#E10195}.pcalpage .calwk>span{background:#0d0b10}
+.pcal{max-height:92dvh;overflow-y:auto}
+.pcal .pcalwins{margin:0}

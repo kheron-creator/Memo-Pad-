@@ -2658,9 +2658,11 @@ function donePart() {
       + (th.length > THREAD_SHOW ? `<button type="button" class="dnmore" data-dn="day">${threadAll ? 'Show less' : 'See the whole day'}</button>` : '')
       : '<div class="pempty">Tick a trigger or add a win and your day starts here.</div>')
     + '</div>';
-  const sw = `<div class="dnview" role="group" aria-label="Done list view">${[['wins', 'Wins'], ['clock', 'Clock']].map(([k, l]) => `<button type="button" data-dnview="${k}" aria-pressed="${view === k}" class="${view === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-  if (view === 'clock') return sw + padClock(th) + thread;
-  return sw + `<div class="lcards dnglow"><div class="dnring${bump ? ' bump' : ''}"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></div>`
+  // Wins ring and the 24-hour clock share one spot: tap it to flip between them (Kheron, 21 Dec: no switch buttons)
+  const dots = `<div class="dnflip" role="group" aria-label="Done list view">${[['wins', 'Wins'], ['clock', 'Clock']].map(([k, l]) => `<button type="button" data-dnview="${k}" aria-label="${l}" aria-pressed="${view === k}" class="${view === k ? 'on' : ''}"></button>`).join('')}</div>`;
+  const top = view === 'clock' ? padClock(th)
+    : `<button type="button" class="dnring${bump ? ' bump' : ''}" data-dnflip aria-label="${n} ${n === 1 ? 'win' : 'wins'} ${dayWord()}. Tap for the clock"><b>${n}</b><span>${n === 1 ? 'win' : 'wins'} ${dayWord()}</span></button>`;
+  return `<div class="lcards dnglow">${top}${dots}`
     + (wins.map(x => padText('done', x)).join('') || '<div class="pempty">Your first win today will show here.</div>')
     + (more > 0 ? `<button type="button" class="dnmore" data-dn="more">${doneAll ? 'Show fewer' : `Show ${more} more`}</button>` : '')
     + padAdd('done', 'Add a win…') + '</div>'
@@ -2685,11 +2687,12 @@ function padClock(th) {
 }
 // Done list: Wins view (pink glow ring + wins, the normal view) or Clock view (24-hour progress clock). Kheron, 19 Dec.
 const dnView = () => localStorage.getItem('mp.dnview') === 'clock' ? 'clock' : 'wins';
-$('padList').addEventListener('click', e => { const b = e.target.closest('[data-dnview]'); if (!b) return; e.stopPropagation(); localStorage.setItem('mp.dnview', b.dataset.dnview); padRender(); });
+const dnFlip = v => { localStorage.setItem('mp.dnview', v || (dnView() === 'clock' ? 'wins' : 'clock')); padRender(); };
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-dnview],[data-dnflip]'); if (!b || e.target.closest('[data-dcgo]')) return; e.stopPropagation(); dnFlip(b.dataset.dnview); });
+$('padList').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.dcdial[data-dnflip]')) { e.preventDefault(); dnFlip(); } });
 // keep the clock telling the time while it is on screen
 setInterval(() => { const el = document.querySelector('#padList .dclock'); if (!el || !padData || document.hidden) return; const th = dayThread(); const t = document.createElement('div'); t.innerHTML = padClock(th); if (t.firstElementChild) el.replaceWith(t.firstElementChild); }, 30000);
-$('padList').addEventListener('click', e => { const b = e.target.closest('[data-clook],[data-dcgo]'); if (!b) return; e.stopPropagation();
-  if (b.dataset.clook) { localStorage.setItem('mp.clook', b.dataset.clook); padRender(); return; }
+$('padList').addEventListener('click', e => { const b = e.target.closest('[data-dcgo]'); if (!b) return; e.stopPropagation();
   padEdit = null; padSec = b.dataset.dcgo; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; padRender(); });
 $('padList').addEventListener('submit', e => { const f = e.target.closest('.dnchat'); if (!f) return; e.preventDefault(); e.stopImmediatePropagation();
   const v = f.querySelector('input').value.trim(); if (v) ptPlan(v); });

@@ -87,11 +87,14 @@ export async function openNote(note, ctx) {
     const from = c.note.id ? all.filter(n => String(n.body || '').includes(`#note-${c.note.id}"`)) : [];
     const to = outIds.map(id => all.find(n => n.id === id)).filter(Boolean);
     const mine = new Set(ctx.tagsOf({ ...c.note, body: html }));
-    const seen = new Set([...from, ...to].map(n => n.id));
+    // notes that mention this note's title in their text without linking it (picked up automatically)
+    const tl = String(c.note.title || '').replace(/…$/, '').trim().toLowerCase(), linked = new Set([...from, ...to].map(n => n.id));
+    const ment = ctx.textOf && tl.length >= 4 ? all.filter(n => !linked.has(n.id) && ctx.textOf(n).toLowerCase().includes(tl)).slice(0, 8) : [];
+    const seen = new Set([...linked, ...ment.map(n => n.id)]);
     const rel = mine.size ? all.filter(n => !seen.has(n.id)).map(n => { const sh = ctx.tagsOf(n).filter(t => mine.has(t)); return { n, sh }; }).filter(x => x.sh.length).sort((a, b) => b.sh.length - a.sh.length || (a.n.updated_at < b.n.updated_at ? 1 : -1)).slice(0, 8) : [];
     const row = (n, sub) => `<button type="button" class="nedrow" data-go="${escT(n.id)}"><b>${escT(n.title || 'Untitled')}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
     const sec = (h, rows) => rows.length ? `<div class="nedrelh">${h}</div><div class="nedrell">${rows.join('')}</div>` : '';
-    R.innerHTML = sec('Linked from', from.map(n => row(n))) + sec('Links to', to.map(n => row(n))) + sec('Related notes', rel.map(x => row(x.n, x.sh.map(t => '#' + escT(t)).join(' ')))); };
+    R.innerHTML = sec('Linked from', from.map(n => row(n))) + sec('Links to', to.map(n => row(n))) + sec('Mentioned in', ment.map(n => row(n))) + sec('Related notes', rel.map(x => row(x.n, x.sh.map(t => '#' + escT(t)).join(' ')))); };
   // link picker: 🔗 or typing [[ shows your notes; picking one links it (or links the words you selected)
   c.pick = (fromBrackets) => { if (!ctx.notes) return; const P = $('.nedpick'), inp = P.querySelector('input'); c.pickBr = fromBrackets; c.pickSel = ed.state.selection;
     const list = () => { const q = inp.value.trim().toLowerCase(), N = ctx.notes().filter(n => n.id && n.id !== c.note.id && (!q || (n.title || '').toLowerCase().includes(q))).slice(0, 30);

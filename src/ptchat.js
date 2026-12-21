@@ -60,6 +60,8 @@ async function padExtra() {
     day_thread: (() => { try { return dayThread().slice(-40).map(x => `${new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${x.kind} · ${String(x.text).slice(0, 110)}`); } catch { return []; } })(),
   };
 }
+// your own Journal practices (Faith, Family…): PT tags entries that fit with #name
+function practiceNames() { try { return (JSON.parse(localStorage.getItem('mp.practices') || '[]') || []).map(x => String(x.name || '')).filter(Boolean).slice(0, 12); } catch { return []; } }
 export async function ptAsk(body) { return ask(body); }
 async function ask(body) {
   const { data } = await supabase.auth.getSession(); const tok = data?.session?.access_token;
@@ -553,7 +555,7 @@ async function talk(text) {
     const [memory, patterns] = await Promise.all([memLoad().then(memForPT).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
     const extra = await padExtra().catch(() => ({}));
     const check = memCheckDue(); if (check) localStorage.setItem(MEMCHECK, localDay());
-    r = await ask({ mode: 'talk', extra, entries, library: trigLib, memory, memCheck: check, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    r = await ask({ mode: 'talk', tab: h.target && h.target !== 'pt' ? h.target : '', practices: practiceNames(), extra, entries, library: trigLib, memory, memCheck: check, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
   convBusy = false; conv.push(m); convStick = true; rerender();

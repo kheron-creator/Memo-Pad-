@@ -1952,3 +1952,4 @@ html.nedon,html.nedon body{overflow:hidden}
 .calwk.on>span{background:#E10195}.pcalpage .calwk>span{background:#0d0b10}
 .pcal{max-height:92dvh;overflow-y:auto}
 .pcal .pcalwins{margin:0}
+.pcal .pcd,.pcalpage .pcd{touch-action:manipulation}

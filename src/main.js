@@ -2130,7 +2130,7 @@ async function quoteToPad(f, title) {
 const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars'], ['write', 'Journal']];
 // Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
 // Kheron (21 Dec): Journal, Reflect, Gratitude and Quotes live together in one tab, 'write' (labelled Journal), as toggles called practices
-const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['write', 'sprints', 'pillars', 'notes']];
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['write', 'sprints', 'notes']];
 const WK = ['gratitude', 'quotes', 'journal', 'reflections'], WK_N = { gratitude: 'Gratitude', quotes: 'Quotes', journal: 'Journal', reflections: 'Reflect' };
 const WK_C = { gratitude: '#25DD5F', quotes: '#E10195', journal: '#FFB000', reflections: '#5AA9FF' };
 let padWK = 'journal';

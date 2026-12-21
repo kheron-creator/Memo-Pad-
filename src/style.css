@@ -1952,6 +1952,7 @@ html.nedon,html.nedon body{overflow:hidden}
 .calwk.on>span{background:#E10195}.pcalpage .calwk>span{background:#0d0b10}
 .pcal{max-height:92dvh;overflow-y:auto}
 .pcal .pcalwins{margin:0}
+.pcal .pcd,.pcalpage .pcd{touch-action:manipulation}
 /* sprint steps with dates, pins, list view, Mind Sweep drop-down (Kheron) */
 .spdl{position:relative;flex:0 0 auto;display:inline-flex;align-items:center;min-width:30px;min-height:28px;justify-content:center;padding:0 8px;border-radius:999px;border:1px solid #2c2c33;color:#8a8a93;font-size:12px;white-space:nowrap;cursor:pointer;margin-left:auto}
 .spdl.on{border-color:#E1019566;color:#ff8fcf;background:#E101951a}.spdl.late{border-color:#EB710066;color:#f3b07a;background:#EB71001a}

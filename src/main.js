@@ -2426,7 +2426,7 @@ function calSheet() {
   // week ahead: next seven days as small plan rings (always on the full page; on Sunday and Monday in the sheet)
   const wd = new Date(t + 'T12:00:00').getDay(), wa = Array.from({ length: 7 }, (_, i) => dayShift(t, i + 1));
   const week = (C.full || wd === 0 || wd === 1) ? `<div class="calweek"><div class="ph">Week ahead</div><div>${wa.map(d => { const p = calPlanN(d); return `<button type="button" class="calwk${d === sel ? ' on' : ''}" data-cal="sel" data-d="${d}" style="--p:${Math.round(Math.min(1, p / CAL_FULL) * 360)}deg"><span><small>${new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })}</small><b>${p || '·'}</b></span></button>`; }).join('')}</div></div>` : '';
-  const go = `<div class="row pcalb"><button type="button" class="pcalgo" data-cal="go">Open ${sel === t ? 'today' : padDay(sel)}</button><button type="button" class="pcalx" data-cal="close">${C.full ? 'Back' : 'Close'}</button></div>`;
+  const go = `<div class="row pcalb"><button type="button" class="pcalgo" data-cal="thread">View ${sel === t ? 'today' : padDay(sel)} as a thread</button><button type="button" class="pcalx" data-cal="close">${C.full ? 'Back' : 'Close'}</button></div>`;
   if (C.full) return `<div class="pcalpage" role="dialog" aria-label="Calendar"><div class="pcalcard">${head}${pt}${ring}${month}${grid}</div>${day}${week}<div class="pcalcard">${ins}</div>${go}</div>`;
   return `<div class="pcalbg" data-cal="close"></div><div class="pcal" role="dialog" aria-label="Calendar"><div class="pcalgrab"></div>${head}${pt}${ring}${month}${grid}${day}${week}${ins}${go}</div>`;
 }
@@ -2464,6 +2464,14 @@ $('padList').addEventListener('click', async e => {
   if (!C) return; const sel = C.sel || padData.day;
   if (a === 'full') { C.full = !C.full; padRender(); return; }
   if (a === 'm') { calLoad(b.dataset.m); return; }
+  // double tap a day = open that day (Kheron); remembers the last tap for 380 ms
+  if (a === 'sel') { const now = Date.now(); if (calTap.d === b.dataset.d && now - calTap.t < 380) { calTap = {}; calStopVoice(); padCal = null; padGoDay(b.dataset.d); return; } calTap = { d: b.dataset.d, t: now }; }
+  if (a === 'thread') { // the day thread: its own My day tab, or on the Done list once My day is folded into it
+    const d = sel, sec = PAD_PAGES.flat().includes('day') ? 'day' : 'done'; calStopVoice(); padCal = null; padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec);
+    if (sec === 'done') threadAll = true;
+    padGoDay(d); $('padList').scrollTop = 0;
+    if (sec === 'done') { let n = 0; const seek = () => { const L = $('padList'), h = L && [...L.querySelectorAll('h4, .phh, .padh, b, summary, div')].find(el => !el.children.length && /as a thread/i.test(el.textContent)); if (h && padData?.day === d) L.scrollTo({ top: L.scrollTop + h.getBoundingClientRect().top - L.getBoundingClientRect().top - 8, behavior: 'smooth' }); else if (++n < 30) setTimeout(seek, 150); }; setTimeout(seek, 200); }
+    return; }
   if (a === 'sel' || a === 'day') { const d = a === 'day' ? dayShift(sel, +b.dataset.n) : b.dataset.d; C.sel = d; C.list = false; C.todo = false; if (d.slice(0, 7) !== C.m) calLoad(d.slice(0, 7)); else padRender(); return; }
   if (a === 'ring') { C.list = !C.list; padRender(); return; }
   if (a === 'go') { const d = sel; calStopVoice(); padCal = null; padGoDay(d); return; }
@@ -2500,6 +2508,7 @@ $('padList').addEventListener('click', async e => {
     if (d.slice(0, 7) !== padCal.m) calLoad(d.slice(0, 7)); else padRender(); }, true);
   $('padList').addEventListener('click', e => { if (padCal?.swiped && Date.now() - padCal.swiped < 400 && e.target.closest('.calbig')) { e.stopPropagation(); padCal.swiped = 0; } }, true);
 }
+let calTap = {};
 function padGoDay(d) { padSel = !d || d === dayOf() ? null : d; padEdit = null; padPick = null; doneSeen = -1; padData = padData ? { ...padData, day: padSel || dayOf() } : padData; padAt = 0; padRender('Loading ' + (padSel ? padDay(padSel) : 'today') + '…'); padLoad(); }
 // ---------- Journal tab (Kheron's picks O + Q, v4): ring, practice toggles, All / toggled-on view, drop-down groups, PT chat at the bottom ----------
 const jToday = x => String(x.on_date || x.created_at || '').slice(0, 10) === padData.day;

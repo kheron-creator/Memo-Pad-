@@ -13,7 +13,7 @@ import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
 import { dayClock, clockLook } from './dayclock.js';
-import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn } from './ptchat.js';
+import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptFit } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
@@ -2155,7 +2155,7 @@ function drawPadWave(cv, wx, d, band) {
   for (let i = 0; i < n; i++) { const v = band(i % 32), bh = Math.max(2 * d, v * h); wx.fillStyle = i < n / 2 ? '#ffffff' : '#ffffff55'; wx.fillRect(i * 6 * d + d, y - bh / 2, 3 * d, bh); }
 }
 function padShow(on) {
-  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on);
+  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on); if (!on) { document.body.classList.remove('ptfull'); ptFit(); }
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
   tutPaint(padSec);
   if (!on) nudgePaint({});
@@ -3256,7 +3256,8 @@ function padKeep(L, html, keep) {
   // sync the box's small parts (send button, mic, placeholder, text cleared after sending)
   const ot = keep.querySelector('textarea'), nt = nf.querySelector('textarea');
   if (ot && nt) { ot.placeholder = nt.placeholder; if (ot.value !== nt.value) ot.value = nt.value; }
-  const os = keep.querySelector('.ptsend'), ns = nf.querySelector('.ptsend'); if (os && ns) os.disabled = ns.disabled;
+  const os = keep.querySelector('.ptsend'), ns = nf.querySelector('.ptsend'); if (os && ns) { os.disabled = ns.disabled; os.classList.toggle('has', ns.classList.contains('has')); }
+  const oc = keep.querySelector('.ptboxcap'), nc = nf.querySelector('.ptboxcap'); if (oc && nc) oc.textContent = nc.textContent;
   const om = keep.querySelector('.ptmini'), nm = nf.querySelector('.ptmini'); if (om && nm) om.className = nm.className;
   // from the top down, swap every sibling around the kept box for the new ones
   for (let i = oldPath.length - 1; i >= 0; i--) {
@@ -3279,6 +3280,7 @@ function padRender(msg) {
   // any route to Journal, Reflect, Gratitude or Quotes opens the one Reflect tab on that list
   if (WK.includes(padSec)) { padWK = padSec; padSec = 'write'; localStorage.setItem('mp.padsec', 'write'); jFold.delete(padWK); if (jView === 'on') jOn.add(padWK); }
   padTabs();
+  document.body.classList.toggle('ptfull', padSec === 'pt'); ptFit();
   const S0 = padScroller(), stickPt = padSec === 'pt' && (ptBottom || (S0 && atBottom(S0)));
   const L = $('padList'), top = L.scrollTop;
   const html = msg ? `<div class="pempty">${esc(msg)}</div>` : padData ? padPart(padSec) : '<div class="pempty">Loading your Progress Pad…</div>';
@@ -3317,7 +3319,7 @@ async function padTickSweepByTitle(title) {
   const x = padData?.sweep.find(y => y.status === 'todo' && n(y.title) === n(title)); if (!x) return false;
   await padTick('sweep', x.id, true); return true;
 }
-ptInit({ dayThread: () => (padData ? dayThread() : []), toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); ptBottom = true; padRender(); } });
+ptInit({ dayThread: () => (padData ? dayThread() : []), toast, getPad: () => padData, rerender: () => padRender(), save: padSaveText, go: padGo, tickSweep: padTickSweepByTitle, reload: () => { padAt = 0; if (spr) spr.list = null; padLoad(); }, back: () => { padEdit = null; padSec = 'today'; localStorage.setItem('mp.padsec', 'today'); $('padList').scrollTop = 0; padRender(); }, openPt: () => { padEdit = null; padSec = 'pt'; localStorage.setItem('mp.padsec', 'pt'); ptBottom = true; padRender(); } });
 function padTabs() {
   const box = $('padSec'), name = Object.fromEntries(PAD_SECS);
   if (!box.firstElementChild) {

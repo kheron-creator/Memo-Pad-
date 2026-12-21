@@ -2738,7 +2738,7 @@ async function noteOpenEd(id) {
   if (!padData?.notes || !user) return;
   const x = id === 'new' ? null : padData.notes.find(n => n.id === id); if (id !== 'new' && !x) return;
   try { noteEd = noteEd || await import('./noteeditor.js'); } catch (err) { toast('Could not open the editor: ' + (err.message || err), true); return; }
-  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean,
+  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid),
     onSaved: (row, isNew) => { if (!padData?.notes) return; padData.notes = isNew ? [row, ...padData.notes] : padData.notes.map(n => n.id === row.id ? row : n);
       padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); if (isNew) padNewQ = row.id; },
     onDeleted: nid => { if (padData?.notes) padData.notes = padData.notes.filter(n => n.id !== nid); },

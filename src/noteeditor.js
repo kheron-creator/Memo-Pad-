@@ -16,6 +16,7 @@ const I = {
   ul: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M10 7h10M10 12h10M10 17h10"/></svg>',
   ol: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 7h10M10 12h10M10 17h10"/><text x="2.5" y="9" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">1</text><text x="2.5" y="14" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">2</text><text x="2.5" y="19" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">3</text></svg>',
   photo: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  link: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
   done: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
 };
 
@@ -39,12 +40,13 @@ export async function openNote(note, ctx) {
   el.innerHTML = `<header class="nedtop"><button type="button" class="nedback" aria-label="Back to notes">${I.back}<span>Notes</span></button><span class="nedstat"></span>
       <button type="button" class="nedic nedpin${note?.pinned ? ' on' : ''}" aria-label="Pin">${I.pin}</button><button type="button" class="nedic nedmore" aria-label="More">${I.more}</button></header>
     <div class="nedmenu" hidden></div>
-    <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}</div>
+    <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}<div class="nedrel"></div></div>
+    <div class="nedpick" hidden><div class="nedpickbox"><input type="search" placeholder="Link to which note?" autocomplete="off" aria-label="Find a note to link"><div class="nedpicklist"></div></div></div>
     <div class="nedfmt" hidden>
       <div class="nfrow nfst"><button type="button" data-f="h1">Title</button><button type="button" data-f="h2">Heading</button><button type="button" data-f="h3">Subheading</button><button type="button" data-f="p">Body</button></div>
       <div class="nfrow nfmk"><button type="button" data-f="bold"><b>B</b></button><button type="button" data-f="italic"><i>I</i></button><button type="button" data-f="underline"><u>U</u></button><button type="button" data-f="strike"><s>S</s></button><button type="button" data-f="quote" aria-label="Quote">❝</button></div>
     </div>
-    <div class="nedtools"><button type="button" data-t="aa" aria-label="Text style"><b>Aa</b></button><button type="button" data-t="task" aria-label="Checklist">${I.check}</button><button type="button" data-t="ul" aria-label="Bullets">${I.ul}</button><button type="button" data-t="ol" aria-label="Numbered list">${I.ol}</button><button type="button" data-t="photo" aria-label="Add a photo">${I.photo}</button><input type="file" class="nedfile" accept="image/*" multiple hidden><span class="nedsp"></span><button type="button" data-t="kb" class="nedkb" aria-label="Hide keyboard">${I.done}</button></div>`;
+    <div class="nedtools"><button type="button" data-t="aa" aria-label="Text style"><b>Aa</b></button><button type="button" data-t="task" aria-label="Checklist">${I.check}</button><button type="button" data-t="ul" aria-label="Bullets">${I.ul}</button><button type="button" data-t="ol" aria-label="Numbered list">${I.ol}</button><button type="button" data-t="link" aria-label="Link another note">${I.link}</button><button type="button" data-t="photo" aria-label="Add a photo">${I.photo}</button><input type="file" class="nedfile" accept="image/*" multiple hidden><span class="nedsp"></span><button type="button" data-t="kb" class="nedkb" aria-label="Hide keyboard">${I.done}</button></div>`;
   document.body.appendChild(el);
   document.documentElement.classList.add('nedon');
   const $ = s => el.querySelector(s);
@@ -55,7 +57,7 @@ export async function openNote(note, ctx) {
   const ed = new Editor({
     element: $('.nedbody'),
     extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true } }),
+      StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: { openOnClick: false, autolink: true, isAllowedUri: (url, h) => /^#note-[\w-]+$/.test(url) || h.defaultValidate(url) } }),
       TaskList, TaskItem.configure({ nested: true }), Photo,
       Placeholder.configure({ placeholder: ({ node, pos }) => node.type.name === 'heading' && pos === 0 ? 'Title' : pos === 0 ? 'Title' : 'Start writing…', includeChildren: false }),
     ],
@@ -78,10 +80,37 @@ export async function openNote(note, ctx) {
     M.innerHTML = page === 'folders'
       ? `<div class="nedmh">Move to folder</div>` + ['', ...ctx.folders()].map(f => `<button type="button" data-mf="${escT(f)}"${(c.note.folder || '') === f ? ' class="on"' : ''}>${f ? escT(f) : 'No folder'}</button>`).join('') + '<button type="button" data-mf="+">＋ New folder…</button>'
       : `<button type="button" data-m="copy">Copy text</button>${ctx.meta ? '<button type="button" data-m="folder">Move to folder…</button>' : ''}<button type="button" data-m="del" class="neddel">Delete note</button>`; };
-  c.head(); c.tagsPaint(); c.menu();
+  // Notion-style connections at the end of the note: notes that link here, notes this one links to, and related notes that share tags
+  c.relPaint = () => { const R = $('.nedrel'); if (!R || !ctx.notes) return;
+    const all = ctx.notes().filter(n => n.id && n.id !== c.note.id), html = ed.getHTML();
+    const outIds = [...new Set([...html.matchAll(/href="#note-([\w-]+)"/g)].map(m => m[1]))];
+    const from = c.note.id ? all.filter(n => String(n.body || '').includes(`#note-${c.note.id}"`)) : [];
+    const to = outIds.map(id => all.find(n => n.id === id)).filter(Boolean);
+    const mine = new Set(ctx.tagsOf({ ...c.note, body: html }));
+    // notes that mention this note's title in their text without linking it (picked up automatically)
+    const tl = String(c.note.title || '').replace(/…$/, '').trim().toLowerCase(), linked = new Set([...from, ...to].map(n => n.id));
+    const ment = ctx.textOf && tl.length >= 4 ? all.filter(n => !linked.has(n.id) && ctx.textOf(n).toLowerCase().includes(tl)).slice(0, 8) : [];
+    const seen = new Set([...linked, ...ment.map(n => n.id)]);
+    const rel = mine.size ? all.filter(n => !seen.has(n.id)).map(n => { const sh = ctx.tagsOf(n).filter(t => mine.has(t)); return { n, sh }; }).filter(x => x.sh.length).sort((a, b) => b.sh.length - a.sh.length || (a.n.updated_at < b.n.updated_at ? 1 : -1)).slice(0, 8) : [];
+    const row = (n, sub) => `<button type="button" class="nedrow" data-go="${escT(n.id)}"><b>${escT(n.title || 'Untitled')}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
+    const sec = (h, rows) => rows.length ? `<div class="nedrelh">${h}</div><div class="nedrell">${rows.join('')}</div>` : '';
+    R.innerHTML = sec('Linked from', from.map(n => row(n))) + sec('Links to', to.map(n => row(n))) + sec('Mentioned in', ment.map(n => row(n))) + sec('Related notes', rel.map(x => row(x.n, x.sh.map(t => '#' + escT(t)).join(' ')))); };
+  // link picker: 🔗 or typing [[ shows your notes; picking one links it (or links the words you selected)
+  c.pick = (fromBrackets) => { if (!ctx.notes) return; const P = $('.nedpick'), inp = P.querySelector('input'); c.pickBr = fromBrackets; c.pickSel = ed.state.selection;
+    const list = () => { const q = inp.value.trim().toLowerCase(), N = ctx.notes().filter(n => n.id && n.id !== c.note.id && (!q || (n.title || '').toLowerCase().includes(q))).slice(0, 30);
+      P.querySelector('.nedpicklist').innerHTML = N.map(n => `<button type="button" data-pk="${escT(n.id)}">${escT(n.title || 'Untitled')}</button>`).join('') || '<div class="nedpickno">No notes match that.</div>'; };
+    inp.value = ''; inp.oninput = list; list(); P.hidden = false; setTimeout(() => inp.focus(), 30); };
+  c.pickDone = id => { const P = $('.nedpick'); P.hidden = true; const n = id && ctx.notes().find(x => x.id === id);
+    ed.view.focus(); if (c.pickSel) ed.commands.setTextSelection({ from: c.pickSel.from, to: c.pickSel.to });
+    if (c.pickBr) { const f = ed.state.selection.from; if (ed.state.doc.textBetween(Math.max(0, f - 2), f) === '[[') ed.commands.deleteRange({ from: f - 2, to: f }); }
+    if (!n) return; const href = '#note-' + n.id, { from, to, empty } = ed.state.selection;
+    if (!empty && from !== to) ed.chain().setLink({ href }).setTextSelection(to).unsetMark('link').run();
+    else ed.chain().insertContent([{ type: 'text', text: n.title || 'Untitled', marks: [{ type: 'link', attrs: { href } }] }, { type: 'text', text: ' ' }]).unsetMark('link').run(); };
+  c.head(); c.tagsPaint(); c.menu(); c.relPaint();
 
   const stat = t => { $('.nedstat').textContent = t; };
-  ed.on('update', () => { c.dirty = true; stat(''); clearTimeout(c.timer); c.timer = setTimeout(() => save(c), 900); });
+  ed.on('update', ({ transaction: tr }) => { if (tr?.docChanged && ed.state.selection.empty) { const f = ed.state.selection.from; if (ed.state.doc.textBetween(Math.max(0, f - 2), f) === '[[' && $('.nedpick').hidden) c.pick(true); }
+    c.dirty = true; stat(''); clearTimeout(c.timer); c.timer = setTimeout(() => save(c), 900); });
   const paint = () => {
     const a = (n, o) => ed.isActive(n, o);
     el.querySelectorAll('[data-f]').forEach(b => { const f = b.dataset.f;
@@ -99,6 +128,7 @@ export async function openNote(note, ctx) {
     if (t === 'task') return void ch().toggleTaskList().run();
     if (t === 'ul') return void ch().toggleBulletList().run();
     if (t === 'ol') return void ch().toggleOrderedList().run();
+    if (t === 'link') return void c.pick(false);
     if (t === 'photo') { $('.nedfile').value = ''; $('.nedfile').click(); return; }
     if (t === 'kb') { ed.commands.blur(); document.activeElement?.blur?.(); $('.nedfmt').hidden = true; return; }
     if (f === 'h1' || f === 'h2' || f === 'h3') return void ch().setHeading({ level: +f[1] }).run();
@@ -108,6 +138,11 @@ export async function openNote(note, ctx) {
     if (f === 'underline') return void ch().toggleUnderline().run();
     if (f === 'strike') return void ch().toggleStrike().run();
     if (f === 'quote') return void ch().toggleBlockquote().run();
+    const pk = e.target.closest('[data-pk]'); if (pk) return void c.pickDone(pk.dataset.pk);
+    if (e.target.classList.contains('nedpick')) return void c.pickDone(null);
+    const go = e.target.closest('[data-go]')?.dataset.go || e.target.closest('.nedpm a[href^="#note-"]')?.getAttribute('href').slice(6);
+    if (go && ctx.openOther) { e.preventDefault(); return void ctx.openOther(go); }
+    if (e.target.closest('.nedpm a[href]')) { e.preventDefault(); const h = e.target.closest('a').href; if (/^https?:/.test(h)) window.open(h, '_blank', 'noopener'); return; }
     if (e.target.closest('.nedback')) return void closeNote();
     if (e.target.closest('.nedmore')) { c.menu(); $('.nedmenu').hidden = !$('.nedmenu').hidden; c.delArm = 0; return; }
     if (e.target.closest('[data-tx]')) { const t = e.target.closest('[data-tx]').dataset.tx; return void meta(c, { tags: (c.note.tags || []).filter(x => x !== t) }); }
@@ -129,7 +164,7 @@ export async function openNote(note, ctx) {
   let wasSel = null;
   el.addEventListener('pointerdown', e => { const im = e.target.closest?.('img.nedimg'); wasSel = im && im.classList.contains('ProseMirror-selectednode') ? im : null; }, true);
   el.addEventListener('click', e => { const im = e.target.closest?.('img.nedimg'); if (im && im === wasSel && im.src) viewPhoto(im.src); wasSel = null; });
-  c.key = e => { if (e.key === 'Escape' && cur === c) { e.preventDefault(); closeNote(); } };
+  c.key = e => { if (e.key === 'Escape' && cur === c) { e.preventDefault(); if (!$('.nedpick').hidden) c.pickDone(null); else closeNote(); } };
   document.addEventListener('keydown', c.key);
 
   // keep the toolbar sitting just above the phone keyboard
@@ -164,7 +199,7 @@ async function save(c) {
     const r = await q.select(ctx.cols).single();
     if (r.error) throw r.error;
     const isNew = !c.note?.id; c.note = r.data; ctx.onSaved(r.data, isNew);
-    if (st && cur === c) st.textContent = 'Saved';
+    if (st && cur === c) { st.textContent = 'Saved'; c.relPaint(); }
   })().catch(err => { c.dirty = true; if (st) st.textContent = 'Not saved'; ctx.toast('Could not save that note: ' + (err.message || err), true); throw err; }).finally(() => { c.saving = null; });
   return c.saving;
 }
@@ -172,7 +207,7 @@ async function save(c) {
 // folder or tags changed: saved straight away for a saved note (without moving it up the list), or kept for the first save
 async function meta(c, patch) {
   const old = { folder: c.note.folder, tags: c.note.tags };
-  Object.assign(c.note, patch); c.head(); c.tagsPaint();
+  Object.assign(c.note, patch); c.head(); c.tagsPaint(); c.relPaint();
   if (!c.note.id) return true;
   const r = await c.ctx.supabase.from('memopad_notes').update(patch).eq('id', c.note.id).eq('user_id', c.ctx.user.id).select(c.ctx.cols).single();
   if (r.error) { Object.assign(c.note, old); c.head(); c.tagsPaint(); c.ctx.toast('Could not change that: ' + r.error.message, true); return false; }

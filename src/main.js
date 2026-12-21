@@ -2124,13 +2124,25 @@ async function quoteToPad(f, title) {
 
 // ---------- Progress Pad inside the display: Today, Mind Sweep, Done, Quotes, Pillars ----------
 // Only loads when you open Pad. Same login and database as the Progress Pad website.
-const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars'], ['day', 'My day']];
+const PAD_SECS = [['pt', 'PT ✦'], ['today', 'Today'], ['sweep', 'Mind Sweep'], ['done', 'Done'], ['gratitude', 'Gratitude'], ['journal', 'Journal'], ['reflections', 'Reflect'], ['quotes', 'Quotes'], ['notes', 'Notes'], ['sprints', 'Sprints'], ['pillars', 'Pillars'], ['day', 'My day'], ['write', 'Journal']];
 // Pad tabs swipe in pages of four (Kheron): PT · Today · Mind Sweep · Done, then Journal · Reflect · Six Pillars · Gratitude, then Quotes
-const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['sprints', 'journal', 'reflections', 'gratitude'], ['day', 'pillars', 'quotes', 'notes']];
+// Kheron (21 Dec): Journal, Reflect, Gratitude and Quotes live together in one tab, 'write' (labelled Journal), as toggles called practices
+const PAD_PAGES = [['pt', 'today', 'sweep', 'done'], ['write', 'sprints', 'pillars', 'notes'], ['day']];
+const WK = ['gratitude', 'quotes', 'journal', 'reflections'], WK_N = { gratitude: 'Gratitude', quotes: 'Quotes', journal: 'Journal', reflections: 'Reflect' };
+const WK_C = { gratitude: '#25DD5F', quotes: '#E10195', journal: '#FFB000', reflections: '#5AA9FF' };
+let padWK = 'journal';
+// practices: the four built in + your own (name, colour), kept on this device. Entries for your own practice are journal entries with #name.
+const PR_KEY = 'mp.practices', PR_COLS = ['#F97316', '#2DD4BF', '#F43F5E', '#A78BFA', '#EAB308', '#38BDF8'];
+const prMine = () => { try { const a = JSON.parse(localStorage.getItem(PR_KEY) || '[]'); return Array.isArray(a) ? a.filter(x => x && x.name && (x.every || x.day === dayOf())) : []; } catch { return []; } };
+const prTag = n => '#' + String(n).toLowerCase().replace(/[^a-z0-9]+/g, '');
+const jOff = (() => { try { return new Set(JSON.parse(localStorage.getItem('mp.joff') || '[]')); } catch { return new Set(); } })();
+const jOn = { has: k => !jOff.has(k), add: k => { jOff.delete(k); jSaveOn(); }, delete: k => { jOff.add(k); jSaveOn(); } };
+function jSaveOn() { localStorage.setItem('mp.joff', JSON.stringify([...jOff])); }
+let jView = localStorage.getItem('mp.jview') === 'on' ? 'on' : 'all', jFold = new Set(), jAdd = null;
 const PAD_TAB = { pillars: 'Six Pillars', sweep: 'To-do list', done: 'Done list' };
 const PAD_WRITE = { done: 'On your Done list', gratitude: 'Added to your Gratitude', reflections: 'Added to your Reflections', quotes: 'Added to your Quotes', journal: 'Saved in your Journal' };
 const PILLARS = ['mentally', 'emotionally', 'professionally', 'physically', 'socially', 'romantically'];
-let padSec = (k => PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '', padMulti = null, padSelJust = false;
+let padSec = (k => WK.includes(k) ? 'write' : PAD_SECS.some(x => x[0] === k) ? k : 'today')(localStorage.getItem('mp.padsec')), padData = null, padAt = 0, padBusy = false, padNewQ = '', padMulti = null, padSelJust = false;
 let padFocus = false;
 let padAddK = localStorage.getItem('mp.addk') === 'sweep' ? 'sweep' : 'trig'; // Today's one add box: adds a trigger or a Mind Sweep item
 let padNoteQ = ''; // notes search text
@@ -2300,6 +2312,7 @@ function padGreet(k) {
   if (k === 'reflections') return 'What went well today? What would you change?';
   if (k === 'quotes') return 'Say a line worth keeping, or press ☆ FAVOURITE while you listen.';
   if (k === 'pillars') return 'How are you today? Slide each pillar, or just tell me.';
+  if (k === 'write') { const left = WK.filter(x => !wkFilled(x)); return !left.length ? 'All four today. Your ring is closed. Talk to me any time and I’ll keep filing.' : `Talk or type about your day and I’ll file it into your practices. ${WK_N[left[0]]} is next.`; }
   if (k === 'sprints') return 'Tell me what you’re working towards and I’ll turn it into sprint steps, or add to one you’ve got.';
   if (k === 'notes') return 'Ideas, plans, anything to think through. Talk it out with me and I’ll keep the good bits in Notes.';
   return '';
@@ -2309,7 +2322,7 @@ let padSel = null;
 const dayShift = (d, n) => new Date(new Date(d + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 const dayWord = () => { const d = padData?.day, t = dayOf(); return !d || d === t ? 'today' : d === dayShift(t, -1) ? 'yesterday' : d === dayShift(t, 1) ? 'tomorrow' : 'on ' + padDay(d); };
 const dayTitle = () => { const w = dayWord(); return w.startsWith('on ') ? padDay(padData.day) : w[0].toUpperCase() + w.slice(1); };
-const PAD_DAYS = new Set(['day', 'today', 'done', 'gratitude', 'journal', 'reflections', 'pillars']);
+const PAD_DAYS = new Set(['day', 'today', 'done', 'gratitude', 'journal', 'reflections', 'pillars', 'write']);
 const PAD_PLAN_DAYS = 7;
 function dayBar() {
   const t = dayOf(), d = padData.day, isT = d === t, wk = weekOf(d), busy = padData.busy || {};
@@ -2488,6 +2501,61 @@ $('padList').addEventListener('click', async e => {
   $('padList').addEventListener('click', e => { if (padCal?.swiped && Date.now() - padCal.swiped < 400 && e.target.closest('.calbig')) { e.stopPropagation(); padCal.swiped = 0; } }, true);
 }
 function padGoDay(d) { padSel = !d || d === dayOf() ? null : d; padEdit = null; padPick = null; doneSeen = -1; padData = padData ? { ...padData, day: padSel || dayOf() } : padData; padAt = 0; padRender('Loading ' + (padSel ? padDay(padSel) : 'today') + '…'); padLoad(); }
+// ---------- Journal tab (Kheron's picks O + Q, v4): ring, practice toggles, All / toggled-on view, drop-down groups, PT chat at the bottom ----------
+const jToday = x => String(x.on_date || x.created_at || '').slice(0, 10) === padData.day;
+function jEntries(k) {
+  const P = padData;
+  if (WK.includes(k)) return (k === 'quotes' || k === 'journal' ? (P[k] || []).filter(jToday) : P[k] || []);
+  const t = prTag(k), re = new RegExp(t.replace('#', '#') + '\\b', 'i');
+  return WK.flatMap(w => jEntries(w).map(x => ({ ...x, _k: w }))).filter(x => re.test(x.title || '') || re.test(x.notes || ''));
+}
+function wkFilled(k) { return !!padData && jEntries(k).length > 0; }
+function wkRing() {
+  const R = 46, C = 2 * Math.PI * R, seg = C / 4, gap = 7, n = WK.filter(wkFilled).length;
+  const arcs = WK.map((k, i) => `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${wkFilled(k) ? WK_C[k] : 'rgba(255,255,255,.1)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${seg - gap} ${C - seg + gap}" stroke-dashoffset="${-(seg * i) - gap / 2}" transform="rotate(-90 60 60)" style="${wkFilled(k) ? `filter:drop-shadow(0 0 5px ${WK_C[k]})` : ''}"></circle>`).join('');
+  return `<div class="wkring" role="img" aria-label="${n} of 4 practices today"><svg viewBox="0 0 120 120" width="124" height="124" aria-hidden="true">${arcs}</svg><div class="wkmid"><b>${n === 4 ? '✓' : `${n} of 4`}</b><span>${n === 4 ? 'ring closed' : dayWord()}</span></div></div>`;
+}
+const jTime = x => x.created_at ? new Date(x.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+function jRow(k, x) {
+  const kind = x._k || k;
+  if (kind === 'journal') return padJournal(x);
+  const src = x.notes && /MemoPad/.test(x.notes) && kind === 'quotes' ? ' · ☆ from MemoPad' : '';
+  return padText(kind, x, `<small>${jTime(x)}${src}${x._k && x._k !== k ? ' · ' + WK_N[x._k] : ''}</small>`);
+}
+function jGroup(p) {
+  const list = jEntries(p.k), open = !jFold.has(p.k), adding = jAdd === p.k;
+  const ph = { gratitude: 'I’m grateful for…', quotes: 'A line worth keeping…', journal: 'What’s on your mind?', reflections: 'What went well? What would you change?' }[p.k] || `Something for ${p.name}…`;
+  return `<section class="jgrp${open ? ' open' : ''}" style="--jc:${p.c}">
+    <button type="button" class="jgh" data-jfold="${esc(p.k)}" aria-expanded="${open}"><i class="jdot"></i><b>${esc(p.name)}</b><span class="jn">${list.length}</span><span class="jcv" aria-hidden="true">${open ? '▾' : '▸'}</span></button>
+    ${open ? `<div class="jgb">${list.map(x => jRow(p.k, x)).join('')}
+      ${adding ? `<form class="padadd jaddf" data-k="${WK.includes(p.k) ? p.k : 'journal'}"${WK.includes(p.k) ? '' : ` data-tag="${esc(prTag(p.name))}"`}><input type="text" maxlength="500" placeholder="${esc(ph)}" enterkeyhint="done" autocomplete="off">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Add</button></form>`
+        : `<button type="button" class="jadd" data-jadd="${esc(p.k)}">＋ Add${list.length ? ' another' : ''}</button>`}</div>` : ''}
+  </section>`;
+}
+function writePart() {
+  const P = padData, mine = prMine(), all = WK.map(k => ({ k, name: WK_N[k], c: WK_C[k] })).concat(mine.map(m => ({ k: m.name, name: m.name, c: m.color || PR_COLS[0] })));
+  const chips = all.map(p => `<button type="button" class="jchip${jOn.has(p.k) ? ' on' : ''}" data-jon="${esc(p.k)}" aria-pressed="${jOn.has(p.k)}" style="--jc:${p.c}">${wkFilled(p.k) ? '✓ ' : ''}${esc(p.name)}</button>`).join('') + `<button type="button" class="jchip jnew" data-jnew="1">＋ Practice</button>`;
+  const shown = jView === 'all' ? all : all.filter(p => jOn.has(p.k)), nOn = shown.reduce((a, p) => a + jEntries(p.k).length, 0), nAll = WK.reduce((a, k) => a + jEntries(k).length, 0);
+  // fill all four in a day: one win goes on the Done list
+  if (P.day === dayOf() && WK.every(wkFilled) && localStorage.getItem('mp.wkring') !== P.day) { localStorage.setItem('mp.wkring', P.day); setTimeout(() => padSaveText('done', 'Closed my Journal ring: gratitude, a quote, journal and a reflection', true).then(() => { toast('Ring closed. That’s on your Done list ✓', false, 2600); padRender(); }).catch(() => {}), 50); }
+  return `<div class="jtop">${wkRing()}<div class="jchips">${chips}</div></div>
+    <div class="jview" role="tablist"><button type="button" role="tab" data-jview="on" aria-selected="${jView === 'on'}" class="${jView === 'on' ? 'on' : ''}">Only toggled on${jView === 'on' ? ' · ' + nOn : ''}</button><button type="button" role="tab" data-jview="all" aria-selected="${jView === 'all'}" class="${jView === 'all' ? 'on' : ''}">All · ${nAll}</button></div>
+    ${jNewSheet()}
+    <div class="jgroups">${shown.map(jGroup).join('') || '<div class="pempty">Toggle a practice on above, or tap All.</div>'}</div>
+    <div class="jpt">${ringPart('write', padGreet('write'))}</div>`;
+}
+let jNew = null;
+function jNewSheet() {
+  if (!jNew) return '';
+  const have = new Set(prMine().map(m => m.name.toLowerCase()).concat(WK.map(k => WK_N[k].toLowerCase())));
+  const sug = ['Faith', 'Family', 'Business', 'Health', 'Fitness', 'Wins', 'Ideas'].filter(x => !have.has(x.toLowerCase()));
+  return `<form class="jsheet" data-jsheet="1"><b>Add a practice</b><input type="text" name="n" maxlength="24" placeholder="Name it, e.g. Faith" value="${esc(jNew.name || '')}" autocomplete="off" aria-label="Practice name">
+    <div class="jsw" role="radiogroup" aria-label="Colour">${PR_COLS.map(c => `<button type="button" class="${c === jNew.color ? 'on' : ''}" data-jcol="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${c === jNew.color}"></button>`).join('')}</div>
+    ${sug.length ? `<div class="jsugs">${sug.map(x => `<button type="button" data-jsug="${x}">${x}</button>`).join('')}</div>` : ''}
+    <p class="mu">PT will file anything that fits into this practice too, tagged ${esc(prTag(jNew.name || 'name'))}.</p>
+    <div class="jview"><button type="button" data-jevery="0" class="${jNew.every ? '' : 'on'}">Today only</button><button type="button" data-jevery="1" class="${jNew.every ? 'on' : ''}">Every day</button></div>
+    <div class="jsbtns"><button type="button" data-jcancel="1">Cancel</button><button type="submit" class="go">Add practice</button></div></form>`;
+}
 function padPart(k) {
   if (PAD_DAYS.has(k) && !(k === 'today' && padPick)) return dayBar() + padPart0(k);
   return padPart0(k);
@@ -2498,6 +2566,7 @@ function padPart0(k) {
   if (k === 'today') return ringPart(k, padGreet(k)) + todayPart();
   if (k === 'done') return ringPart(k, padGreet(k)) + donePart();
   if (k === 'pillars') return pillarsPart();
+  if (k === 'write') return writePart();
   if (k === 'day') return dayPart();
   if (k === 'notes') return ringPart(k, padGreet(k)) + `<div class="lcards">${notesPart()}</div>`;
   if (k === 'sprints') return sprintsPart(ringPart(k, padGreet(k), true));
@@ -3155,6 +3224,8 @@ const atBottom = S => S.scrollHeight - S.scrollTop - S.clientHeight < 90;
 function ptToBottom() { const S = padScroller(); if (!S) return; const go = () => { S.scrollTop = S.scrollHeight; }; go(); requestAnimationFrame(go); setTimeout(go, 250); }
 function padRender(msg) {
   if (!$('padView') || $('padView').hidden || padDragging) return;
+  // any route to Journal, Reflect, Gratitude or Quotes opens the one Reflect tab on that list
+  if (WK.includes(padSec)) { padWK = padSec; padSec = 'write'; localStorage.setItem('mp.padsec', 'write'); jFold.delete(padWK); if (jView === 'on') jOn.add(padWK); }
   padTabs();
   const S0 = padScroller(), stickPt = padSec === 'pt' && (ptBottom || (S0 && atBottom(S0)));
   const L = $('padList'), top = L.scrollTop;
@@ -3219,6 +3290,27 @@ function padPage(i, smooth) { const box = $('padSec'); if (i < 0) i = 0;
 function padDots(i) { document.querySelectorAll('#padDots button').forEach((d, j) => d.classList.toggle('on', j === i)); }
 $('padSec').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; e.stopPropagation(); padEdit = null; if (b.dataset.s !== 'pt') stopPt(); padSec = b.dataset.s; localStorage.setItem('mp.padsec', padSec); $('padList').scrollTop = 0; if (padSec === 'pt') ptBottom = true; padRender(); });
 $('padView').addEventListener('click', e => e.stopPropagation());
+$('padList').addEventListener('click', e => {
+  if (padSec !== 'write') return; const t = e.target;
+  const on = t.closest('[data-jon]'); if (on) { e.preventDefault(); const k = on.dataset.jon; jOn.has(k) ? jOn.delete(k) : jOn.add(k); if (jOn.has(k)) jView = 'on', localStorage.setItem('mp.jview', 'on'); padRender(); return; }
+  const v = t.closest('[data-jview]'); if (v) { e.preventDefault(); jView = v.dataset.jview; localStorage.setItem('mp.jview', jView); padRender(); return; }
+  const f = t.closest('[data-jfold]'); if (f) { e.preventDefault(); const k = f.dataset.jfold; jFold.has(k) ? jFold.delete(k) : jFold.add(k); padRender(); return; }
+  const ad = t.closest('[data-jadd]'); if (ad) { e.preventDefault(); jAdd = ad.dataset.jadd; padRender(); setTimeout(() => $('padList').querySelector('.jaddf input')?.focus(), 30); return; }
+  if (t.closest('[data-jnew]')) { e.preventDefault(); const used = prMine().map(m => m.color); jNew = { name: '', color: PR_COLS.find(c => !used.includes(c)) || PR_COLS[0], every: true }; padRender(); setTimeout(() => $('padList').querySelector('.jsheet input')?.focus(), 30); return; }
+  if (!jNew) return; const sh = $('padList').querySelector('.jsheet'), nm = () => { jNew.name = sh?.querySelector('input')?.value || jNew.name; };
+  const col = t.closest('[data-jcol]'); if (col) { e.preventDefault(); nm(); jNew.color = col.dataset.jcol; padRender(); return; }
+  const sg = t.closest('[data-jsug]'); if (sg) { e.preventDefault(); jNew.name = sg.dataset.jsug; padRender(); return; }
+  const ev = t.closest('[data-jevery]'); if (ev) { e.preventDefault(); nm(); jNew.every = ev.dataset.jevery === '1'; padRender(); return; }
+  if (t.closest('[data-jcancel]')) { e.preventDefault(); jNew = null; padRender(); }
+});
+$('padList').addEventListener('submit', e => {
+  const f = e.target.closest('.jsheet'); if (!f) return; e.preventDefault(); e.stopPropagation();
+  const name = (f.querySelector('input').value || '').trim().replace(/\s+/g, ' ').slice(0, 24); if (!name) { toast('Give your practice a name.', true); return; }
+  let a = []; try { a = JSON.parse(localStorage.getItem(PR_KEY) || '[]'); } catch {}
+  if (a.some(x => x.name.toLowerCase() === name.toLowerCase()) || WK.some(k => WK_N[k].toLowerCase() === name.toLowerCase())) { toast('You already have that practice.', true); return; }
+  a.push({ name, color: jNew.color, every: jNew.every, day: dayOf() }); localStorage.setItem(PR_KEY, JSON.stringify(a));
+  jOn.add(name); jNew = null; toast(`${name} added. PT will file into it too ✓`, false, 2400); padRender();
+}, true);
 $('padList').addEventListener('click', e => { const i = e.target.closest('.pdate')?.querySelector('.pdi'); if (i && e.target === i) { try { i.showPicker(); } catch {} } });
 $('padList').addEventListener('change', async e => {
   const i = e.target.closest('.pdi'); if (!i || !padData || !i.value) return;
@@ -3849,7 +3941,8 @@ $('padList').addEventListener('submit', async e => {
   }
   padMicStop();
   const f = e.target.closest('.padadd'); if (!f || !padData || !user) return;
-  const inp = f.querySelector('input, textarea'), text = inp.value.trim(); if (!text) return;
+  const inp = f.querySelector('input, textarea'); let text = inp.value.trim(); if (!text) return;
+  if (f.dataset.tag && !text.toLowerCase().includes(f.dataset.tag)) text += ' ' + f.dataset.tag; // your own practice: a journal entry with its #tag
   let kind = f.dataset.k; const day = padData.day, u = user.id, moved = asQuote(kind, text); if (moved) kind = 'quotes'; inp.disabled = true;
   try {
     if (kind === 'trig') { await padAddTrig(text); inp.value = ''; inp.disabled = false; padFocus = true; padRender(); return; }

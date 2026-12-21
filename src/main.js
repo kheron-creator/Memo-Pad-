@@ -3190,6 +3190,7 @@ async function sprTick(x, st, offerUndo) {
   if (!st.done && st.doneId) { await supabase.from('writing_entries').delete().eq('id', st.doneId).eq('user_id', user.id); if (padData) padData.done = padData.done.filter(z => z.id !== st.doneId); delete st.doneId; delete st.logged; }
   await sprSave(x);
   if (st.done && offerUndo) { const t = d.tasks || [], k = spNext(t); if (k >= 0) { spr.rise = x.id + ':' + k; padRender(); setTimeout(() => { if (spr.rise === x.id + ':' + k) spr.rise = ''; }, 1600); } }
+  if (offerUndo && st.done) impCheck(st.text, 'sp:' + x.id + ':' + (d.tasks || []).indexOf(st));
   if (offerUndo) { const was = st.done, nx = (d.tasks || [])[spNext(d.tasks || [])]; undoToast(was ? (nx ? `Done ✓ · Next: ${nx.text}${nx.mins ? ` · ${nx.mins} min` : ''}` : `Done ✓ ${st.text}`) : `Unticked: ${st.text}`, () => sprTick(x, st, false).then(() => toast(was ? 'Unticked ✓' : 'Ticked again ✓', false, 1500))); }
 }
 async function sprCreate(name, more) {
@@ -3661,6 +3662,57 @@ async function padDel(k, id, quiet) {
   } catch (err) { padRender(); toast('Could not delete that: ' + (err.message || err), true); }
 }
 // tick or untick a trigger / Mind Sweep item. Every change offers UNDO for a few seconds (Kheron: grace for accidental ticks)
+// ---------- PT notices what else you've done (Kheron): when you tick something or write a win, PT checks your open
+// to-dos, today's triggers and sprint steps for ones that this suggests are finished too, and asks before ticking them ----------
+const IMP_KINDS = new Set(['done', 'journal', 'reflections', 'gratitude']);
+const impNo = new Set(); let impBusy = 0, impTimer = 0, impQueue = [];
+function impOpen(skip) {
+  if (!padData) return [];
+  const out = [], today = dayOf();
+  for (const x of padData.sweep || []) if (x.status === 'todo' && (x.on_date || '').slice(0, 10) <= dayShift(today, 7)) out.push({ ref: 'sweep:' + x.id, text: x.title });
+  if (padData.day === today) for (const t of padData.trig || []) if (!t.done) out.push({ ref: 'trig:' + t.id, text: t.name });
+  for (const x of (spr?.list || []).filter(y => y.data.status !== 'done' && y.data.status !== 'idea')) (x.data.tasks || []).forEach((y, i) => { if (!y.cp && !y.draft && !y.done) out.push({ ref: `sp:${x.id}:${i}`, text: `${y.text} (sprint: ${x.data.name})` }); });
+  return out.filter(o => o.ref !== skip && !impNo.has(o.ref) && !impShown().some(m => m.ref === o.ref)).slice(0, 80);
+}
+function impCheck(text, skip) {
+  if (!user || !padData || !text) return;
+  impQueue.push({ text: String(text).slice(0, 600), skip }); clearTimeout(impTimer); impTimer = setTimeout(impRun, 1800); // a few ticks in a row go in one ask
+}
+async function impRun() {
+  const q = impQueue.splice(0); if (!q.length) return;
+  const open = impOpen(q.map(x => x.skip)); const skips = new Set(q.map(x => x.skip)); const cand = open.filter(o => !skips.has(o.ref)); if (!cand.length) return;
+  const my = ++impBusy;
+  try {
+    const j = await ptAsk({ mode: 'implied', done: q.map(x => x.text), open: cand.map((o, i) => ({ i, text: o.text })) });
+    if (my !== impBusy) return;
+    const m = (j.matches || []).map(x => ({ ...cand[x.i], why: x.why })).filter(x => x.ref);
+    if (m.length) impShow(m, q.map(x => x.text));
+  } catch { /* quiet: this is a nice-to-have */ }
+}
+const impShown = () => [...document.querySelectorAll('#impSheet [data-ref]')].map(el => ({ ref: el.dataset.ref }));
+function impShow(list, from) {
+  let el = $('impSheet'); if (!el) { el = document.createElement('div'); el.id = 'impSheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'PT noticed'); document.body.appendChild(el); el.addEventListener('click', impClick); }
+  const have = new Set(impShown().map(x => x.ref)), rows = list.filter(x => !have.has(x.ref));
+  if (!el.innerHTML) el.innerHTML = `<div class="imph"><b>✦ PT noticed</b><button type="button" class="impx" data-imp="close" aria-label="Close">×</button></div><p class="impsub"></p><div class="impl"></div>`;
+  el.querySelector('.impsub').textContent = `After “${from[from.length - 1].slice(0, 80)}”, these might be done too:`;
+  el.querySelector('.impl').insertAdjacentHTML('beforeend', rows.map(x => `<div class="impr" data-ref="${esc(x.ref)}"><div><span>${esc(x.text.replace(/ \(sprint: .*\)$/, ''))}</span>${x.why ? `<small>${esc(x.why)}</small>` : ''}</div><button type="button" class="impy" data-imp="yes">✓ Done</button><button type="button" class="impn" data-imp="no">Not yet</button></div>`).join(''));
+  el.classList.add('on');
+}
+async function impClick(e) {
+  const b = e.target.closest('[data-imp]'); if (!b) return; const el = $('impSheet');
+  if (b.dataset.imp === 'close') { el.querySelectorAll('[data-ref]').forEach(r => impNo.add(r.dataset.ref)); el.classList.remove('on'); el.innerHTML = ''; return; }
+  const row = b.closest('[data-ref]'), ref = row.dataset.ref; row.remove();
+  if (b.dataset.imp === 'no') impNo.add(ref);
+  else {
+    const [k, id, i] = ref.split(':');
+    try {
+      if (k === 'sweep' || k === 'trig') await padTick(k, id, false);
+      else { const x = spr?.list?.find(y => y.id === id), st = x?.data.tasks?.[+i]; if (st && !st.done) await sprTick(x, st, false); }
+      toast('Ticked off ✓ · on your Done list', false, 1800);
+    } catch (err) { toast('Could not tick it: ' + (err.message || err), true); }
+  }
+  if (!el.querySelector('[data-ref]')) { el.classList.remove('on'); el.innerHTML = ''; }
+}
 async function padTick(k, id, offerUndo) {
   const day = padData.day, u = user.id; let name = '', now = false;
   if (k === 'trig') {
@@ -3681,6 +3733,7 @@ async function padTick(k, id, offerUndo) {
     else if (padDone[id]) { await supabase.from('writing_entries').delete().eq('id', padDone[id]).eq('user_id', u); padData.done = padData.done.filter(d => d.id !== padDone[id]); delete padDone[id]; }
   }
   padRender();
+  if (offerUndo && now) impCheck(name, k + ':' + id);
   if (offerUndo) undoToast(now ? `Done ✓ ${name}` : `Unticked: ${name}`, () => padTick(k, id, false).then(() => toast(now ? 'Unticked ✓' : 'Ticked again ✓', false, 1500)).catch(err => toast('Could not undo: ' + (err.message || err), true)));
 }
 // several taps on a trigger: not done yet → done ×n; already done → n-1 more times (a single tap still unticks)
@@ -3862,7 +3915,7 @@ async function padSaveText(kind, text, quiet) {
   let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
   if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
   const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
-  padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); if (!quiet && kind !== 'done') toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
+  padData[kind].unshift(r.data); if (IMP_KINDS.has(kind)) impCheck(text); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); if (!quiet && kind !== 'done') toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
   if (moved) toast('That looks like a quote, so it’s in your Quotes ✓', false, 2600);
   return { t: 'writing_entries', id: r.data.id, moved };
 }
@@ -3952,7 +4005,7 @@ $('padList').addEventListener('submit', async e => {
     if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); toast('Added to your Mind Sweep ✓', false, 2200); }
     else { let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
       if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
-      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); else toast(moved ? 'That looks like a quote, so it’s in your Quotes ✓' : PAD_WRITE[kind] + ' ✓', false, 2600); }
+      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (IMP_KINDS.has(kind)) impCheck(text); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); else toast(moved ? 'That looks like a quote, so it’s in your Quotes ✓' : PAD_WRITE[kind] + ' ✓', false, 2600); }
     inp.value = ''; padFocus = true; padRender();
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); inp.disabled = false; }
 });

@@ -1951,6 +1951,16 @@ html.nedon,html.nedon body{overflow:hidden}
 .calwk.on>span{background:#E10195}.pcalpage .calwk>span{background:#0d0b10}
 .pcal{max-height:92dvh;overflow-y:auto}
 .pcal .pcalwins{margin:0}
+/* PT noticed: tasks a tick suggests are done too */
+#impSheet{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,140%);width:min(440px,calc(100vw - 24px));z-index:9000;background:#141417f2;border:1px solid #E1019566;border-radius:18px;box-shadow:0 10px 40px #000a,0 0 24px #E1019533;padding:12px 14px 10px;color:#eee;transition:transform .35s cubic-bezier(.2,.9,.3,1.2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#impSheet.on{transform:translate(-50%,0)}
+.imph{display:flex;align-items:center;justify-content:space-between}.imph b{color:#ff8fcf;font-size:14px}
+.impx{border:0;background:none;color:#888;font-size:22px;line-height:1;padding:2px 6px;cursor:pointer}
+.impsub{margin:4px 0 8px;color:#aaa;font-size:13px;line-height:1.35}
+.impr{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid #ffffff12}
+.impr>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.impr span{font-size:15px;font-weight:600}.impr small{color:#8f8f98;font-size:12px}
+.impy,.impn{border-radius:999px;font:inherit;font-size:13px;font-weight:600;padding:7px 11px;cursor:pointer;flex:0 0 auto}
+.impy{border:0;background:#25DD5F;color:#062}.impn{border:1px solid #33333b;background:none;color:#bbb}
 /* Journal tab (21 Dec): ring + practice toggles, All / toggled-on, drop-down groups, PT chat at the bottom */
 .jtop{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
 .wkring{position:relative;width:124px;height:124px;flex:none}

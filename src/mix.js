@@ -1,6 +1,7 @@
 // Play over music (pilot): an affirmation track on top of a YouTube song or a music file, each with its own volume.
 // YouTube plays in its own official player (we only control play, pause and volume); nothing is downloaded or re-recorded.
 import './create.css';
+import { mountVB } from './vbswitch.js';
 import { supabase, BUCKET, TABLE, audioGet } from './cloud.js';
 import { parseYt, loadYtApi, beatTiles } from './yt.js';
 import { lineRepeater } from './linerep.js';
@@ -454,3 +455,5 @@ function endRec() {
   $('mSet').onclick = open; $('mSheetClose').onclick = close;
   $('mSheet').addEventListener('click', e => { if (e.target.id === 'mSheet') close(); });
 }
+// Voice | Beat switch above the play bar: in Beat mode the same spot drags, skips and pauses the MemoPad beat
+mountVB({ before: document.querySelector('.row.prog'), voice: [document.querySelector('.row.prog'), document.querySelector('.savebar')], audio: mus, tiles: () => [...$('mpBeats').children], toggle: () => { if (mus.paused) mus.play().catch(() => {}); else mus.pause(); }, keepLoop: () => $('loopM').checked });

@@ -1884,3 +1884,8 @@ html.nedon,html.nedon body{overflow:hidden}
 .nedmh{color:var(--mute);font-size:13px;padding:10px 16px 4px}
 .nedmenu button.on{color:var(--amber)}
 .nedmenu{max-height:60vh;overflow-y:auto}
+/* ↓ jump to the latest PT message (src/ptchat.js jumpCheck): MemoPad green glow, sits above the talk box */
+.ptjump{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));z-index:40;width:44px;height:44px;border-radius:50%;border:1px solid #25DD5F88;background:#0b0b0ce6;color:#25DD5F;display:grid;place-items:center;box-shadow:0 0 18px #25DD5F55,0 6px 20px #000a;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;animation:ptjumpin .18s ease-out}
+.ptjump[hidden]{display:none}
+.ptjump:active{transform:translateX(-50%) scale(.94)}
+@keyframes ptjumpin{from{opacity:0;transform:translateX(-50%) translateY(6px)}to{opacity:1;transform:translateX(-50%)}}

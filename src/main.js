@@ -3374,7 +3374,7 @@ async function rrCreate(rk, v, after) {
     if (r.error) throw r.error;
     const i = padData.sweep.findIndex(x => x.id === after); padData.sweep.splice(i < 0 ? 0 : i + 1, 0, r.data); await rrSaveOrder('sweep'); return r.data.id;
   }
-  const r = await padSaveText(rk, v, true); if (!r) return null; padNewQ = '';
+  const r = await padSaveText(rk, v, true); if (!r || r.moved) return null; padNewQ = '';
   rrPlace(padData[rk], r.id, after); rrSaveOrder(rk); return r.id;
 }
 async function rrUpdate(rk, id, v) {
@@ -3754,17 +3754,22 @@ async function padAddTrig(text) {
   const r = await supabase.from('date_assignments').insert({ user_id: u, on_date: day, kind: 'trigger', trigger_id: t.id, position: padData.trig.length }); if (r.error) throw r.error;
   padData.trig.push({ id: t.id, name: t.name, done: false, times: 0 }); toast(`Added to ${dayWord()} ✓`, false, 1800);
 }
+// a line typed in Done, Gratitude or Reflect that is wrapped in quote marks (optionally "– who said it") is a quote, so it goes to Quotes
+const QUOTE_RE = /^\s*["“”‘’'](.{3,}?)["“”‘’']\s*(?:[-–—~,]\s*[^\n]{1,80})?\s*$/s;
+const asQuote = (kind, text) => ['done', 'gratitude', 'reflections'].includes(kind) && QUOTE_RE.test(String(text || ''));
 async function padSaveText(kind, text, quiet) {
   if (kind === 'trig') { await padAddTrig(text); return; }
   if (!padData || !user) throw new Error('Sign in first');
   text = String(text || '').trim(); if (!text) return; const day = padData.day, u = user.id;
   if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); if (!quiet) toast('Added to your Mind Sweep ✓', false, 2200); return { t: 'mind_sweep_items', id: r.data.id }; }
   if (!PAD_WRITE[kind]) throw new Error('Unknown section');
+  const moved = asQuote(kind, text); if (moved) kind = 'quotes';
   let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
   if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
   const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error;
   padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); if (!quiet && kind !== 'done') toast((kind === 'done' ? 'Nice one. ' : '') + PAD_WRITE[kind] + ' ✓', false, 2200);
-  return { t: 'writing_entries', id: r.data.id };
+  if (moved) toast('That looks like a quote, so it’s in your Quotes ✓', false, 2600);
+  return { t: 'writing_entries', id: r.data.id, moved };
 }
 // PT across the pillars: open a pillar's box (and start listening), remove a note, send to PT and save what it sorted
 $('padList').addEventListener('click', e => {
@@ -3845,13 +3850,13 @@ $('padList').addEventListener('submit', async e => {
   padMicStop();
   const f = e.target.closest('.padadd'); if (!f || !padData || !user) return;
   const inp = f.querySelector('input, textarea'), text = inp.value.trim(); if (!text) return;
-  const kind = f.dataset.k, day = padData.day, u = user.id; inp.disabled = true;
+  let kind = f.dataset.k; const day = padData.day, u = user.id, moved = asQuote(kind, text); if (moved) kind = 'quotes'; inp.disabled = true;
   try {
     if (kind === 'trig') { await padAddTrig(text); inp.value = ''; inp.disabled = false; padFocus = true; padRender(); return; }
     if (kind === 'sweep') { const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: day, title: text.slice(0, 500), status: 'todo' }).select('id,title,status,on_date,sort_order,priority,updated_at').single(); if (r.error) throw r.error; padData.sweep.unshift(r.data); toast('Added to your Mind Sweep ✓', false, 2200); }
     else { let title = text.slice(0, 500), notes = kind === 'quotes' ? 'Added in MemoPad' : null;
       if (kind === 'journal') { const first = text.split('\n')[0].trim(); title = first.length > 120 ? first.slice(0, 120).replace(/\s+\S*$/, '') + '…' : first; notes = text !== title ? text : null; }
-      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); else toast(PAD_WRITE[kind] + ' ✓', false, 2200); }
+      const r = await supabase.from('writing_entries').insert({ user_id: u, on_date: day, kind, title, notes }).select('id,title,notes,on_date,created_at').single(); if (r.error) throw r.error; padData[kind].unshift(r.data); if (kind !== 'done') padNewQ = r.data.id; if (kind === 'done') doneFlash(); else toast(moved ? 'That looks like a quote, so it’s in your Quotes ✓' : PAD_WRITE[kind] + ' ✓', false, 2600); }
     inp.value = ''; padFocus = true; padRender();
   } catch (err) { toast('Could not save to Progress Pad: ' + (err.message || err), true); inp.disabled = false; }
 });

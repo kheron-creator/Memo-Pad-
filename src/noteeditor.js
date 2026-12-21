@@ -15,10 +15,12 @@ const I = {
   check: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg>',
   ul: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="7" r="1.2" fill="currentColor"/><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="5" cy="17" r="1.2" fill="currentColor"/><path d="M10 7h10M10 12h10M10 17h10"/></svg>',
   ol: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 7h10M10 12h10M10 17h10"/><text x="2.5" y="9" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">1</text><text x="2.5" y="14" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">2</text><text x="2.5" y="19" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">3</text></svg>',
+  link: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>',
   photo: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   done: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
 };
 
+const notesLinked = html => [...String(html || '').matchAll(/href="#note-([0-9a-f-]{36})"/g)].map(m => m[1]);
 let cur = null; // the open editor: { ed, el, note, ... }
 export const noteOpen = () => !!cur;
 
@@ -39,12 +41,13 @@ export async function openNote(note, ctx) {
   el.innerHTML = `<header class="nedtop"><button type="button" class="nedback" aria-label="Back to notes">${I.back}<span>Notes</span></button><span class="nedstat"></span>
       <button type="button" class="nedic nedpin${note?.pinned ? ' on' : ''}" aria-label="Pin">${I.pin}</button><button type="button" class="nedic nedmore" aria-label="More">${I.more}</button></header>
     <div class="nedmenu" hidden></div>
-    <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}</div>
+    <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}<div class="nedrel"></div></div>
+    <div class="nedlinkpick" hidden></div>
     <div class="nedfmt" hidden>
       <div class="nfrow nfst"><button type="button" data-f="h1">Title</button><button type="button" data-f="h2">Heading</button><button type="button" data-f="h3">Subheading</button><button type="button" data-f="p">Body</button></div>
       <div class="nfrow nfmk"><button type="button" data-f="bold"><b>B</b></button><button type="button" data-f="italic"><i>I</i></button><button type="button" data-f="underline"><u>U</u></button><button type="button" data-f="strike"><s>S</s></button><button type="button" data-f="quote" aria-label="Quote">❝</button></div>
     </div>
-    <div class="nedtools"><button type="button" data-t="aa" aria-label="Text style"><b>Aa</b></button><button type="button" data-t="task" aria-label="Checklist">${I.check}</button><button type="button" data-t="ul" aria-label="Bullets">${I.ul}</button><button type="button" data-t="ol" aria-label="Numbered list">${I.ol}</button><button type="button" data-t="photo" aria-label="Add a photo">${I.photo}</button><input type="file" class="nedfile" accept="image/*" multiple hidden><span class="nedsp"></span><button type="button" data-t="kb" class="nedkb" aria-label="Hide keyboard">${I.done}</button></div>`;
+    <div class="nedtools"><button type="button" data-t="aa" aria-label="Text style"><b>Aa</b></button><button type="button" data-t="task" aria-label="Checklist">${I.check}</button><button type="button" data-t="ul" aria-label="Bullets">${I.ul}</button><button type="button" data-t="ol" aria-label="Numbered list">${I.ol}</button><button type="button" data-t="link" aria-label="Link to another note">${I.link}</button><button type="button" data-t="photo" aria-label="Add a photo">${I.photo}</button><input type="file" class="nedfile" accept="image/*" multiple hidden><span class="nedsp"></span><button type="button" data-t="kb" class="nedkb" aria-label="Hide keyboard">${I.done}</button></div>`;
   document.body.appendChild(el);
   document.documentElement.classList.add('nedon');
   const $ = s => el.querySelector(s);
@@ -64,6 +67,8 @@ export async function openNote(note, ctx) {
       attributes: { class: 'nedpm', spellcheck: 'true', autocapitalize: 'sentences' },
       // paste or drop a picture straight into the note
       handlePaste: (v, e) => { const fs = imgFiles(e.clipboardData?.files); if (!fs.length) return false; addPhotos(c, fs); return true; },
+      // tap a link to another note to open it (links are kept as #note-<id>)
+      handleClick: (v, pos, e) => { const a = e.target.closest?.('a[href^="#note-"]'); if (!a) return false; e.preventDefault(); const id = a.getAttribute('href').slice(6); if (ctx.open) setTimeout(() => ctx.open(id), 0); return true; },
       handleDrop: (v, e) => { const fs = imgFiles(e.dataTransfer?.files); if (!fs.length) return false; e.preventDefault(); addPhotos(c, fs); return true; },
     },
   });
@@ -72,16 +77,42 @@ export async function openNote(note, ctx) {
   // date, and which folder it's in
   c.head = () => { $('.nedwhen').innerHTML = escT(whenTxt) + (ctx.meta && c.note.folder ? ` · <span class="nedfold">${escT(c.note.folder)}</span>` : ''); };
   // tags sit at the end of the note, like Notes: tap × to drop one, ＋ to add your own
-  c.tagsPaint = () => { const T = $('.nedtags'); if (!T) return; T.innerHTML = (c.note.tags || []).map(t => `<span class="nedtag">#${escT(t)}<button type="button" data-tx="${escT(t)}" aria-label="Remove tag">×</button></span>`).join('') + '<button type="button" class="nedtagadd" data-tadd="1">＋ Tag</button>'; };
+  c.tagsPaint = () => { const T = $('.nedtags'); if (!T) return; T.innerHTML = (c.note.tags || []).map(t => `<span class="nedtag">#${escT(t)}<button type="button" data-tx="${escT(t)}" aria-label="Remove tag">×</button></span>`).join('') + '<button type="button" class="nedtagadd" data-tadd="1">＋ Tag</button>'; c.relPaint?.(); };
   // the ⋯ menu: copy, move to a folder, delete
   c.menu = (page = 'main') => { const M = $('.nedmenu');
     M.innerHTML = page === 'folders'
       ? `<div class="nedmh">Move to folder</div>` + ['', ...ctx.folders()].map(f => `<button type="button" data-mf="${escT(f)}"${(c.note.folder || '') === f ? ' class="on"' : ''}>${f ? escT(f) : 'No folder'}</button>`).join('') + '<button type="button" data-mf="+">＋ New folder…</button>'
       : `<button type="button" data-m="copy">Copy text</button>${ctx.meta ? '<button type="button" data-m="folder">Move to folder…</button>' : ''}<button type="button" data-m="del" class="neddel">Delete note</button>`; };
-  c.head(); c.tagsPaint(); c.menu();
+  // Notion-style connections under the note: notes that link here, and notes sharing its tags (found automatically)
+  c.relPaint = () => { const R = $('.nedrel'); if (!R) return; const id = c.note.id, all = (ctx.notes?.() || []).filter(n => n.id !== id);
+    if (!id || !all.length) { R.innerHTML = ''; return; }
+    const ttl = (c.note.title || '').trim().toLowerCase(), linked = all.filter(n => (n.body || '').includes('#note-' + id) || (ttl.length >= 4 && (n.body || '').replace(/<[^>]+>/g, ' ').toLowerCase().includes(ttl)));
+    const mine = new Set(ctx.tagsOf ? ctx.tagsOf({ ...c.note, body: c.note.body || '' }) : (c.note.tags || []));
+    const out = new Set(notesLinked(ed.getHTML()));
+    const rel = mine.size ? all.filter(n => !linked.includes(n) && !out.has(n.id)).map(n => ({ n, k: (ctx.tagsOf ? ctx.tagsOf(n) : n.tags || []).filter(x => mine.has(x)) })).filter(x => x.k.length).sort((a, b) => b.k.length - a.k.length || (a.n.updated_at < b.n.updated_at ? 1 : -1)).slice(0, 6) : [];
+    const chip = (n, sub) => `<button type="button" class="nedrelnote" data-go="${escT(n.id)}"><b>${escT(n.title || 'New note')}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
+    R.innerHTML = (linked.length ? `<div class="nedrelh">Linked or mentioned here · ${linked.length}</div><div class="nedrell">${linked.map(n => chip(n, n.folder ? escT(n.folder) : '')).join('')}</div>` : '')
+      + (rel.length ? `<div class="nedrelh">Related by tags</div><div class="nedrell">${rel.map(x => chip(x.n, x.k.slice(0, 3).map(k => '#' + escT(k)).join(' '))).join('')}</div>` : ''); };
+  c.head(); c.tagsPaint(); c.menu(); c.relPaint();
 
   const stat = t => { $('.nedstat').textContent = t; };
-  ed.on('update', () => { c.dirty = true; stat(''); clearTimeout(c.timer); c.timer = setTimeout(() => save(c), 900); });
+  ed.on('update', () => { c.dirty = true; stat(''); clearTimeout(c.timer); c.timer = setTimeout(() => save(c), 900); linkWatch(); });
+  // [[ starts a link to another note, like Notion: keep typing to narrow the list, tap one to link it
+  let pick = null; // { from, to, q } while choosing
+  const linkWatch = () => { const { from, empty } = ed.state.selection; if (!empty) return pickClose();
+    const before = ed.state.doc.textBetween(Math.max(0, from - 42), from, '\n', '\n'), m = /\[\[([^\[\]\n]{0,40})$/.exec(before);
+    if (!m) return pickClose(); pick = { from: from - m[0].length, to: from, q: m[1] }; pickPaint(); };
+  const pickClose = () => { pick = null; const P = $('.nedlinkpick'); if (P) P.hidden = true; };
+  const pickPaint = () => { const P = $('.nedlinkpick'), q = (pick.q || '').toLowerCase().trim();
+    const L = (ctx.notes?.() || []).filter(n => n.id !== c.note.id && (!q || (n.title || '').toLowerCase().includes(q))).slice(0, 8);
+    P.innerHTML = `<div class="nedmh">Link to a note${q ? ` · “${escT(pick.q)}”` : ''}</div>` + (L.length ? L.map(n => `<button type="button" data-ln="${escT(n.id)}"><b>${escT(n.title || 'New note')}</b>${n.folder ? `<small>${escT(n.folder)}</small>` : ''}</button>`).join('') : '<p>No note with that name yet.</p>') + '<button type="button" data-ln="" class="nedlinkx">Cancel</button>';
+    P.hidden = false; };
+  const linkTo = id => { const n = (ctx.notes?.() || []).find(x => x.id === id); if (!n || !pick) return pickClose();
+    const { from, to } = pick; pickClose();
+    ed.chain().focus().insertContentAt({ from, to }, [{ type: 'text', text: n.title || 'Note', marks: [{ type: 'link', attrs: { href: '#note-' + n.id } }] }, { type: 'text', text: ' ' }]).run(); c.relPaint(); };
+  el.addEventListener('pointerdown', e => { if (e.target.closest('.nedlinkpick button')) e.preventDefault(); });
+  el.addEventListener('click', e => { const b = e.target.closest('[data-ln]'); if (b) { e.stopPropagation(); if (b.dataset.ln) linkTo(b.dataset.ln); else pickClose(); return; }
+    const g = e.target.closest('[data-go]'); if (g && ctx.open) { e.stopPropagation(); ctx.open(g.dataset.go); } }, true);
   const paint = () => {
     const a = (n, o) => ed.isActive(n, o);
     el.querySelectorAll('[data-f]').forEach(b => { const f = b.dataset.f;
@@ -99,6 +130,7 @@ export async function openNote(note, ctx) {
     if (t === 'task') return void ch().toggleTaskList().run();
     if (t === 'ul') return void ch().toggleBulletList().run();
     if (t === 'ol') return void ch().toggleOrderedList().run();
+    if (t === 'link') { if (!ed.isFocused) ed.view.focus(); const { from } = ed.state.selection; ed.chain().insertContent('[[').run(); pick = { from, to: from + 2, q: '' }; pickPaint(); return; }
     if (t === 'photo') { $('.nedfile').value = ''; $('.nedfile').click(); return; }
     if (t === 'kb') { ed.commands.blur(); document.activeElement?.blur?.(); $('.nedfmt').hidden = true; return; }
     if (f === 'h1' || f === 'h2' || f === 'h3') return void ch().setHeading({ level: +f[1] }).run();
@@ -163,7 +195,7 @@ async function save(c) {
       : ctx.supabase.from('memopad_notes').insert({ user_id: ctx.user.id, title, body, pinned: !!c.note?.pinned, ...(ctx.meta ? { folder: c.note?.folder || null, tags: c.note?.tags || [] } : {}) });
     const r = await q.select(ctx.cols).single();
     if (r.error) throw r.error;
-    const isNew = !c.note?.id; c.note = r.data; ctx.onSaved(r.data, isNew);
+    const isNew = !c.note?.id; c.note = r.data; ctx.onSaved(r.data, isNew); if (isNew) c.relPaint?.();
     if (st && cur === c) st.textContent = 'Saved';
   })().catch(err => { c.dirty = true; if (st) st.textContent = 'Not saved'; ctx.toast('Could not save that note: ' + (err.message || err), true); throw err; }).finally(() => { c.saving = null; });
   return c.saving;

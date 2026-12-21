@@ -49,6 +49,10 @@ const TAGS_HELP = `#goals = what they're aiming for, what a 10 looks like in a p
 const TAGGED = { type: 'object', additionalProperties: false, required: ['tags'], properties: {
   tags: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['i', 'tag'], properties: { i: { type: 'integer' }, tag: { type: 'string', enum: TAGS } } } },
 } };
+const INS = { type: 'object', additionalProperties: false, required: ['reply', 'patterns'], properties: {
+  reply: { type: 'string' },
+  patterns: { type: 'array', items: { type: 'string' } },
+} };
 const STEPS = { type: 'object', additionalProperties: false, required: ['reply', 'steps'], properties: {
   reply: { type: 'string' },
   steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'mins', 'milestone'], properties: { text: { type: 'string' }, mins: { type: 'integer' }, milestone: { type: 'boolean' } } } },
@@ -79,7 +83,7 @@ export default async function handler(req, res) {
   if (!who.ok) return res.status(401).json({ error: 'sign_in' });
 
   let b = req.body; if (typeof b === 'string') try { b = JSON.parse(b); } catch { b = {}; }
-  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : b?.mode === 'tags' ? 'tags' : 'chat';
+  const mode = b?.mode === 'sort' ? 'sort' : b?.mode === 'talk' ? 'talk' : b?.mode === 'steps' ? 'steps' : b?.mode === 'plan' ? 'plan' : b?.mode === 'pillars' ? 'pillars' : b?.mode === 'tags' ? 'tags' : b?.mode === 'insights' ? 'insights' : 'chat';
   const pad = s(JSON.stringify(b?.pad || {}), 14000);
   const now = s(b?.now, 40);
   let messages;
@@ -114,6 +118,10 @@ export default async function handler(req, res) {
     // Six Pillars: sort whatever they list into the right pillar (Kheron: one mic on every pillar, PT files each thing where it belongs)
     const focus = PILS.includes(b?.focus) ? b.focus : '';
     messages = [{ role: 'user', content: `Time now: ${now}. Their Six Pillars today (rating 1-10 and notes so far, JSON): ${s(JSON.stringify(b?.pillars || {}), 4000)}\n${focus ? `They spoke into the ${focus} pillar's box, so lean towards ${focus} when something could fit there, but still file anything that clearly belongs to another pillar under that pillar.\n` : ''}\nThey said or typed:\n"${s(b?.text, 3000)}"\n\nSplit it into separate notes, one idea each, in their own words lightly tidied, and put each under the pillar it belongs to:\nmentally = mind, focus, learning, thinking, mental energy, stress load, faith and study;\nemotionally = feelings, mood, peace, gratitude felt, worries, self-care;\nprofessionally = work, business, clients, money, career, content, admin;\nphysically = body, sleep, exercise, food, water, health, energy;\nsocially = friends, family, community, church, calls, going out;\nromantically = partner, dating, love, intimacy, date nights.\nrating: only if they give a number for that pillar (e.g. "physically I'm a 6"), 1 to 10; otherwise 0. If they only give a number for a pillar with nothing else to note, text can be empty. Skip filler and never repeat notes they already have. also = anything in what they said that ALSO belongs elsewhere on their pad, even though it stays as a pillar note: journal (a longer personal thought or story about their day), reflections (a lesson or looking back), gratitude (something they're thankful for), quotes (a line worth keeping), done (something they finished or achieved), idea (a business, product or creative idea), todo (something they still need to do). Only real fits, in their own words, usually none or one or two; never copy a note there just to fill it. reply = one short warm sentence saying where things went (mention anything also filed elsewhere), and if a pillar is low (4 or under), one kind question about what would lift it by one point.` }];
+  } else if (mode === 'insights') {
+    // the calendar's insights (Kheron): read the month and say what stands out, calmly, as if spoken aloud
+    const days = s(JSON.stringify(Array.isArray(b?.days) ? b.days.slice(0, 31) : []), 12000), ahead = s(JSON.stringify(Array.isArray(b?.ahead) ? b.ahead.slice(0, 7) : []), 800);
+    messages = [{ role: 'user', content: `Time now: ${now}. Month: ${s(b?.month, 7)}. Current streak (days in a row with a win or trigger): ${+b?.streak || 0}.\nEach day this month (wins = Done list entries, triggers = habit triggers done, pillars = Six Pillars average out of 10, kinds = how many entries of each kind, wins_list = a few of the wins):\n${days}\nThe next seven days (planned = triggers and to-dos already planned):\n${ahead}\n\nreply: a short briefing for them to hear out loud, 3 to 5 calm, encouraging sentences in plain spoken English (no lists, no emojis, no numbers with decimals). Celebrate the month's wins and best day, name one honest thing to watch (a quiet stretch, a pillar that dipped), and end with one simple suggestion for the week ahead, such as planning an empty day.\npatterns: 0 to 3 short lines (under 16 words each) about patterns you can actually see in the data, e.g. which weekday they win most, what tends to come before a big day (gratitude, journalling, pillar scores), or a pillar that drops after certain days. Only patterns the data supports; return none rather than guess.` }];
   } else if (mode === 'tags') {
     // Memory Box: give each of PT's notes one tag so they can be searched and filtered
     const notes = (Array.isArray(b?.notes) ? b.notes : []).slice(0, 80).map((x, i) => `${i}. ${s(x, 200)}`).join('\n');
@@ -188,7 +196,7 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
       max_tokens: mode === 'plan' || mode === 'tags' ? 3000 : 1500,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'tags' ? TAGGED : mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : mode === 'pillars' ? PILL : SORT } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'tags' ? TAGGED : mode === 'insights' ? INS : mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : mode === 'pillars' ? PILL : SORT } },
       system: SYSTEM + extra,
       messages,
     });
@@ -196,6 +204,7 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
     const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
     const stp = a => (a || []).map(x => x.milestone ? { text: s(x.text, 80), milestone: true } : { text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) }).filter(x => x.text).slice(0, 24);
     if (mode === 'tags') return res.status(200).json({ tags: (out.tags || []).filter(x => Number.isInteger(x.i) && x.i >= 0 && x.i < 80 && TAGS.includes(x.tag)).map(x => ({ i: x.i, tag: x.tag })) });
+    if (mode === 'insights') return res.status(200).json({ reply: s(out.reply, 1200), patterns: (out.patterns || []).map(x => s(x, 160)).filter(Boolean).slice(0, 3) });
     if (mode === 'steps') return res.status(200).json({ reply: s(out.reply, 300), steps: stp(out.steps) });
     if (mode === 'plan') return res.status(200).json({ reply: s(out.reply, 500), sprints: (out.sprints || []).map(x => ({ name: s(x.name, 120), why: s(x.why, 240), from: (x.from || []).filter(n => Number.isInteger(n) && n >= 0 && n < 60).slice(0, 20), steps: stp(x.steps) })).filter(x => x.name && x.steps.length).slice(0, 4) });
     if (mode === 'pillars') return res.status(200).json({ reply: s(out.reply, 400), items: (out.items || []).filter(x => PILS.includes(x.pillar)).map(x => ({ pillar: x.pillar, text: s(x.text, 300), rating: Math.min(10, Math.max(0, Math.round(+x.rating || 0))) })).filter(x => x.text || x.rating).slice(0, 24), also: (out.also || []).filter(x => ALSO.includes(x.kind)).map(x => ({ kind: x.kind, text: s(x.text, 2000) })).filter(x => x.text).slice(0, 6) });

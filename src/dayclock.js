@@ -1,11 +1,13 @@
 // 24-hour progress clock (Kheron, 19 Dec): fine ticks round a 24-hour dial. Busy hours glow, quiet stretches of 4+ hours
 // show as sleep, the hours where a Pad part was finished glow brightest, and the centre counts down to wrapping up the Pad.
 // Two looks Kheron picked from the concept canvas: 44 "Neon" (things left) and 34 "Dusk candle" (time left + hand).
+// No switch (Kheron, 21 Dec: too many options): Neon by day, Dusk in the evening and at night.
+// F = hours still to come: a soft ring you can see, so the dial never looks half drawn early in the day.
 export const CLOCK_LOOKS = {
-  neon: { name: 'Neon', A: '#00e5ff', D: '#ff2bd6', S: '#2a2a6e', N: '#fff35c', E: '#2a2638', F: '#16131f', acc: '#ff7ae8', sub: '#f2c2ff', halo: true },
-  dusk: { name: 'Dusk', A: '#c98b4a', D: '#FFB000', S: '#2a2547', N: '#fff1c9', E: '#3a332b', F: '#1d1a16', acc: '#ffcf7a', sub: '#eadbc2', hand: true, nums: true },
+  neon: { name: 'Neon', A: '#00e5ff', D: '#ff2bd6', S: '#3a3a8e', N: '#fff35c', E: '#4a4458', F: '#2e2a38', acc: '#ff7ae8', sub: '#f2c2ff', halo: true, hand: true },
+  dusk: { name: 'Dusk', A: '#c98b4a', D: '#FFB000', S: '#3a3567', N: '#fff1c9', E: '#5e5245', F: '#352f28', acc: '#ffcf7a', sub: '#eadbc2', hand: true },
 };
-export const clockLook = () => (k => CLOCK_LOOKS[k] ? k : 'neon')(localStorage.getItem('mp.clook'));
+export const clockLook = (h = new Date().getHours()) => h >= 6 && h < 18 ? 'neon' : 'dusk';
 
 const pt = (c, r, f) => { const t = f * 2 * Math.PI - Math.PI / 2; return [c + r * Math.cos(t), c + r * Math.sin(t)]; };
 const hm = h => { h = Math.max(0, Math.min(23.99, h)); const a = Math.floor(h), m = Math.floor((h - a) * 60); return String(a).padStart(2, '0') + ':' + String(m).padStart(2, '0'); };
@@ -46,17 +48,14 @@ export function dayClock({ events, parts, isToday, look }) {
   const ml = Math.max(0, Math.round((24 - now) * 60)), lt = `${Math.floor(ml / 60)}h ${String(ml % 60).padStart(2, '0')}m`;
   let mid = '';
   if (L.hand && isToday) { const h0 = pt(C, 74, now / 24), h = pt(C, 102, now / 24); mid += `<line x1="${h0[0].toFixed(1)}" y1="${h0[1].toFixed(1)}" x2="${h[0].toFixed(1)}" y2="${h[1].toFixed(1)}" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="${h[0].toFixed(1)}" cy="${h[1].toFixed(1)}" r="5" fill="${L.N}" style="filter:drop-shadow(0 0 6px ${L.N})"/>`; }
-  if (L.nums) mid += [0, 6, 12, 18].map(n => { const p = pt(C, 96, n / 24); return `<text x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" class="dcn">${String(n).padStart(2, '0')}</text>`; }).join('');
+  mid += [0, 6, 12, 18].map(n => { const p = pt(C, 96, n / 24); return `<text x="${p[0].toFixed(1)}" y="${p[1].toFixed(1)}" class="dcn">${String(n).padStart(2, '0')}</text>`; }).join('');
   // The centre tells the time (Kheron, 19 Dec); underneath, what is left to wrap up the Pad.
   const big = isToday ? hm(now) : `${done}/${parts.length}`;
   const small = all ? 'Pad wrapped up' : isToday ? `${left} left · ${lt} to go` : 'Pad parts done';
   const sleepTxt = !sl ? '' : isToday && sl[1] >= now - 0.01 ? `Asleep since about ${hm(sl[0])}? Nothing logged since then.` : sl[0] === 0 ? `Asleep until about ${hm(sl[1])}. Spotted from no activity.` : `Asleep about ${hm(sl[0])} to ${hm(sl[1])}. Spotted from no activity.`;
-  const wrap = all ? 'Pad wrapped up. Rest easy.' : `${left} still to do${isToday ? ` · ${lt} to wrap up` : ''}`;
   return `<div class="dclock dc-${look in CLOCK_LOOKS ? look : 'neon'}" style="--dcA:${L.A};--dcD:${L.D};--dcAcc:${L.acc};--dcSub:${L.sub}">`
-    + `<div class="dcsw">${Object.entries(CLOCK_LOOKS).map(([k, v]) => `<button type="button" data-clook="${k}" class="${k === look ? 'on' : ''}">${v.name}</button>`).join('')}</div>`
-    + `<div class="dcdial">${L.halo ? '<i class="dchalo"></i>' : ''}<svg viewBox="0 0 300 300" role="img" aria-label="24-hour progress clock: ${done} of ${parts.length} Pad parts done${sl ? ', ' + sleepTxt : ''}">${ticks}${mid}`
-    + `<text x="${C}" y="${C + 8}" class="dcbig${look === 'dusk' ? ' dusk' : ''}">${big}</text><text x="${C}" y="${C + 32}" class="dcsmall">${small}</text></svg></div>`
+    + `<div class="dcdial" data-dnflip role="button" tabindex="0" aria-label="Show my wins">${L.halo ? '<i class="dchalo"></i>' : ''}<svg viewBox="0 0 300 300" role="img" aria-label="24-hour progress clock: ${done} of ${parts.length} Pad parts done${sl ? ', ' + sleepTxt : ''}">${ticks}${mid}`
+    + `<text x="${C}" y="${C + 8}" class="dcbig${look === 'dusk' ? ' dusk' : ''}">${big}</text><text x="${C}" y="${C + 36}" class="dcsmall">${small}</text></svg></div>`
     + (sleepTxt ? `<p class="dcsleep"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>${sleepTxt}</p>` : '')
-    + `<p class="dcwrap">${wrap}</p>`
-    + `<div class="dcparts">${parts.map(p => `<button type="button" data-dcgo="${p.go}" class="${p.at.length ? 'on' : ''}"><span>${p.label}</span>${p.at.length ? '<b>✓</b>' : ''}</button>`).join('')}</div></div>`;
+    + `<div class="dcparts">${parts.map(p => `<button type="button" data-dcgo="${p.go}" class="${p.at.length ? 'on' : ''}">${p.at.length ? '<b>✓</b>' : '<i></i>'}<span>${p.label}</span></button>`).join('')}</div></div>`;
 }

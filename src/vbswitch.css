@@ -1,0 +1,19 @@
+/* Voice | Beat switch on the Reader and Play pages (src/vbswitch.js). Green = voice, pink = beat, as on the main player. */
+.vbx{margin:2px 0 8px}
+.vbxsw{display:flex;justify-content:center;gap:8px}
+.vbxsw button{border:1px solid #2a2a31;background:#161618;color:#ddd;border-radius:999px;padding:7px 14px;font:600 13px/1.2 inherit;font-family:inherit;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.vbxsw .vbxv.on{border-color:#25DD5F99;background:#25DD5F1f;color:#25DD5F}
+.vbxsw .vbxb.on{border-color:#E1019599;background:#E1019522;color:#ff5fbf}
+.vbxctl{display:none;margin:10px 0 4px}
+.vbx.beat .vbxctl{display:block}
+.vbxhide{display:none!important}
+.vbxline{display:grid;gap:4px;max-width:520px;margin:0 auto 6px}
+.vbxline input{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:9px;background:linear-gradient(90deg,#E10195 var(--p,0%),#2a2a31 var(--p,0%));outline:none;margin:8px 0;padding:0;border:0}
+.vbxline input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 10px #E10195;cursor:pointer}
+.vbxline input::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 10px #E10195}
+.vbxtimes{display:flex;justify-content:space-between;font-size:12px;color:#8d8d96}
+.vbxrow{display:flex;justify-content:center;align-items:center;gap:20px}
+.vbxrow button{background:none;border:0;padding:6px;display:grid;place-items:center;color:#ddd;cursor:pointer}
+.vbxrow [data-a=shuf].on{color:#ff5fbf}
+.vbxrow .vbxbig{width:60px;height:60px;border-radius:50%;background:#E10195;box-shadow:0 0 24px #E1019588}
+body.mini .vbx{display:none}

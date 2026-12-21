@@ -11,6 +11,7 @@ import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 import { audioGet, audioPut, supabase } from './cloud.js';
 import { dayOf, pushDays, otherDays } from './listentime.js';
 import { saveTrack, signedIn } from './mybeats.js';
+import { mountVB } from './vbswitch.js';
 const $ = id => document.getElementById(id);
 const MAX = 1000, AHEAD = 3, LS = 'memopad-reader';
 const aud = $('aud'), bAud = $('bAud');
@@ -696,3 +697,5 @@ async function sendEl(title) {
     try { await lock?.release(); } catch {}
   }
 }
+// Voice | Beat switch above the dock's buttons: in Beat mode the same spot drags, skips and pauses the beat
+mountVB({ before: $('dock').querySelector('.dctl'), voice: [$('dock').querySelector('.dctl')], audio: bAud, tiles: () => [...$('mpBeats').children], toggle: beatToggle });

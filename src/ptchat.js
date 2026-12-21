@@ -456,6 +456,24 @@ function bindConv(root) {
   root.querySelectorAll('[data-say]').forEach(b => b.onclick = e => { e.stopPropagation(); talk(b.dataset.say); });
   const list = document.getElementById('padList');
   if (convStick && list) { list.scrollTop = list.scrollHeight; convStick = false; }
+  jumpCheck();
+}
+// ↓ jump to the latest message (Kheron 2026-12-21: a button like the Claude app's, pointing down, in MemoPad green)
+// The chat scrolls inside #padList on a phone and with the page on a big screen, so find whichever is scrolling.
+let jumpBtn = null;
+const scroller = () => { let e = document.getElementById('ptRoot'); while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 4) return e; e = e.parentElement; } return document.scrollingElement; };
+function jumpCheck() {
+  if (!jumpBtn) {
+    jumpBtn = document.createElement('button'); jumpBtn.type = 'button'; jumpBtn.className = 'ptjump'; jumpBtn.hidden = true;
+    jumpBtn.setAttribute('aria-label', 'Go to the latest message'); jumpBtn.title = 'Go to the latest message';
+    jumpBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
+    jumpBtn.addEventListener('click', e => { e.stopPropagation(); const s = scroller(); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); });
+    document.body.appendChild(jumpBtn);
+    document.addEventListener('scroll', () => requestAnimationFrame(jumpCheck), true);
+    window.addEventListener('resize', jumpCheck);
+  }
+  const conv = document.querySelector('#ptRoot .ptconvin'), s = conv && conv.offsetParent && scroller();
+  jumpBtn.hidden = !conv || !s || s.scrollHeight - s.scrollTop - s.clientHeight < 240;
 }
 // weekly review: the last seven days in numbers PT can talk through (pillar averages, trigger counts); wins and quotes come from recent entries
 async function weekSummary() {

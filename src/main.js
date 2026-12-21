@@ -2453,7 +2453,12 @@ $('padList').addEventListener('click', async e => {
   if (a === 'm') { calLoad(b.dataset.m); return; }
   // double tap a day = open that day (Kheron); remembers the last tap for 380 ms
   if (a === 'sel') { const now = Date.now(); if (calTap.d === b.dataset.d && now - calTap.t < 380) { calTap = {}; calStopVoice(); padCal = null; padGoDay(b.dataset.d); return; } calTap = { d: b.dataset.d, t: now }; }
-  if (a === 'thread') { const d = sel; calStopVoice(); padCal = null; padEdit = null; padSec = 'day'; localStorage.setItem('mp.padsec', 'day'); padGoDay(d); $('padList').scrollTop = 0; return; }
+  if (a === 'thread') { // the day thread: its own My day tab, or on the Done list once My day is folded into it
+    const d = sel, sec = PAD_PAGES.flat().includes('day') ? 'day' : 'done'; calStopVoice(); padCal = null; padEdit = null; padSec = sec; localStorage.setItem('mp.padsec', sec);
+    if (sec === 'done' && typeof threadAll !== 'undefined') threadAll = true;
+    padGoDay(d); $('padList').scrollTop = 0;
+    if (sec === 'done') { let n = 0; const seek = () => { const L = $('padList'), h = L && [...L.querySelectorAll('h4, .phh, .padh, b, summary, div')].find(el => !el.children.length && /as a thread/i.test(el.textContent)); if (h && padData?.day === d) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); else if (++n < 30) setTimeout(seek, 150); }; setTimeout(seek, 200); }
+    return; }
   if (a === 'sel' || a === 'day') { const d = a === 'day' ? dayShift(sel, +b.dataset.n) : b.dataset.d; C.sel = d; C.list = false; C.todo = false; if (d.slice(0, 7) !== C.m) calLoad(d.slice(0, 7)); else padRender(); return; }
   if (a === 'ring') { C.list = !C.list; padRender(); return; }
   if (a === 'go') { const d = sel; calStopVoice(); padCal = null; padGoDay(d); return; }

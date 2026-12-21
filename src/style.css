@@ -1075,7 +1075,7 @@ body.padmode .padlist{overscroll-behavior:contain}
 @media (max-width:359px){.tdgrid{grid-template-columns:1fr}}
 /* Done: glowing ring that counts today's wins */
 .dnglow{border-color:#E1019566;box-shadow:0 0 28px #E1019522}
-.dnring{width:124px;height:124px;margin:16px auto 8px;border-radius:50%;border:3px solid #E10195;box-shadow:0 0 22px #E1019599,inset 0 0 16px #E1019544;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.dnring{width:124px;height:124px;margin:16px auto 8px;padding:0;background:transparent;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:50%;border:3px solid #E10195;box-shadow:0 0 22px #E1019599,inset 0 0 16px #E1019544;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .dnring b{font-family:var(--head);font-size:44px;font-weight:800;line-height:1;color:#ff8fcf;text-shadow:0 0 14px #E10195}
 .dnring span{font-size:13px;font-weight:600;color:#f3b6d8;margin-top:2px}
 .dnring.bump{animation:dnbump .7s ease}
@@ -1670,25 +1670,23 @@ body.padmode .title .sub{display:none}
 .sppt .sptalk:hover,.sppt .sptalk.on{box-shadow:0 0 0 5px #25DD5F33}
 .sppt .sptalk:active{transform:scale(.94)}
 .pth.ptcompact{margin-top:8px}
-/* 24-hour progress clock on the Done tab (dayclock.js): looks Neon and Dusk */
-.dclock{margin:4px 0 14px;padding:6px 4px 4px}
-.dcsw{display:flex;gap:6px;justify-content:flex-end}
-.dcsw button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 13px var(--body);padding:5px 12px;border-radius:999px;cursor:pointer}
-.dcsw button.on{color:#fff;border-color:var(--dcD);box-shadow:0 0 10px color-mix(in srgb,var(--dcD) 40%,transparent)}
-.dcdial{position:relative;width:min(300px,82vw);aspect-ratio:1;margin:4px auto 0}
+/* 24-hour progress clock on the Done tab (dayclock.js): Neon by day, Dusk at night. It sits where the wins ring was; tap to flip back */
+.dclock{margin:10px 0 0;padding:0}
+.dcdial{position:relative;width:min(220px,62vw);aspect-ratio:1;margin:0 auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dcdial:focus-visible{outline:2px solid var(--dcD);outline-offset:4px;border-radius:50%}
 .dcdial svg{position:relative;width:100%;height:100%;display:block}
 .dchalo{position:absolute;inset:-12%;border-radius:50%;filter:blur(30px);background:radial-gradient(circle,color-mix(in srgb,var(--dcD) 30%,transparent) 0%,color-mix(in srgb,var(--dcA) 13%,transparent) 45%,transparent 70%);pointer-events:none}
-.dcbig{text-anchor:middle;font-family:var(--head);font-weight:800;font-size:44px;fill:var(--dcAcc);filter:drop-shadow(0 0 10px var(--dcD))}
+.dcbig{text-anchor:middle;font-family:var(--head);font-weight:800;font-size:50px;fill:var(--dcAcc);filter:drop-shadow(0 0 10px var(--dcD))}
 .dcbig.dusk{fill:#fff;filter:none}
-.dcsmall{text-anchor:middle;font-family:var(--body);font-weight:600;font-size:14px;fill:var(--dcSub)}
+.dcsmall{text-anchor:middle;font-family:var(--body);font-weight:600;font-size:17px;fill:var(--dcSub)}
 .dcn{text-anchor:middle;dominant-baseline:middle;font-family:var(--body);font-weight:600;font-size:12px;fill:#8e8e93}
-.dcsleep{display:flex;gap:8px;align-items:center;margin:8px 4px 2px;font-size:14px;color:#b9bde8}
+.dcsleep{display:flex;gap:6px;align-items:center;justify-content:center;margin:6px 4px 0;font-size:13px;color:#b9bde8;text-align:center}
 .dcsleep svg{color:#9aa2ff;flex:none}
-.dcwrap{margin:2px 4px 10px;font-size:15px;font-weight:600;color:var(--dcAcc)}
-.dcparts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.dcparts button{min-height:44px;border-radius:14px;border:1.5px solid #ffffff1a;background:#151518;color:#f1f1f3;font:600 15px var(--body);padding:0 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;text-align:left}
-.dcparts button.on{border-color:var(--dcD);box-shadow:0 0 16px color-mix(in srgb,var(--dcD) 35%,transparent)}
-.dcparts button b{color:var(--dcAcc);text-shadow:0 0 8px var(--dcD)}
+.dcparts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0 2px}
+.dcparts button{min-height:32px;border-radius:999px;border:1px solid #ffffff1a;background:transparent;color:#a1a1a6;font:600 13px var(--body);padding:0 11px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.dcparts button i{width:7px;height:7px;border-radius:50%;border:1.5px solid #6e6e78}
+.dcparts button.on{color:#f1f1f3;border-color:color-mix(in srgb,var(--dcD) 55%,transparent)}
+.dcparts button b{color:var(--dcAcc);font-size:12px;text-shadow:0 0 8px var(--dcD)}
 
 /* Reminders-style editing on every Pad list (triggers, to-dos, Done, Gratitude, Reflect, Quotes, Journal, pillar notes) */
 .rr{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -1773,10 +1771,11 @@ body.padmode .vbsw,body.padmode .bctl{display:none}
 @media (min-width:900px){#beatDlg .box{max-height:88dvh}}
 #beatDlg .sdone{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));z-index:2;display:flex;justify-content:center;padding:10px 0 calc(12px + env(safe-area-inset-bottom));margin:0 -16px calc(-20px - env(safe-area-inset-bottom));background:linear-gradient(#12121500,#121215 35%)}
 #beatDlg .sdone button{border:0;background:#25DD5F;color:#0a0a0c;font-weight:800;font-size:15px;padding:12px 44px;border-radius:999px;box-shadow:0 4px 20px #0008}
-/* Done list view switch: Wins (pink glow ring) | Clock */
-.dnview{display:flex;gap:6px;justify-content:center;margin:2px 0 10px}
-.dnview button{border:1px solid #ffffff1f;background:transparent;color:#a1a1a6;font:600 14px var(--body);padding:6px 18px;border-radius:999px;cursor:pointer}
-.dnview button.on{color:#fff;border-color:#E10195;box-shadow:0 0 12px #E1019566}
+/* Done list: two small dots under the ring say there is a second view (Wins ring | Clock); tap the ring or a dot */
+.dnflip{display:flex;gap:2px;justify-content:center;margin:2px 0 6px}
+.dnflip button{width:24px;height:24px;border:0;background:transparent;padding:0;cursor:pointer;display:grid;place-items:center}
+.dnflip button::after{content:'';width:6px;height:6px;border-radius:50%;background:#ffffff33;transition:all .2s}
+.dnflip button.on::after{width:16px;border-radius:3px;background:#E10195;box-shadow:0 0 8px #E10195}
 /* PT entry cards: the words run across the card after a small section chip; tap the card to edit, move or delete (Kheron, 19 Dec) */
 .ptf.ptgo{display:block;line-height:1.45;padding:11px 14px}
 .ptf.ptgo .ptchip{display:inline-flex;font-size:12px;padding:1px 9px;margin:0 8px 0 0;vertical-align:1px}
@@ -1962,3 +1961,37 @@ html.nedon,html.nedon body{overflow:hidden}
 .impr>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.impr span{font-size:15px;font-weight:600}.impr small{color:#8f8f98;font-size:12px}
 .impy,.impn{border-radius:999px;font:inherit;font-size:13px;font-weight:600;padding:7px 11px;cursor:pointer;flex:0 0 auto}
 .impy{border:0;background:#25DD5F;color:#062}.impn{border:1px solid #33333b;background:none;color:#bbb}
+/* Journal tab (21 Dec): ring + practice toggles, All / toggled-on, drop-down groups, PT chat at the bottom */
+.jtop{display:flex;align-items:center;gap:14px;margin:4px 0 12px}
+.wkring{position:relative;width:124px;height:124px;flex:none}
+.wkmid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.wkmid b{font-family:Poppins,sans-serif;font-size:22px;line-height:1;color:#fff}.wkmid span{font-size:12px;color:#a1a1aa;margin-top:3px}
+.jchips{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.jchip{min-height:38px;border-radius:999px;border:1.5px solid var(--jc);background:none;color:var(--jc);font-weight:600;font-size:14px;padding:6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jchip.on{background:var(--jc);color:#000}
+.jchip.jnew{border:1.5px dashed #52525b;color:#a1a1aa}
+.jview{display:flex;gap:4px;background:#111114;border-radius:999px;padding:4px;margin:0 0 12px}
+.jview button{flex:1;border:0;background:none;color:#a1a1aa;border-radius:999px;padding:8px 6px;font-size:14px;min-height:36px}
+.jview button.on{background:#2a2a30;color:#fff;font-weight:700}
+.jgroups{display:flex;flex-direction:column;gap:10px}
+.jgrp{border-radius:16px;background:#0e0e11;border:1px solid #1f1f24;overflow:hidden}
+.jgh{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-left:4px solid var(--jc);padding:12px 13px;color:#fff;text-align:left;min-height:48px}
+.jgh b{font-family:Poppins,sans-serif;font-size:15.5px;color:var(--jc);flex:1}
+.jdot{width:9px;height:9px;border-radius:50%;background:var(--jc);box-shadow:0 0 6px var(--jc);flex:none}
+.jn{font-size:13px;color:#a1a1aa}.jcv{color:#a1a1aa;font-size:13px;width:14px;text-align:center}
+.jgb{border-left:4px solid color-mix(in srgb,var(--jc) 35%,transparent);padding:4px 10px 10px}
+.jgb .pq,.jgb .pj{border-top:1px solid #1a1a1f}
+.jgb small{display:block;font-size:12px;color:#8e8e99;margin-top:2px}
+.jadd{background:none;border:0;color:var(--jc);font-weight:600;font-size:14px;padding:10px 4px 2px;min-height:40px}
+.jaddf{margin-top:8px}
+.jpt{margin-top:16px;padding-bottom:8px}
+.jsheet{display:flex;flex-direction:column;gap:12px;background:#141417;border:1px solid #2a2a30;border-radius:22px;padding:16px;margin:0 0 12px}
+.jsheet b{font-family:Poppins,sans-serif;font-size:17px}
+.jsheet input{border:1px solid #FFB000;background:#0c0c0f;color:#fff;border-radius:14px;padding:12px;font-size:16px}
+.jsw{display:flex;gap:10px}.jsw button{width:32px;height:32px;border-radius:50%;border:0;padding:0}.jsw button.on{outline:2px solid #fff;outline-offset:2px}
+.jsugs{display:flex;flex-wrap:wrap;gap:7px}.jsugs button{border:1px solid #3f3f46;background:none;color:#d4d4d8;border-radius:999px;padding:6px 12px;font-size:14px;min-height:34px}
+.jsheet p{margin:0;font-size:14px;line-height:1.35}
+.jsheet .jview{margin:0}
+.jsbtns{display:flex;gap:8px}.jsbtns button{flex:1;border-radius:999px;padding:12px;font-size:15px;font-weight:700;border:1px solid #3f3f46;background:none;color:#fff}
+.jsbtns .go{background:#25DD5F;border-color:#25DD5F;color:#000}
+.jgb .pq.rr .pqt .rin{flex:1 1 100%;width:100%}

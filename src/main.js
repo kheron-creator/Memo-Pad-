@@ -2966,6 +2966,9 @@ const spDateChip = (x, y, i) => `<label class="spdl${y.date ? ' on' : ''}${y.dat
 function spListRow(x, y, i, showName) {
   return `<div class="spst splr${y.done ? ' done' : ''}" data-id="${x.id}" data-i="${i}"><button type="button" class="ptk" data-sp="tick" data-id="${x.id}" data-i="${i}" aria-label="${y.done ? 'Untick' : 'Tick'}"></button><span class="spx">${esc(y.text || '')}${showName ? `<small class="spfrom">◆ ${esc(x.data.name || 'Sprint')}</small>` : ''}</span>${spDateChip(x, y, i)}</div>`;
 }
+// on the T each sprint folds: ▸ shows its step list, ▾ folds it back (Kheron); remembered on this device
+const spUnfold = new Set((() => { try { return JSON.parse(localStorage.getItem('mp.sprunfold') || '[]'); } catch { return []; } })());
+const spUnfoldSave = () => { try { localStorage.setItem('mp.sprunfold', JSON.stringify([...spUnfold])); } catch {} };
 // pinned sprints first, then Kheron's own order (drag ⠿ on a sprint), then newest
 const spOrd = d => typeof d.order === 'number' ? d.order : 1e9;
 const spActive = () => (spr?.list || []).filter(x => x.data.status !== 'done' && x.data.status !== 'idea').sort((a, b) => ((b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0)) || (spOrd(a.data) - spOrd(b.data)));
@@ -3011,7 +3014,7 @@ function sprEditPart(x) {
 function sprCard(x) {
   const d = x.data, t = d.tasks || [], w = spWork(d), n = w.filter(spDone).length, open = spr.open === x.id, drafts = t.filter(y => y.draft).length, busy = spr.busy[x.id];
   const ms = spReal(d).filter(y => y.cp).length;
-  let h = `<div class="sp${open ? ' open' : ''}${d.pinned ? ' pin' : ''}" data-sid="${x.id}"><div class="sphr">${spGrip(x)}<button type="button" class="sph" data-sp="open" data-id="${x.id}"><span>${esc(d.name || 'Untitled sprint')}</span><em>${n} / ${w.length}</em></button><button type="button" class="sppin${d.pinned ? ' on' : ''}" data-sp="pin" data-id="${x.id}" aria-label="${d.pinned ? 'Unpin' : 'Pin'} sprint">📌</button></div>${sprLine(d)}`;
+  let h = `<div class="sp${open ? ' open' : ''}${d.pinned ? ' pin' : ''}" data-sid="${x.id}"><div class="sphr">${spGrip(x)}${open ? '' : `<button type="button" class="spfold" data-sp="fold" data-id="${x.id}" aria-expanded="${spUnfold.has(x.id)}" aria-label="${spUnfold.has(x.id) ? 'Fold' : 'Show'} steps">${spUnfold.has(x.id) ? '▾' : '▸'}</button>`}<button type="button" class="sph" data-sp="open" data-id="${x.id}"><span>${esc(d.name || 'Untitled sprint')}</span><em>${n} / ${w.length}</em></button><button type="button" class="sppin${d.pinned ? ' on' : ''}" data-sp="pin" data-id="${x.id}" aria-label="${d.pinned ? 'Unpin' : 'Pin'} sprint">📌</button></div>${sprLine(d)}`;
   if (open) {
     const ed = spr.edit === x.id;
     h += ed ? sprEditPart(x) : `<div class="spsteps">${t.map((y, i) => sprStep(x, y, i, t)).join('') || '<div class="pempty">No steps yet. Let PT lay out the line, or add your own.</div>'}</div>`;
@@ -3021,7 +3024,7 @@ function sprCard(x) {
     if (ed) return h + '</div>';
     const lbl = !w.length ? '✦ Lay out the line with PT' : !ms ? '✦ Add milestones and missing steps' : '✦ Guess the steps I’ll need';
     h += `<div class="spbtns"><button type="button" class="spguess" data-sp="guess" data-id="${x.id}"${busy ? ' disabled' : ''}>${busy ? 'PT is thinking…' : lbl}</button>${w.length && n === w.length && !drafts ? `<button type="button" class="spfin" data-sp="finish" data-id="${x.id}">Finish sprint ✓</button>` : ''}</div>`;
-  } else {
+  } else if (spUnfold.has(x.id)) {
     // sprint sweep: every open step is tickable straight from the list; done steps fold away (Kheron picked 1B)
     const todo = t.map((y, i) => [y, i]).filter(([y]) => !y.cp && !y.draft && !y.done), MAX = 4;
     h += `<div class="spsteps spsw">${todo.slice(0, MAX).map(([y, i]) => sprStep(x, y, i, t, true)).join('')}`;
@@ -3125,6 +3128,7 @@ $('padList').addEventListener('click', async e => {
   if (a === 'swall') { spr.swAll = !spr.swAll; padRender(); return; }
   if (a === 'pall') { const L = sprIdeas(); for (const x of L) await sprStartPlan(x.id, true); padRender(); toast(`${L.length} sprints started ✓`, false, 2000); return; }
   const x = spr.list.find(y => y.id === b.dataset.id); if (!x) return; const d = x.data, t = d.tasks || (d.tasks = []), i = +b.dataset.i;
+  if (a === 'fold') { if (spUnfold.has(x.id)) spUnfold.delete(x.id); else spUnfold.add(x.id); spUnfoldSave(); padRender(); return; }
   if (a === 'open') { spr.open = spr.open === x.id ? '' : x.id; padRender(); return; }
   if (a === 'drop') { const S = spr.drops || (spr.drops = new Set()); S.has(x.id) ? S.delete(x.id) : S.add(x.id); padRender(); return; }
   if (a === 'toline') { localStorage.setItem('mp.sprview', 'line'); spr.open = x.id; padRender(); return; }

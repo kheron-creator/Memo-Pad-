@@ -2088,3 +2088,7 @@ body.ptkb .ptfoot{display:none}
 .sphr .sppin{align-self:center}
 .sp.pin .sph span{color:#ffd6ee}
 .spodrag{opacity:.92;background:#1a1a1f;border-radius:14px;box-shadow:0 10px 30px #000a;position:relative;z-index:3}
+
+/* fold each sprint on the T (Kheron) */
+.spfold{border:0;background:none;color:#8a8a92;font-size:14px;width:28px;height:32px;padding:0;align-self:center;cursor:pointer;flex:none}
+.spfold[aria-expanded=true]{color:#25DD5F}

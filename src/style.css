@@ -2117,3 +2117,24 @@ body.padmode .round{width:40px;height:40px}
 body.padmode .round svg,body.padmode .round svg.slid{width:20px;height:20px}
 body.padmode .pill{height:38px;min-width:0;flex:0 1 180px;font-size:12.5px;letter-spacing:1.1px;padding:0 18px}
 body.padmode .favgo{display:none}
+
+/* full-screen lists (Kheron): open a list on Today or the Eisenhower matrix and it fills the screen; the others sit as tabs on top */
+body.listfull .padv{position:fixed;left:0;right:0;top:0;bottom:0;z-index:40;border-radius:0;animation:none}
+body.listfull .hasbig{position:fixed;inset:0;z-index:50;margin:0;background:#0e0e11;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;align-items:stretch;align-content:stretch;animation:lfin .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes lfin{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){body.listfull .hasbig{animation:none}}
+body.listfull .tdgrid.hasbig{grid-template-columns:1fr}
+body.listfull .emx.hasbig{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.listfull .hasbig > .shut{grid-row:1;order:0;margin:0;min-height:0;border:1px solid #2a2a30;border-radius:999px;background:#1a1a1f;padding:0 14px;display:flex;align-items:center;min-height:44px}
+body.listfull .hasbig > .shut .phrow,body.listfull .hasbig > .shut .eh{flex:1;margin:0;min-height:44px;display:flex;align-items:center}
+body.listfull .hasbig > .shut .pkopen{display:none}
+body.listfull .hasbig > .shut .ph,body.listfull .hasbig > .shut .eh b{font-size:14px;color:#c9c9ce}
+body.listfull .hasbig > .big{grid-row:2;grid-column:1/-1;order:0;margin:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-radius:20px;padding:6px 14px 14px;background:#141417;border:1px solid #26262c;touch-action:pan-y}
+body.listfull .hasbig > .big .phrow{position:sticky;top:-6px;z-index:2;background:#141417;padding-top:6px}
+body.listfull .hasbig > .big .bigi{font-size:18px;color:#25DD5F;margin-left:auto;padding:6px 4px 6px 12px}
+body.listfull .hasbig > .big .bigh,body.listfull .hasbig > .big .eh{flex:1;font-size:15px}
+body.listfull .hasbig > .big .prow,body.listfull .hasbig > .big .erow,body.listfull .hasbig > .big .rr{font-size:17px}
+body.listfull .hasbig > .shut .bigi{display:none}
+body.listfull .emx.hasbig > .shut{border-radius:16px;padding:0 10px;justify-content:center}
+body.listfull .emx.hasbig > .shut .eh{justify-content:center}
+body.listfull .emx.hasbig > .shut .eh b{white-space:nowrap;font-size:14px;display:flex;align-items:center;gap:6px}

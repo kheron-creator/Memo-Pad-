@@ -2162,7 +2162,7 @@ function drawPadWave(cv, wx, d, band) {
   for (let i = 0; i < n; i++) { const v = band(i % 32), bh = Math.max(2 * d, v * h); wx.fillStyle = i < n / 2 ? '#ffffff' : '#ffffff55'; wx.fillRect(i * 6 * d + d, y - bh / 2, 3 * d, bh); }
 }
 function padShow(on) {
-  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on); if (!on) { document.body.classList.remove('ptfull'); ptFit(); }
+  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on); if (!on) { document.body.classList.remove('ptfull', 'listfull'); ptFit(); }
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
   tutPaint(padSec);
   if (!on) nudgePaint({});
@@ -2293,7 +2293,17 @@ const padBig = {};
 const bigH = (key, t, big) => `<button type="button" class="ph bigh" data-big="${key}" aria-expanded="${big}">${t}<span class="bigi" aria-hidden="true">${big ? '⤡' : '⤢'}</span></button>`;
 document.addEventListener('click', e => { const b = e.target.closest('#padList [data-big]'); if (!b) return; e.preventDefault(); e.stopPropagation();
   const [g, v] = b.dataset.big.split(':'); padBig[g] = padBig[g] === v ? '' : v; padRender();
-  if (padBig[g]) requestAnimationFrame(() => $('padList').querySelector(`[data-big="${g}:${v}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, true);
+  if (padBig[g] && !document.body.classList.contains('listfull')) requestAnimationFrame(() => $('padList').querySelector(`[data-big="${g}:${v}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, true);
+// full-screen lists (Kheron): a list you open fills the screen, the other lists sit as tabs along the top.
+// Tap a tab, or swipe left/right on the list, to go to the next one. Tap ⤡ (or Esc) to go back.
+const BIG_ORDER = { today: ['trig', 'sweep'], eis: ['do', 'schedule', 'delegate', 'drop'] };
+const bigGroup = () => Object.keys(BIG_ORDER).find(g => padBig[g] && $('padList')?.querySelector(`.hasbig [data-big="${g}:${padBig[g]}"]`));
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !document.body.classList.contains('listfull')) return; const g = bigGroup(); if (g) { padBig[g] = ''; padRender(); } });
+let bigSw = null;
+document.addEventListener('touchstart', e => { const c = e.target.closest('#padList .hasbig > .big'); bigSw = c && e.touches.length === 1 && !e.target.closest('.rin, input, textarea, .egrip, .rrtk') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (!bigSw || padDragging) return; const t = e.changedTouches[0], dx = t.clientX - bigSw.x, dy = t.clientY - bigSw.y; bigSw = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return; const g = bigGroup(); if (!g) return;
+  const o = BIG_ORDER[g], i = o.indexOf(padBig[g]), n = o[(i + (dx < 0 ? 1 : -1) + o.length) % o.length]; padBig[g] = n; padRender(); }, { passive: true });
 // Journal: a bigger box for longer writing. The first line becomes the title on the pad, the whole text goes in its notes.
 const padJournalBox = () => `<form class="padadd pjbox" data-k="journal"><textarea rows="5" maxlength="20000" placeholder="What’s on your mind today?" aria-label="Journal entry"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save to Journal</button></div></form>`;
 const jBody = x => (x.notes && x.notes.trim().startsWith((x.title || '').replace(/…$/, '').trim()) ? x.notes : [x.title, x.notes].filter(Boolean).join('\n\n')).trim();
@@ -3336,6 +3346,7 @@ function padRender(msg) {
   if (stickPt && !msg) { ptToBottom(); if (padData) ptBottom = false; }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
   if (!msg) { L.querySelectorAll('.rin').forEach(rrFit); padLastSec = padSec; padLastDay = padData?.day; }
+  document.body.classList.toggle('listfull', !msg && !!L.querySelector('.hasbig'));
   if (padMulti) padSelPaint();
   tutPaint(padData && !msg ? padSec : '');
   nudgePaint({ uid: user?.id, day: dayOf(), sec: padData && !msg ? padSec : '', onWrite: g => { sessionStorage.setItem('mp.write', g); location.href = '/reader.html?write=1'; } });

@@ -13,7 +13,7 @@ import { initBeatLayer } from './beatlayer.js';
 import { initTips } from './tips.js';
 import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } from './padintro.js';
 import { dayClock, clockLook } from './dayclock.js';
-import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit } from './ptchat.js';
+import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit, PP_PLAY, PP_PAUSE } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
@@ -674,13 +674,14 @@ function closeLib() { document.body.classList.remove('libopen'); }
 $('moreBtn').onclick = () => { if (innerWidth <= 1180) openLib(); else $('file').click(); };
 // Pad open: the small track name above the player stands in for the menu button and big title (Kheron, 22 Dec)
 $('padNow').onclick = e => { e.stopPropagation(); if (innerWidth <= 1180) openLib(); };
-{ const t = $('ttl'), n = $('padNowT'), sync = () => { n.textContent = t.textContent.trim() || 'Untitled'; }; sync(); new MutationObserver(sync).observe(t, { childList: true, characterData: true, subtree: true }); }
+{ const t = $('ttl'), n = $('padNowT'), sync = () => { n.textContent = t.textContent.trim() || 'Untitled'; document.querySelectorAll('.ptplayt').forEach(x => x.textContent = n.textContent); }; sync(); new MutationObserver(sync).observe(t, { childList: true, characterData: true, subtree: true }); }
 $('closeSide').onclick = $('scrim').onclick = closeLib;
 
 // ---------- transport ----------
 function togglePlay() { if (!cur || !audio.src) return; if (each.inGap()) { each.cancel(); audio.dispatchEvent(new Event('pause')); return; } if (audio.paused) audio.play().catch(err => status('Tap play again to start (' + err.message + ').', true)); else audio.pause(); }
 $('play').onclick = togglePlay;
 audio.onplay = () => { markRecent(cur); $('playIcon').setAttribute('d', 'M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z'); $('play').classList.add('on'); renderLib(); };
+['play', 'pause'].forEach(ev => audio.addEventListener(ev, () => document.querySelectorAll('.ptplay .pp').forEach(b => { b.classList.toggle('on', !audio.paused); b.innerHTML = audio.paused ? PP_PLAY : PP_PAUSE; })));
 audio.onpause = () => { if (audio._gap) return; $('playIcon').setAttribute('d', 'M18 10 L54 32 L18 54 Z'); $('play').classList.remove('on'); renderLib(); };
 // if the audio link has run out (e.g. the tab was left open for a long time), get a fresh one and carry on from the same spot
 let relinking = false;

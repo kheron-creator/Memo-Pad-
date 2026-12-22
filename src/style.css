@@ -2080,3 +2080,11 @@ body.ptkb .ptempty .ptstart,body.ptkb .ptempty p{display:none}
 body.ptfull .ptempty .ptconvin{padding-bottom:8px}
 body.ptkb .ptfoot{display:none}
 @media (max-height:600px){.ptempty p,.ptorb{display:none}}
+
+/* sprint order: ⠿ grip on every sprint, 📌 on every T card (Kheron) */
+.sphr{display:flex;align-items:baseline;gap:2px}.sphr .sph{flex:1;min-width:0}
+.spogrip{border:0;background:none;color:#5a5a62;font-size:18px;line-height:1;padding:6px 8px 6px 0;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;align-self:center}
+.spdd .spogrip{padding:6px 2px 6px 8px}
+.sphr .sppin{align-self:center}
+.sp.pin .sph span{color:#ffd6ee}
+.spodrag{opacity:.92;background:#1a1a1f;border-radius:14px;box-shadow:0 10px 30px #000a;position:relative;z-index:3}

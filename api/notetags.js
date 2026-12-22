@@ -2,6 +2,10 @@
 // Claude gives each one to three short tags, reusing the person's existing tags where they fit.
 // Signed-in users only. Needs ANTHROPIC_API_KEY (already set for PT).
 import Anthropic from '@anthropic-ai/sdk';
+
+// Tidy a pasted key: drop spaces, line breaks, quotes and a leading "ANTHROPIC_API_KEY=".
+const cleanKey = k => String(k || "").replace(/^\s*ANTHROPIC_API_KEY\s*=\s*/, "").replace(/[\s"']/g, "");
+
 export const config = { maxDuration: 60 };
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hiwgaywnfxzeptflxrsi.supabase.co';
@@ -27,7 +31,7 @@ export default async function handler(req, res) {
   if (!notes) return res.status(200).json({ notes: [] });
   const known = [...new Set((Array.isArray(b?.known) ? b.known : []).map(tagClean).filter(Boolean))].slice(0, 80);
   try {
-    const client = new Anthropic();
+    const client = new Anthropic({ apiKey: cleanKey(process.env.ANTHROPIC_API_KEY) });
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
       max_tokens: 2000,

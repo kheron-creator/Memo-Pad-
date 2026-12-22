@@ -2357,7 +2357,8 @@ function dayBar() {
 // plan ahead (scenario cards, Plan with PT, copy a day, move a to-do onto a day) and see insights, with PT on the page.
 let padCal = null; // { m: 'YYYY-MM', sel, full, list, todo, trig, wins, winList, other, kinds, pil, plan, due, streak, ins, loading }
 const CAL_FULL = 8; // triggers done + wins that make a full ring
-const calDone = d => (padCal?.trig?.[d] || 0) + (padCal?.wins?.[d] || 0);
+// a ticked trigger already puts a win on the Done list, so count it once (Kheron saw a bigger number here than on the Done tab)
+const calDone = d => (padCal?.wins?.[d] || 0) + Math.max(0, (padCal?.trig?.[d] || 0) - (padCal?.autoTrig?.[d] || 0));
 const calPlanN = d => (padCal?.plan?.[d] || 0) + (padCal?.due?.[d] || 0);
 const wkLong = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' });
 async function calLoad(m) {
@@ -2366,17 +2367,17 @@ async function calLoad(m) {
   const pa = a < t ? a : t, pz = z > dayShift(t, 8) ? z : dayShift(t, 8), s0 = dayShift(t, -90);
   const [st, we, pe, da, sw, sk1, sk2] = await Promise.all([
     supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', a).lte('on_date', z),
-    supabase.from('writing_entries').select('on_date,kind,title').eq('user_id', u).gte('on_date', a).lte('on_date', z).order('created_at', { ascending: true }),
+    supabase.from('writing_entries').select('on_date,kind,title,notes').eq('user_id', u).gte('on_date', a).lte('on_date', z).order('created_at', { ascending: false }),
     supabase.from('pillar_entries').select('on_date,rating').eq('user_id', u).gte('on_date', a).lte('on_date', z),
     supabase.from('date_assignments').select('on_date').eq('user_id', u).gte('on_date', pa).lte('on_date', pz),
     supabase.from('mind_sweep_items').select('on_date').eq('user_id', u).eq('status', 'todo').gte('on_date', pa).lte('on_date', pz + 'T23:59:59'),
     padCal.streak == null ? supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', s0).lte('on_date', t) : Promise.resolve(null),
     padCal.streak == null ? supabase.from('writing_entries').select('on_date').eq('user_id', u).eq('kind', 'done').gte('on_date', s0).lte('on_date', t) : Promise.resolve(null),
   ]);
-  if (!padCal) return; const trig = {}, wins = {}, other = {}, winList = {}, kinds = {}, pil = {}, ps = {}, plan = {}, due = {};
+  if (!padCal) return; const trig = {}, wins = {}, other = {}, winList = {}, kinds = {}, pil = {}, ps = {}, plan = {}, due = {}, autoTrig = {};
   (st.data || []).forEach(r => { trig[r.on_date] = (trig[r.on_date] || 0) + 1; });
   (we.data || []).forEach(r => { const d = r.on_date; (kinds[d] = kinds[d] || {})[r.kind] = (kinds[d][r.kind] || 0) + 1;
-    if (r.kind === 'done') { wins[d] = (wins[d] || 0) + 1; (winList[d] = winList[d] || []).push(r.title || ''); } else if (r.kind !== 'quotes') other[d] = (other[d] || 0) + 1; });
+    if (r.kind === 'done') { wins[d] = (wins[d] || 0) + 1; if (/^Trigger · MemoPad/.test(r.notes || '')) autoTrig[d] = (autoTrig[d] || 0) + 1; (winList[d] = winList[d] || []).push(r.title || ''); } else if (r.kind !== 'quotes') other[d] = (other[d] || 0) + 1; });
   (pe.data || []).forEach(r => { (ps[r.on_date] = ps[r.on_date] || []).push(r.rating); });
   Object.entries(ps).forEach(([d, v]) => { pil[d] = v.reduce((x, y) => x + y, 0) / v.length; });
   (da.data || []).forEach(r => { plan[r.on_date] = (plan[r.on_date] || 0) + 1; });
@@ -2386,7 +2387,7 @@ async function calLoad(m) {
     const on = new Set([...(sk1?.data || []), ...(sk2?.data || [])].map(r => r.on_date)); let d = on.has(t) ? t : dayShift(t, -1); streak = 0;
     while (on.has(d) && streak < 90) { streak++; d = dayShift(d, -1); }
   }
-  padCal = { ...padCal, loading: false, trig, wins, other, winList, kinds, pil, plan, due, streak }; padRender();
+  padCal = { ...padCal, loading: false, trig, wins, other, winList, kinds, pil, plan, due, streak, autoTrig }; padRender();
 }
 // month numbers for the insights line and for PT
 function calStats() {
@@ -2412,7 +2413,7 @@ function calSheet() {
   const first = C.m + '-01', lead = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7, last = +dayShift(dayShift(first, 32).slice(0, 7) + '-01', -1).slice(8), t = dayOf();
   const sel = C.sel || padData.day, fut = sel > t, S = C.loading ? null : calStats();
   const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: last }, (_, i) => {
-    const d = C.m + '-' + String(i + 1).padStart(2, '0'), tr = C.trig?.[d] || 0, w = C.wins?.[d] || 0, fu = d > t, f = fu ? Math.min(1, calPlanN(d) / CAL_FULL) : Math.min(1, (tr + w) / CAL_FULL), pc = pilCol(C.pil?.[d]);
+    const d = C.m + '-' + String(i + 1).padStart(2, '0'), tr = C.trig?.[d] || 0, w = C.wins?.[d] || 0, fu = d > t, f = fu ? Math.min(1, calPlanN(d) / CAL_FULL) : Math.min(1, calDone(d) / CAL_FULL), pc = pilCol(C.pil?.[d]);
     return `<button type="button" class="pcd pcr${d === sel ? ' on' : ''}${d === t ? ' now' : ''}${fu ? ' fut' : ''}${f >= 1 ? ' full' : ''}${S && d === S.best && S.bestN > 1 ? ' best' : ''}" style="--p:${Math.round(f * 360)}deg" data-cal="sel" data-d="${d}" aria-label="${padDay(d)}: ${fu ? calPlanN(d) + ' planned' : `${tr} triggers, ${w} wins`}"><span>${i + 1}</span>${pc ? `<em class="pcpil" style="background:${pc}"></em>` : ''}</button>`; }).join('');
   const mName = new Date(first + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), prevM = dayShift(first, -1).slice(0, 7), nextM = dayShift(first, 32).slice(0, 7);
   const head = `<div class="row pcalh"><b>${mName}</b><span><button type="button" data-cal="m" data-m="${prevM}" aria-label="Previous month">‹</button><button type="button" data-cal="m" data-m="${nextM}" aria-label="Next month">›</button><button type="button" class="pcalfs" data-cal="full" aria-label="${C.full ? 'Back to the small calendar' : 'Open the calendar as its own page'}">${C.full ? '⤡' : '⤢'}</button></span></div>`;

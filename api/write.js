@@ -4,6 +4,10 @@
 // mode 'titles' plans the chapter titles first; mode 'intro' writes the spoken introduction from the basic template
 // ("Thank you for pressing play, let's make progress today." + title, short intro, benefits), or in the person's own way (introHow).
 import Anthropic from '@anthropic-ai/sdk';
+
+// Tidy a pasted key: drop spaces, line breaks, quotes and a leading "ANTHROPIC_API_KEY=".
+const cleanKey = k => String(k || "").replace(/^\s*ANTHROPIC_API_KEY\s*=\s*/, "").replace(/[\s"']/g, "");
+
 export const config = { maxDuration: 90 };
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hiwgaywnfxzeptflxrsi.supabase.co';
@@ -80,7 +84,7 @@ End there: the affirmations start straight after, so no "let's begin", no breath
   ].filter(Boolean).join('\n');
 
   try {
-    const client = new Anthropic();
+    const client = new Anthropic({ apiKey: cleanKey(process.env.ANTHROPIC_API_KEY) });
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
       max_tokens: 8000,

@@ -4,6 +4,10 @@
 // It never writes to the database; the page shows what it would have saved.
 // Needs ANTHROPIC_API_KEY in Vercel (already set for "Write for me"). Signed-in users only.
 import Anthropic from '@anthropic-ai/sdk';
+
+// Tidy a pasted key: drop spaces, line breaks, quotes and a leading "ANTHROPIC_API_KEY=".
+const cleanKey = k => String(k || "").replace(/^\s*ANTHROPIC_API_KEY\s*=\s*/, "").replace(/[\s"']/g, "");
+
 export const config = { maxDuration: 60 };
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || 'https://hiwgaywnfxzeptflxrsi.supabase.co';
@@ -203,7 +207,7 @@ pillars (six sliders to rate today), triggers (today's triggers to tick), sweep 
 Pick 0 to 3 cards that help with what they asked. For an evening or daily check-in, show pillars and triggers. For planning or feeling overwhelmed, show sweep.
 If their message contains something to log (a win, a gratitude, a to-do, a reflection), also return it in items so the app can file it.` : '';
   try {
-    const client = new Anthropic();
+    const client = new Anthropic({ apiKey: cleanKey(process.env.ANTHROPIC_API_KEY) });
     const msg = await client.beta.messages.create({
       model: 'claude-opus-5-5',
       max_tokens: mode === 'plan' || mode === 'tags' ? 3000 : 1500,

@@ -72,7 +72,7 @@ async function ask(body) {
   if (!tok) throw new Error('Sign in to talk to PT.');
   const r = await fetch('/api/pt', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ ...body, pad: { ...snapshot(), ...(body.extra || {}) }, today: localDay(), now: new Date().toLocaleString('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error === 'not_configured' || j.error === 'bad_key' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
+  if (!r.ok) throw new Error(j.error === 'not_configured' ? 'PT needs the Anthropic key on this deployment.' : j.error === 'bad_key' ? 'Claude turned down PT\'s key. Make a new key and paste it into Vercel again.' : j.error === 'busy' ? 'PT is busy. Try again in a moment.' : j.error === 'sign_in' ? 'Sign in to talk to PT.' : 'PT could not answer (' + (j.error || r.status) + ').');
   return j;
 }
 const filed = items => items.length ? `<div class="ptfiled">${items.map(x => { const k = KIND[x.kind] || [x.kind, 'b']; return `<div class="ptf"><span class="ptchip ${k[1]}">${k[0]}</span><span>${esc(x.text)}</span></div>`; }).join('')}<div class="ptnote">Practice mode: shown here, not saved to your Progress Pad.</div></div>` : '';

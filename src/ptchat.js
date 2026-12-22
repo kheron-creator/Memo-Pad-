@@ -617,12 +617,15 @@ function miniPart() {
   const list = conv || [], from = Math.max(0, list.length - 4);
   const shown = list.slice(from).map((m, i) => bubble(m, from + i)).join('');
   const box = `<form class="ptconvin"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Type to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><button type="submit" class="ptsend" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></form>`;
-  return `<div class="ptminic">${from > 0 ? `<button type="button" class="ptcont ptmore">See the whole chat (${list.length}) ›</button>` : ''}<div class="ptthread" aria-live="polite">${shown}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>${box}
+  // Kheron: a fold button and a ↓ that jumps to the reply box, so the tab underneath is never far away
+  const top = `<div class="ptmtop"><button type="button" class="ptmclose" aria-label="Fold the chat away">▴ Fold chat</button>${list.length > 1 ? '<button type="button" class="ptmdown" aria-label="Jump to the newest message">↓ Latest</button>' : ''}</div>`;
+  return `<div class="ptminic">${top}${from > 0 ? `<button type="button" class="ptcont ptmore">See the whole chat (${list.length}) ›</button>` : ''}<div class="ptthread" aria-live="polite">${shown}${convBusy ? '<div class="ptp"><span class="ptav">PT</span><div class="ptdots"><i></i><i></i><i></i></div></div>' : ''}</div>${box}
     <div class="ptmrow"><button type="button" class="ptmclose">Close chat</button><button type="button" class="ptcont">Open full chat ›</button></div></div>`;
 }
 function bindMini(root) {
   root.querySelector('.ptmopen')?.addEventListener('click', e => { e.stopPropagation(); mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => document.querySelector('#padList .ptminic textarea')?.focus(), 30); });
-  root.querySelector('.ptmclose')?.addEventListener('click', e => { e.stopPropagation(); mini = false; rerender(); });
+  root.querySelectorAll('.ptmclose').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); mini = false; rerender(); }));
+  root.querySelector('.ptmdown')?.addEventListener('click', e => { e.stopPropagation(); root.querySelector('.ptminic .ptconvin')?.scrollIntoView({ block: 'end', behavior: 'smooth' }); });
   const f = root.querySelector('.ptminic .ptconvin'); if (f) {
     const ta = f.querySelector('textarea'), grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }; grow();
     if (!f.dataset.bound) {
@@ -799,6 +802,8 @@ async function send(text) {
 // open the little chat from anywhere (the PT logo on Sprints)
 export function ptMiniOpen() { mini = true; if (conv == null) loadConv(); rerender(); setTimeout(() => document.querySelector('#padList .ptminic textarea')?.focus(), 30); }
 export function ptMiniOn() { return mini; }
+// moving to another tab folds the little chat, so the tab's own lists come first (Kheron)
+export function ptMiniFold() { if (!convBusy) mini = false; }
 export function stopPt() { stopRec(); if (chatRec) try { chatRec.stop(); } catch {} }
 // "Plan your day with PT": jump into the PT chat and let PT lead three short questions.
 export function ptPlan(text) { stopRec(); openPt(); talk(text); }

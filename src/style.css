@@ -1637,7 +1637,11 @@ body.padmode .title .sub{display:none}
 .ptmopen:hover{border-color:#25DD5F;color:#25DD5F}
 .ptminic{margin-top:10px;padding:10px 10px 8px;border:1px solid #24242b;border-radius:18px;background:#121215}
 .ptminic .ptthread{display:flex;flex-direction:column;gap:8px}
-.ptminic .ptconvin{margin-top:8px}
+.ptminic .ptconvin{margin-top:8px;position:static}
+.ptminic .ptconvin::after{display:none}
+.ptmtop{display:flex;justify-content:space-between;gap:8px;margin:-2px 0 6px}
+.ptmtop button{border:0;background:transparent;color:#8a8a93;font:600 13px/1.2 inherit;padding:6px 4px;min-height:32px;cursor:pointer}
+.ptmtop .ptmdown{color:#25DD5F}
 .ptmrow{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
 .ptmrow button,.ptmore{border:0;background:transparent;color:#8a8a93;font:600 12px/1.2 inherit;padding:4px 2px;cursor:pointer}
 .ptmrow .ptcont{color:#25DD5F}

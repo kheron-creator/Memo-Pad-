@@ -2096,3 +2096,20 @@ body.ptkb .ptfoot{display:none}
 /* fold each sprint on the T (Kheron) */
 .spfold{border:0;background:none;color:#8a8a92;font-size:14px;width:28px;height:32px;padding:0;align-self:center;cursor:pointer;flex:none}
 .spfold[aria-expanded=true]{color:#25DD5F}
+/* Pad: more screen for the tabs (Kheron, 22 Dec). No top row (menu, big track name, icons) while the Pad is open;
+   the track name sits small above a slimmer player, and tapping it opens your affirmations (the old menu button). */
+.padnow{display:none}
+body.padmode .grab,body.padmode .top,body.padmode .title{display:none}
+body.padmode .padnow{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px auto 0;max-width:calc(100% - 48px);background:none;border:0;padding:4px 10px;border-radius:999px;color:#9a9aa0;font:600 12px/1.2 var(--body,inherit);cursor:pointer;-webkit-tap-highlight-color:transparent}
+body.padmode .padnow svg{flex:0 0 auto;opacity:.8}
+body.padmode .padnow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.padmode .padnow:active{background:#ffffff12}
+body.padmode .ctrls{gap:20px;margin:2px 0 6px}
+body.padmode .play{width:44px;height:44px}
+body.padmode .skip{width:36px;height:36px}
+body.padmode .chskip{width:32px;height:32px;padding:5px;box-sizing:border-box}
+body.padmode .bottom{padding:0 22px calc(10px + env(safe-area-inset-bottom))}
+body.padmode .round{width:40px;height:40px}
+body.padmode .round svg,body.padmode .round svg.slid{width:20px;height:20px}
+body.padmode .pill{height:38px;min-width:0;flex:0 1 180px;font-size:12.5px;letter-spacing:1.1px;padding:0 18px}
+body.padmode .favgo{display:none}

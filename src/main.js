@@ -672,6 +672,9 @@ $('delBtn').onclick = () => deleteTrack(cur);
 function openLib() { document.body.classList.add('libopen'); }
 function closeLib() { document.body.classList.remove('libopen'); }
 $('moreBtn').onclick = () => { if (innerWidth <= 1180) openLib(); else $('file').click(); };
+// Pad open: the small track name above the player stands in for the menu button and big title (Kheron, 22 Dec)
+$('padNow').onclick = e => { e.stopPropagation(); if (innerWidth <= 1180) openLib(); };
+{ const t = $('ttl'), n = $('padNowT'), sync = () => { n.textContent = t.textContent.trim() || 'Untitled'; }; sync(); new MutationObserver(sync).observe(t, { childList: true, characterData: true, subtree: true }); }
 $('closeSide').onclick = $('scrim').onclick = closeLib;
 
 // ---------- transport ----------
@@ -803,7 +806,11 @@ document.querySelectorAll('#vizSw button, #vfSw button').forEach(b => b.onclick 
 function padFit() {
   try {
     const card = $('card'), view = $('view'); if (!card || !view) return;
-    const below = Math.max(0, card.getBoundingClientRect().bottom - view.getBoundingClientRect().bottom);
+    // measure what really sits under the Pad (player rows), not the card's empty stretch, so the Pad gets every spare pixel
+    const kids = [...card.children].filter(e => { const cs = getComputedStyle(e); return cs.display !== 'none' && cs.position !== 'absolute' && cs.position !== 'fixed' && e.getBoundingClientRect().height > 0; });
+    const last = kids[kids.length - 1], vb = view.getBoundingClientRect().bottom;
+    const end = last && last !== view ? last.getBoundingClientRect().bottom + (parseFloat(getComputedStyle(last).marginBottom) || 0) + (parseFloat(getComputedStyle(card).paddingBottom) || 0) : card.getBoundingClientRect().bottom;
+    const below = Math.max(0, end - vb);
     document.body.style.setProperty('--padBelow', Math.round(Math.min(below, 260)) + 'px');
   } catch {}
 }

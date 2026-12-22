@@ -2022,7 +2022,11 @@ html.nedon,html.nedon body{overflow:hidden}
 
 /* ===== PT full screen: a calm, Claude-style chat. Header on top, messages in the middle, box pinned to the bottom ===== */
 body.ptfull .padv{position:fixed;left:0;right:0;top:var(--vvt,0px);bottom:auto;height:var(--vvh,100dvh);z-index:40;border-radius:0;animation:none;background:#141417}
-body.ptfull .padsec,body.ptfull .paddots{display:none}
+/* Kheron: keep the Pad strip while talking to PT, so you can slide along it and hop to another tab (the chat and anything half-typed stay) */
+body.ptfull .padsec{padding-top:calc(env(safe-area-inset-top) + 6px);background:#141417;position:relative;z-index:4}
+body.ptfull .paddots{background:#141417;position:relative;z-index:4;padding-bottom:4px}
+body.ptfull .pttop{padding-top:6px}
+body.ptkb .padsec,body.ptkb .paddots{display:none}
 body.ptfull .padlist{padding:0 16px;overscroll-behavior:contain;scrollbar-width:none}
 body.ptfull .padlist::-webkit-scrollbar{display:none}
 body.ptfull .pt{min-height:100%;max-width:720px;margin:0 auto}

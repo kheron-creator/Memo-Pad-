@@ -2,7 +2,7 @@ import { lineRepeater, RATES } from './linerep.js';
 import './style.css';
 import {
   supabase, configured, BUCKET, TABLE, FREE_STORAGE, MAX_FILE,
-  rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear,
+  rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear, onOtherWindowWrite,
 } from './cloud.js';
 import { transcriptChapters } from './chapters.js';
 import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './script.js';
@@ -15,6 +15,16 @@ import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } f
 import { dayClock, clockLook } from './dayclock.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit, PP_PLAY, PP_PAUSE } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
+// ?embed=1&sec=sweep: MemoPad running as the Pad in the side window of another MemoPad page.
+// It shows only the Pad, and keeps its own tab choice so it never changes the main page's.
+const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
+if (EMBED) {
+  document.documentElement.classList.add('embed');
+  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side'];
+  const g = Storage.prototype.getItem, st = Storage.prototype.setItem;
+  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
+  Storage.prototype.setItem = function (k, v) { if (this === localStorage && own.includes(k)) { if (k === 'mp.padsec') st.call(sessionStorage, 'mp.e.padsec', v); return; } return st.call(this, k, v); };
+}
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
 import { speakBlob } from './tts.js';
@@ -111,7 +121,7 @@ $('signOut').onclick = async () => {
 // ---------- start ----------
 async function start(u) {
   if (user && user.id === u.id) return;
-  user = u; setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); } catch {} }, 0);
+  user = u; setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.email || 'Signed in'; $('whoSide').textContent = u.email || '';
   // instant: show the offline cache, then refresh from Supabase
@@ -2163,7 +2173,7 @@ function drawPadWave(cv, wx, d, band) {
   for (let i = 0; i < n; i++) { const v = band(i % 32), bh = Math.max(2 * d, v * h); wx.fillStyle = i < n / 2 ? '#ffffff' : '#ffffff55'; wx.fillRect(i * 6 * d + d, y - bh / 2, 3 * d, bh); }
 }
 function padShow(on) {
-  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on); if (!on) { document.body.classList.remove('ptfull'); ptFit(); }
+  const v = $('padView'); if (!v) return; if (on && v.hidden) ptBottom = true; v.hidden = !on; $('waveWrap').classList.toggle('pad', on); document.body.classList.toggle('padmode', on); if (!on) { document.body.classList.remove('ptfull', 'listfull'); ptFit(); }
   if (on) { padRender(); if (!padData || Date.now() - padAt > 30000) padLoad(); }
   tutPaint(padSec);
   if (!on) nudgePaint({});
@@ -2233,9 +2243,9 @@ async function padLoad() {
     };
     padData.trig = rrSorted('trig.' + day, padData.trig, false);
     ['done', 'gratitude', 'reflections'].forEach(k => { padData[k] = rrSorted(k + '.' + day, padData[k], true); }); padData.quotes = rrSorted('quotes', padData.quotes, true);
-    padAt = Date.now(); padRender();
+    padAt = Date.now(); padRender(); sideNotesPaint();
     if (!padIntroAsked && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
-  } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
+  } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); if (!padData && $('sideNoteList')) $('sideNoteList').innerHTML = `<div class="pempty">Could not load your notes: ${esc(e.message || String(e))}</div>`; }
   padBusy = false;
 }
 const PAD_PEN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
@@ -2294,7 +2304,17 @@ const padBig = {};
 const bigH = (key, t, big) => `<button type="button" class="ph bigh" data-big="${key}" aria-expanded="${big}">${t}<span class="bigi" aria-hidden="true">${big ? '⤡' : '⤢'}</span></button>`;
 document.addEventListener('click', e => { const b = e.target.closest('#padList [data-big]'); if (!b) return; e.preventDefault(); e.stopPropagation();
   const [g, v] = b.dataset.big.split(':'); padBig[g] = padBig[g] === v ? '' : v; padRender();
-  if (padBig[g]) requestAnimationFrame(() => $('padList').querySelector(`[data-big="${g}:${v}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, true);
+  if (padBig[g] && !document.body.classList.contains('listfull')) requestAnimationFrame(() => $('padList').querySelector(`[data-big="${g}:${v}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, true);
+// full-screen lists (Kheron): a list you open fills the screen, the other lists sit as tabs along the top.
+// Tap a tab, or swipe left/right on the list, to go to the next one. Tap ⤡ (or Esc) to go back.
+const BIG_ORDER = { today: ['trig', 'sweep'], eis: ['do', 'schedule', 'delegate', 'drop'] };
+const bigGroup = () => Object.keys(BIG_ORDER).find(g => padBig[g] && $('padList')?.querySelector(`.hasbig [data-big="${g}:${padBig[g]}"]`));
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !document.body.classList.contains('listfull')) return; const g = bigGroup(); if (g) { padBig[g] = ''; padRender(); } });
+let bigSw = null;
+document.addEventListener('touchstart', e => { const c = e.target.closest('#padList .hasbig > .big'); bigSw = c && e.touches.length === 1 && !e.target.closest('.rin, input, textarea, .egrip, .rrtk') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (!bigSw || padDragging) return; const t = e.changedTouches[0], dx = t.clientX - bigSw.x, dy = t.clientY - bigSw.y; bigSw = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6) return; const g = bigGroup(); if (!g) return;
+  const o = BIG_ORDER[g], i = o.indexOf(padBig[g]), n = o[(i + (dx < 0 ? 1 : -1) + o.length) % o.length]; padBig[g] = n; padRender(); }, { passive: true });
 // Journal: a bigger box for longer writing. The first line becomes the title on the pad, the whole text goes in its notes.
 const padJournalBox = () => `<form class="padadd pjbox" data-k="journal"><textarea rows="5" maxlength="20000" placeholder="What’s on your mind today?" aria-label="Journal entry"></textarea><div class="pjbar">${SpeechRec ? `<button type="button" class="pmic" aria-label="Talk instead of typing">${PAD_MIC}</button>` : ''}<button type="submit">Save to Journal</button></div></form>`;
 const jBody = x => (x.notes && x.notes.trim().startsWith((x.title || '').replace(/…$/, '').trim()) ? x.notes : [x.title, x.notes].filter(Boolean).join('\n\n')).trim();
@@ -2348,7 +2368,8 @@ function dayBar() {
 // plan ahead (scenario cards, Plan with PT, copy a day, move a to-do onto a day) and see insights, with PT on the page.
 let padCal = null; // { m: 'YYYY-MM', sel, full, list, todo, trig, wins, winList, other, kinds, pil, plan, due, streak, ins, loading }
 const CAL_FULL = 8; // triggers done + wins that make a full ring
-const calDone = d => (padCal?.trig?.[d] || 0) + (padCal?.wins?.[d] || 0);
+// a ticked trigger already puts a win on the Done list, so count it once (Kheron saw a bigger number here than on the Done tab)
+const calDone = d => (padCal?.wins?.[d] || 0) + Math.max(0, (padCal?.trig?.[d] || 0) - (padCal?.autoTrig?.[d] || 0));
 const calPlanN = d => (padCal?.plan?.[d] || 0) + (padCal?.due?.[d] || 0);
 const wkLong = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' });
 async function calLoad(m) {
@@ -2357,17 +2378,17 @@ async function calLoad(m) {
   const pa = a < t ? a : t, pz = z > dayShift(t, 8) ? z : dayShift(t, 8), s0 = dayShift(t, -90);
   const [st, we, pe, da, sw, sk1, sk2] = await Promise.all([
     supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', a).lte('on_date', z),
-    supabase.from('writing_entries').select('on_date,kind,title').eq('user_id', u).gte('on_date', a).lte('on_date', z).order('created_at', { ascending: true }),
+    supabase.from('writing_entries').select('on_date,kind,title,notes').eq('user_id', u).gte('on_date', a).lte('on_date', z).order('created_at', { ascending: false }),
     supabase.from('pillar_entries').select('on_date,rating').eq('user_id', u).gte('on_date', a).lte('on_date', z),
     supabase.from('date_assignments').select('on_date').eq('user_id', u).gte('on_date', pa).lte('on_date', pz),
     supabase.from('mind_sweep_items').select('on_date').eq('user_id', u).eq('status', 'todo').gte('on_date', pa).lte('on_date', pz + 'T23:59:59'),
     padCal.streak == null ? supabase.from('date_trigger_states').select('on_date').eq('user_id', u).eq('status', 'achieved').gte('on_date', s0).lte('on_date', t) : Promise.resolve(null),
     padCal.streak == null ? supabase.from('writing_entries').select('on_date').eq('user_id', u).eq('kind', 'done').gte('on_date', s0).lte('on_date', t) : Promise.resolve(null),
   ]);
-  if (!padCal) return; const trig = {}, wins = {}, other = {}, winList = {}, kinds = {}, pil = {}, ps = {}, plan = {}, due = {};
+  if (!padCal) return; const trig = {}, wins = {}, other = {}, winList = {}, kinds = {}, pil = {}, ps = {}, plan = {}, due = {}, autoTrig = {};
   (st.data || []).forEach(r => { trig[r.on_date] = (trig[r.on_date] || 0) + 1; });
   (we.data || []).forEach(r => { const d = r.on_date; (kinds[d] = kinds[d] || {})[r.kind] = (kinds[d][r.kind] || 0) + 1;
-    if (r.kind === 'done') { wins[d] = (wins[d] || 0) + 1; (winList[d] = winList[d] || []).push(r.title || ''); } else if (r.kind !== 'quotes') other[d] = (other[d] || 0) + 1; });
+    if (r.kind === 'done') { wins[d] = (wins[d] || 0) + 1; if (/^Trigger · MemoPad/.test(r.notes || '')) autoTrig[d] = (autoTrig[d] || 0) + 1; (winList[d] = winList[d] || []).push(r.title || ''); } else if (r.kind !== 'quotes') other[d] = (other[d] || 0) + 1; });
   (pe.data || []).forEach(r => { (ps[r.on_date] = ps[r.on_date] || []).push(r.rating); });
   Object.entries(ps).forEach(([d, v]) => { pil[d] = v.reduce((x, y) => x + y, 0) / v.length; });
   (da.data || []).forEach(r => { plan[r.on_date] = (plan[r.on_date] || 0) + 1; });
@@ -2377,7 +2398,7 @@ async function calLoad(m) {
     const on = new Set([...(sk1?.data || []), ...(sk2?.data || [])].map(r => r.on_date)); let d = on.has(t) ? t : dayShift(t, -1); streak = 0;
     while (on.has(d) && streak < 90) { streak++; d = dayShift(d, -1); }
   }
-  padCal = { ...padCal, loading: false, trig, wins, other, winList, kinds, pil, plan, due, streak }; padRender();
+  padCal = { ...padCal, loading: false, trig, wins, other, winList, kinds, pil, plan, due, streak, autoTrig }; padRender();
 }
 // month numbers for the insights line and for PT
 function calStats() {
@@ -2403,7 +2424,7 @@ function calSheet() {
   const first = C.m + '-01', lead = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7, last = +dayShift(dayShift(first, 32).slice(0, 7) + '-01', -1).slice(8), t = dayOf();
   const sel = C.sel || padData.day, fut = sel > t, S = C.loading ? null : calStats();
   const cells = Array.from({ length: lead }, () => '<span></span>').join('') + Array.from({ length: last }, (_, i) => {
-    const d = C.m + '-' + String(i + 1).padStart(2, '0'), tr = C.trig?.[d] || 0, w = C.wins?.[d] || 0, fu = d > t, f = fu ? Math.min(1, calPlanN(d) / CAL_FULL) : Math.min(1, (tr + w) / CAL_FULL), pc = pilCol(C.pil?.[d]);
+    const d = C.m + '-' + String(i + 1).padStart(2, '0'), tr = C.trig?.[d] || 0, w = C.wins?.[d] || 0, fu = d > t, f = fu ? Math.min(1, calPlanN(d) / CAL_FULL) : Math.min(1, calDone(d) / CAL_FULL), pc = pilCol(C.pil?.[d]);
     return `<button type="button" class="pcd pcr${d === sel ? ' on' : ''}${d === t ? ' now' : ''}${fu ? ' fut' : ''}${f >= 1 ? ' full' : ''}${S && d === S.best && S.bestN > 1 ? ' best' : ''}" style="--p:${Math.round(f * 360)}deg" data-cal="sel" data-d="${d}" aria-label="${padDay(d)}: ${fu ? calPlanN(d) + ' planned' : `${tr} triggers, ${w} wins`}"><span>${i + 1}</span>${pc ? `<em class="pcpil" style="background:${pc}"></em>` : ''}</button>`; }).join('');
   const mName = new Date(first + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), prevM = dayShift(first, -1).slice(0, 7), nextM = dayShift(first, 32).slice(0, 7);
   const head = `<div class="row pcalh"><b>${mName}</b><span><button type="button" data-cal="m" data-m="${prevM}" aria-label="Previous month">‹</button><button type="button" data-cal="m" data-m="${nextM}" aria-label="Next month">›</button><button type="button" class="pcalfs" data-cal="full" aria-label="${C.full ? 'Back to the small calendar' : 'Open the calendar as its own page'}">${C.full ? '⤡' : '⤢'}</button></span></div>`;
@@ -2904,8 +2925,8 @@ function notesPart() {
     + `<div class="pnres">${notesList()}</div>`;
 }
 // photo thumbnails on note rows (signed links, fetched together)
-async function noteThumbs() {
-  const ims = [...$('padList').querySelectorAll('img.pnimg[data-path]:not([src])')]; if (!ims.length) return;
+async function noteThumbs(root = $('padList')) {
+  const ims = [...root.querySelectorAll('img.pnimg[data-path]:not([src])')]; if (!ims.length) return;
   const map = await photoUrls(supabase, ims.map(i => i.dataset.path)); ims.forEach(i => { if (map[i.dataset.path]) i.src = map[i.dataset.path]; else i.remove(); });
 }
 const notesRefresh = () => { const R = $('padList').querySelector('.pnres'); if (R && vizStyle === 'pad' && padSec === 'notes') { R.innerHTML = notesList(); noteThumbs(); } };
@@ -2928,16 +2949,61 @@ async function noteAutoTag(list) {
 const noteAutoTagAll = () => { if (padData?.notes && sessionStorage.getItem('mp.ntagged') !== '1') { sessionStorage.setItem('mp.ntagged', '1'); noteAutoTag(padData.notes); } };
 // open a note in the full-screen editor (loaded on first use)
 let noteEd = null;
-async function noteOpenEd(id) {
+async function noteOpenEd(id, side = false) {
   if (!padData?.notes || !user) return;
+  if (side) sideTab('notes');
   const x = id === 'new' ? null : padData.notes.find(n => n.id === id); if (id !== 'new' && !x) return;
   try { noteEd = noteEd || await import('./noteeditor.js'); } catch (err) { toast('Could not open the editor: ' + (err.message || err), true); return; }
-  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid),
+  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, docked: side, dock: { el: () => $('sideDock'), on: v => { if (v) sideTab('notes'); } }, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid, noteEd.noteDocked()),
     onSaved: (row, isNew) => { if (!padData?.notes) return; padData.notes = isNew ? [row, ...padData.notes] : padData.notes.map(n => n.id === row.id ? row : n);
       padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); if (isNew) padNewQ = row.id; },
     onDeleted: nid => { if (padData?.notes) padData.notes = padData.notes.filter(n => n.id !== nid); },
-    onClosed: n => { if (vizStyle === 'pad' && padSec === 'notes') padRender(); if (n?.id) { noteTagTried.delete(n.id); const fresh = padData?.notes?.find(y => y.id === n.id); if (fresh) noteAutoTag([fresh]); } } });
+    onClosed: n => { sideNotesPaint(); if (vizStyle === 'pad' && padSec === 'notes') padRender(); if (n?.id) { noteTagTried.delete(n.id); const fresh = padData?.notes?.find(y => y.id === n.id); if (fresh) noteAutoTag([fresh]); } } });
 }
+// ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
+let sideQ = '';
+function sideTab(t) {
+  t = t === 'notes' ? 'notes' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
+  $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = b.dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad';
+  if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
+}
+// the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
+// It loads once and stays alive while you switch side tabs; saves in either window refresh the other.
+function sidePadOpen(sec) {
+  const P = $('sidePad'); let f = P.querySelector('iframe');
+  if (!f) { f = document.createElement('iframe'); f.title = 'Pad window'; f.allow = 'microphone; clipboard-write'; f.src = '/?embed=1&sec=' + encodeURIComponent(sec || localStorage.getItem('mp.sidesec') || 'sweep'); P.appendChild(f); }
+  else if (sec) { try { f.contentWindow.postMessage({ padGo: sec }, location.origin); } catch {} }
+}
+// another window saved something: reload this Pad (later, if you're typing in it)
+let padOtherWrite = 0;
+const padSync = () => { clearTimeout(padOtherWrite); padOtherWrite = setTimeout(() => {
+  if (!user || !padData) return;
+  const a = document.activeElement; if (a && $('padList')?.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) || a?.isContentEditable) { a.addEventListener('blur', padSync, { once: true }); return; }
+  padAt = 0; padLoad();
+}, 500); };
+onOtherWindowWrite(padSync);
+if (EMBED) addEventListener('message', e => { if (e.origin === location.origin && e.data?.padGo) { padSec = e.data.padGo; localStorage.setItem('mp.padsec', padSec); padEdit = null; padRender(); } });
+function sideNotesPaint() {
+  const L = $('sideNoteList'); if (!L || $('sideNotes').hidden) return;
+  if (!user) { L.innerHTML = '<div class="pempty">Sign in to see your notes.</div>'; return; }
+  if (!padData) { L.innerHTML = '<div class="pempty">Loading your notes…</div>'; padLoad(); return; }
+  const N = padData.notes;
+  if (!N) { L.innerHTML = '<div class="pempty">Notes need a one-time setup in Supabase before they can save.</div>'; return; }
+  const words = sideQ.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = N.filter(x => !words.length || noteHit(x, words));
+  const pins = shown.filter(x => x.pinned), rest = shown.filter(x => !x.pinned);
+  const group = (h, G) => G.length ? `<div class="pngroup">${h ? `<div class="pnh">${h}</div>` : ''}<div class="pnlist">${G.map(x => noteRow(x, words)).join('')}</div></div>` : '';
+  L.innerHTML = !shown.length ? `<div class="pempty">${N.length ? 'No notes match that.' : 'No notes yet. Tap ✎ to start one here.'}</div>`
+    : `<div class="sidehint">Tap a note to open it here, beside your list.</div>` + group(pins.length ? 'Pinned' : '', pins) + group(pins.length ? 'Notes' : '', rest);
+  if (shown.some(x => notePaths(x).length)) setTimeout(() => noteThumbs(L), 0);
+  if (!noteEd) setTimeout(() => import('./noteeditor.js').then(m => { noteEd = noteEd || m; }, () => {}), 400);
+}
+$('sideTabs').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (b) sideTab(b.dataset.st); });
+$('sideNoteQ').addEventListener('input', e => { sideQ = e.target.value; sideNotesPaint(); });
+$('sideNotes').addEventListener('click', e => {
+  const b = e.target.closest('[data-open],[data-sopen]'); if (!b || b.closest('#sideDock')) return;
+  e.preventDefault(); noteOpenEd(b.dataset.open || b.dataset.sopen, true);
+});
 // ---------- Sprints: micro sprints as lines on the T; PT anticipates the steps you'll need ----------
 let spr = null; // { list: [{ id, data }], open, busy: {}, msg, err }
 const spDone = t => !!t.done, spReal = d => (d.tasks || []).filter(t => !t.draft), spWork = d => spReal(d).filter(t => !t.cp);
@@ -3337,6 +3403,7 @@ function padRender(msg) {
   if (stickPt && !msg) { ptToBottom(); if (padData) ptBottom = false; }
   if (padFocus) { const i = L.querySelector('.padadd input, .padadd textarea'); if (i) i.focus({ preventScroll: true }); padFocus = false; }
   if (!msg) { L.querySelectorAll('.rin').forEach(rrFit); padLastSec = padSec; padLastDay = padData?.day; }
+  document.body.classList.toggle('listfull', !msg && !!L.querySelector('.hasbig'));
   if (padMulti) padSelPaint();
   tutPaint(padData && !msg ? padSec : '');
   nudgePaint({ uid: user?.id, day: dayOf(), sec: padData && !msg ? padSec : '', onWrite: g => { sessionStorage.setItem('mp.write', g); location.href = '/reader.html?write=1'; } });

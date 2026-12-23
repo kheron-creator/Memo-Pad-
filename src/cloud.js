@@ -6,8 +6,16 @@ import { createClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL || 'https://hiwgaywnfxzeptflxrsi.supabase.co';
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpd2dheXduZnh6ZXB0Zmx4cnNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc3NDQyNDcsImV4cCI6MjEwMzMyMDI0N30.Kce8oAmx7SSkoytOuGZTaD8jDc84bM2yQ5rqUuw3hxw';
 export const configured = !!(url && key);
+// a saved change (anything but a read) is told to other MemoPad windows, e.g. the Pad open in the side window, so they refresh
+const padBc = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mp-pad') : null;
+async function tellWrites(input, init) {
+  const r = await fetch(input, init), m = (init?.method || 'GET').toUpperCase();
+  if (padBc && r.ok && m !== 'GET' && m !== 'HEAD' && String(input?.url || input).includes('/rest/v1/')) { try { padBc.postMessage({ write: Date.now() }); } catch {} }
+  return r;
+}
+export const onOtherWindowWrite = f => padBc?.addEventListener('message', e => { if (e.data?.write) f(); });
 export const supabase = configured
-  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } })
+  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }, global: { fetch: tellWrites } })
   : null;
 
 export const BUCKET = 'memopad-audio';

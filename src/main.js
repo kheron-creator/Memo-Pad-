@@ -2,7 +2,7 @@ import { lineRepeater, RATES } from './linerep.js';
 import './style.css';
 import {
   supabase, configured, BUCKET, TABLE, FREE_STORAGE, MAX_FILE,
-  rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear,
+  rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear, onOtherWindowWrite,
 } from './cloud.js';
 import { transcriptChapters } from './chapters.js';
 import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './script.js';
@@ -15,6 +15,16 @@ import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } f
 import { dayClock, clockLook } from './dayclock.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
+// ?embed=1&sec=sweep: MemoPad running as the Pad in the side window of another MemoPad page.
+// It shows only the Pad, and keeps its own tab choice so it never changes the main page's.
+const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
+if (EMBED) {
+  document.documentElement.classList.add('embed');
+  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side'];
+  const g = Storage.prototype.getItem, st = Storage.prototype.setItem;
+  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
+  Storage.prototype.setItem = function (k, v) { if (this === localStorage && own.includes(k)) { if (k === 'mp.padsec') st.call(sessionStorage, 'mp.e.padsec', v); return; } return st.call(this, k, v); };
+}
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
 import { speakBlob } from './tts.js';
@@ -2952,11 +2962,27 @@ async function noteOpenEd(id, side = false) {
 // ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
 let sideQ = '';
 function sideTab(t) {
-  t = t === 'notes' ? 'notes' : 'ch'; localStorage.setItem('mp.side', t);
+  t = t === 'notes' ? 'notes' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
   $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = b.dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('app').classList.toggle('sidenotes-on', t === 'notes');
-  if (t === 'ch') requestAnimationFrame(drawOverview); else sideNotesPaint();
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad';
+  if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
 }
+// the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
+// It loads once and stays alive while you switch side tabs; saves in either window refresh the other.
+function sidePadOpen(sec) {
+  const P = $('sidePad'); let f = P.querySelector('iframe');
+  if (!f) { f = document.createElement('iframe'); f.title = 'Pad window'; f.allow = 'microphone; clipboard-write'; f.src = '/?embed=1&sec=' + encodeURIComponent(sec || localStorage.getItem('mp.sidesec') || 'sweep'); P.appendChild(f); }
+  else if (sec) { try { f.contentWindow.postMessage({ padGo: sec }, location.origin); } catch {} }
+}
+// another window saved something: reload this Pad (later, if you're typing in it)
+let padOtherWrite = 0;
+const padSync = () => { clearTimeout(padOtherWrite); padOtherWrite = setTimeout(() => {
+  if (!user || !padData) return;
+  const a = document.activeElement; if (a && $('padList')?.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) || a?.isContentEditable) { a.addEventListener('blur', padSync, { once: true }); return; }
+  padAt = 0; padLoad();
+}, 500); };
+onOtherWindowWrite(padSync);
+if (EMBED) addEventListener('message', e => { if (e.origin === location.origin && e.data?.padGo) { padSec = e.data.padGo; localStorage.setItem('mp.padsec', padSec); padEdit = null; padRender(); } });
 function sideNotesPaint() {
   const L = $('sideNoteList'); if (!L || $('sideNotes').hidden) return;
   if (!user) { L.innerHTML = '<div class="pempty">Sign in to see your notes.</div>'; return; }

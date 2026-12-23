@@ -2,7 +2,7 @@ import { lineRepeater, RATES } from './linerep.js';
 import './style.css';
 import {
   supabase, configured, BUCKET, TABLE, FREE_STORAGE, MAX_FILE,
-  rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear,
+  rowToTrack, trackToRow, cacheAll, cachePut, cacheDel, audioGet, audioPut, audioDel, audioKeys, cacheClear, onOtherWindowWrite,
 } from './cloud.js';
 import { transcriptChapters } from './chapters.js';
 import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './script.js';
@@ -15,6 +15,16 @@ import { openPadIntro, introDone, tutPaint, initPadIntroSettings, nudgePaint } f
 import { dayClock, clockLook } from './dayclock.js';
 import { ptInit, ptPart, ptMount, ptPlan, stopPt, ringPart, ringMount, ptAsk, ptMiniOpen, ptMiniOn, ptMiniFold, ptFit } from './ptchat.js';
 // preview links ?look=3 / ?look=6 open straight on PT in the Pad panel
+// ?embed=1&sec=sweep: MemoPad running as the Pad in the side window of another MemoPad page.
+// It shows only the Pad, and keeps its own tab choice so it never changes the main page's.
+const EMBED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
+if (EMBED) {
+  document.documentElement.classList.add('embed');
+  const sec = new URLSearchParams(location.search).get('sec') || 'sweep', own = ['mp.viz', 'mp.padsec', 'mp.side'];
+  const g = Storage.prototype.getItem, st = Storage.prototype.setItem;
+  Storage.prototype.getItem = function (k) { if (this === localStorage && own.includes(k)) return k === 'mp.viz' ? 'pad' : k === 'mp.side' ? 'ch' : (g.call(sessionStorage, 'mp.e.padsec') || sec); return g.call(this, k); };
+  Storage.prototype.setItem = function (k, v) { if (this === localStorage && own.includes(k)) { if (k === 'mp.padsec') st.call(sessionStorage, 'mp.e.padsec', v); return; } return st.call(this, k, v); };
+}
 if (/[?&]look=[36]\b/.test(location.search)) { localStorage.setItem('mp.viz', 'pad'); localStorage.setItem('mp.padsec', 'pt'); }
 import { popOutSweep } from './sweep.js';
 import { speakBlob } from './tts.js';
@@ -111,7 +121,7 @@ $('signOut').onclick = async () => {
 // ---------- start ----------
 async function start(u) {
   if (user && user.id === u.id) return;
-  user = u; setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); } catch {} }, 0);
+  user = u; setTimeout(() => { try { padData = null; if (vizStyle === 'pad') padLoad(); sideTab(localStorage.getItem('mp.side')); } catch {} }, 0);
   $('auth').hidden = true; $('app').hidden = false;
   $('whoTxt').textContent = u.email || 'Signed in'; $('whoSide').textContent = u.email || '';
   // instant: show the offline cache, then refresh from Supabase
@@ -2232,9 +2242,9 @@ async function padLoad() {
     };
     padData.trig = rrSorted('trig.' + day, padData.trig, false);
     ['done', 'gratitude', 'reflections'].forEach(k => { padData[k] = rrSorted(k + '.' + day, padData[k], true); }); padData.quotes = rrSorted('quotes', padData.quotes, true);
-    padAt = Date.now(); padRender();
+    padAt = Date.now(); padRender(); sideNotesPaint();
     if (!padIntroAsked && isTodayView && !introDone(u)) { padIntroAsked = true; setTimeout(padIntro, 400); }
-  } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); }
+  } catch (e) { padRender('Could not load your Progress Pad: ' + (e.message || e)); if (!padData && $('sideNoteList')) $('sideNoteList').innerHTML = `<div class="pempty">Could not load your notes: ${esc(e.message || String(e))}</div>`; }
   padBusy = false;
 }
 const PAD_PEN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>';
@@ -2914,8 +2924,8 @@ function notesPart() {
     + `<div class="pnres">${notesList()}</div>`;
 }
 // photo thumbnails on note rows (signed links, fetched together)
-async function noteThumbs() {
-  const ims = [...$('padList').querySelectorAll('img.pnimg[data-path]:not([src])')]; if (!ims.length) return;
+async function noteThumbs(root = $('padList')) {
+  const ims = [...root.querySelectorAll('img.pnimg[data-path]:not([src])')]; if (!ims.length) return;
   const map = await photoUrls(supabase, ims.map(i => i.dataset.path)); ims.forEach(i => { if (map[i.dataset.path]) i.src = map[i.dataset.path]; else i.remove(); });
 }
 const notesRefresh = () => { const R = $('padList').querySelector('.pnres'); if (R && vizStyle === 'pad' && padSec === 'notes') { R.innerHTML = notesList(); noteThumbs(); } };
@@ -2938,16 +2948,61 @@ async function noteAutoTag(list) {
 const noteAutoTagAll = () => { if (padData?.notes && sessionStorage.getItem('mp.ntagged') !== '1') { sessionStorage.setItem('mp.ntagged', '1'); noteAutoTag(padData.notes); } };
 // open a note in the full-screen editor (loaded on first use)
 let noteEd = null;
-async function noteOpenEd(id) {
+async function noteOpenEd(id, side = false) {
   if (!padData?.notes || !user) return;
+  if (side) sideTab('notes');
   const x = id === 'new' ? null : padData.notes.find(n => n.id === id); if (id !== 'new' && !x) return;
   try { noteEd = noteEd || await import('./noteeditor.js'); } catch (err) { toast('Could not open the editor: ' + (err.message || err), true); return; }
-  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid),
+  noteEd.openNote(x, { supabase, user, toast, cols: NOTE_COLS, docked: side, dock: { el: () => $('sideDock'), on: v => { if (v) sideTab('notes'); } }, meta: noteMeta, folder: padNoteF, folders: noteFolders, addFolder: folderAdd, tagClean, notes: () => padData?.notes || [], tagsOf: noteTagsOf, textOf: noteTextC, openOther: nid => noteOpenEd(nid, noteEd.noteDocked()),
     onSaved: (row, isNew) => { if (!padData?.notes) return; padData.notes = isNew ? [row, ...padData.notes] : padData.notes.map(n => n.id === row.id ? row : n);
       padData.notes.sort((m, n) => (n.pinned - m.pinned) || (m.updated_at < n.updated_at ? 1 : -1)); if (isNew) padNewQ = row.id; },
     onDeleted: nid => { if (padData?.notes) padData.notes = padData.notes.filter(n => n.id !== nid); },
-    onClosed: n => { if (vizStyle === 'pad' && padSec === 'notes') padRender(); if (n?.id) { noteTagTried.delete(n.id); const fresh = padData?.notes?.find(y => y.id === n.id); if (fresh) noteAutoTag([fresh]); } } });
+    onClosed: n => { sideNotesPaint(); if (vizStyle === 'pad' && padSec === 'notes') padRender(); if (n?.id) { noteTagTried.delete(n.id); const fresh = padData?.notes?.find(y => y.id === n.id); if (fresh) noteAutoTag([fresh]); } } });
 }
+// ---------- side panel: Chapters or Notes (Kheron: read a note beside the to-do list instead of full screen) ----------
+let sideQ = '';
+function sideTab(t) {
+  t = t === 'notes' ? 'notes' : t === 'pad' && !EMBED && innerWidth > 820 ? 'pad' : 'ch'; localStorage.setItem('mp.side', t);
+  $('sideTabs').querySelectorAll('[data-st]').forEach(b => { const on = b.dataset.st === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $('sideCh').hidden = t !== 'ch'; $('sideNotes').hidden = t !== 'notes'; $('sidePad').hidden = t !== 'pad';
+  if (t === 'ch') requestAnimationFrame(drawOverview); else if (t === 'notes') sideNotesPaint(); else sidePadOpen();
+}
+// the side window: a second MemoPad showing just the Pad, so any Pad tab (To-do list, Done list, Journal…) opens beside the main view.
+// It loads once and stays alive while you switch side tabs; saves in either window refresh the other.
+function sidePadOpen(sec) {
+  const P = $('sidePad'); let f = P.querySelector('iframe');
+  if (!f) { f = document.createElement('iframe'); f.title = 'Pad window'; f.allow = 'microphone; clipboard-write'; f.src = '/?embed=1&sec=' + encodeURIComponent(sec || localStorage.getItem('mp.sidesec') || 'sweep'); P.appendChild(f); }
+  else if (sec) { try { f.contentWindow.postMessage({ padGo: sec }, location.origin); } catch {} }
+}
+// another window saved something: reload this Pad (later, if you're typing in it)
+let padOtherWrite = 0;
+const padSync = () => { clearTimeout(padOtherWrite); padOtherWrite = setTimeout(() => {
+  if (!user || !padData) return;
+  const a = document.activeElement; if (a && $('padList')?.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) || a?.isContentEditable) { a.addEventListener('blur', padSync, { once: true }); return; }
+  padAt = 0; padLoad();
+}, 500); };
+onOtherWindowWrite(padSync);
+if (EMBED) addEventListener('message', e => { if (e.origin === location.origin && e.data?.padGo) { padSec = e.data.padGo; localStorage.setItem('mp.padsec', padSec); padEdit = null; padRender(); } });
+function sideNotesPaint() {
+  const L = $('sideNoteList'); if (!L || $('sideNotes').hidden) return;
+  if (!user) { L.innerHTML = '<div class="pempty">Sign in to see your notes.</div>'; return; }
+  if (!padData) { L.innerHTML = '<div class="pempty">Loading your notes…</div>'; padLoad(); return; }
+  const N = padData.notes;
+  if (!N) { L.innerHTML = '<div class="pempty">Notes need a one-time setup in Supabase before they can save.</div>'; return; }
+  const words = sideQ.trim().toLowerCase().split(/\s+/).filter(Boolean), shown = N.filter(x => !words.length || noteHit(x, words));
+  const pins = shown.filter(x => x.pinned), rest = shown.filter(x => !x.pinned);
+  const group = (h, G) => G.length ? `<div class="pngroup">${h ? `<div class="pnh">${h}</div>` : ''}<div class="pnlist">${G.map(x => noteRow(x, words)).join('')}</div></div>` : '';
+  L.innerHTML = !shown.length ? `<div class="pempty">${N.length ? 'No notes match that.' : 'No notes yet. Tap ✎ to start one here.'}</div>`
+    : `<div class="sidehint">Tap a note to open it here, beside your list.</div>` + group(pins.length ? 'Pinned' : '', pins) + group(pins.length ? 'Notes' : '', rest);
+  if (shown.some(x => notePaths(x).length)) setTimeout(() => noteThumbs(L), 0);
+  if (!noteEd) setTimeout(() => import('./noteeditor.js').then(m => { noteEd = noteEd || m; }, () => {}), 400);
+}
+$('sideTabs').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (b) sideTab(b.dataset.st); });
+$('sideNoteQ').addEventListener('input', e => { sideQ = e.target.value; sideNotesPaint(); });
+$('sideNotes').addEventListener('click', e => {
+  const b = e.target.closest('[data-open],[data-sopen]'); if (!b || b.closest('#sideDock')) return;
+  e.preventDefault(); noteOpenEd(b.dataset.open || b.dataset.sopen, true);
+});
 // ---------- Sprints: micro sprints as lines on the T; PT anticipates the steps you'll need ----------
 let spr = null; // { list: [{ id, data }], open, busy: {}, msg, err }
 const spDone = t => !!t.done, spReal = d => (d.tasks || []).filter(t => !t.draft), spWork = d => spReal(d).filter(t => !t.cp);

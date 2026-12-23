@@ -183,11 +183,19 @@
   <!-- Chapters -->
   <aside class="chaps">
     <div class="rz" id="rzR" title="Drag to resize"></div>
-    <h3>Chapters</h3>
-    <div class="hint">Touch points through the track. Tap to jump, double tap a name to rename.</div>
-    <div class="overview" id="ovWrap"><canvas id="ov"></canvas></div>
-    <div class="clist" id="clist"></div>
-    <button class="addch" id="addch">＋ Add chapter here (C)</button>
+    <div class="sidetabs" id="sideTabs" role="tablist" aria-label="Side panel"><button type="button" role="tab" data-st="ch" class="on">Chapters</button><button type="button" role="tab" data-st="notes">Notes</button><button type="button" role="tab" data-st="pad" class="stpad">Pad</button></div>
+    <div class="sidech" id="sideCh">
+      <div class="hint">Touch points through the track. Tap to jump, double tap a name to rename.</div>
+      <div class="overview" id="ovWrap"><canvas id="ov"></canvas></div>
+      <div class="clist" id="clist"></div>
+      <button class="addch" id="addch">＋ Add chapter here (C)</button>
+    </div>
+    <div class="sidenotes" id="sideNotes" hidden>
+      <div class="pntop"><input type="search" class="pnq" id="sideNoteQ" placeholder="Search notes" autocomplete="off" aria-label="Search notes"><button type="button" class="pnnew" data-sopen="new" aria-label="New note"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button></div>
+      <div class="sidenlist" id="sideNoteList"></div>
+      <div class="sidedock" id="sideDock"></div>
+    </div>
+    <div class="sidepad" id="sidePad" hidden></div>
   </aside>
 </div>
 

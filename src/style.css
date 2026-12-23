@@ -2138,3 +2138,50 @@ body.listfull .hasbig > .shut .bigi{display:none}
 body.listfull .emx.hasbig > .shut{border-radius:16px;padding:0 10px;justify-content:center}
 body.listfull .emx.hasbig > .shut .eh{justify-content:center}
 body.listfull .emx.hasbig > .shut .eh b{white-space:nowrap;font-size:14px;display:flex;align-items:center;gap:6px}
+/* side panel: Chapters or Notes; a note can open here, beside the to-do list */
+.sidetabs{display:flex;gap:4px;background:#1b1b20;border-radius:14px;padding:4px;margin:0 0 12px;flex:none}
+.sidetabs button{flex:1;height:36px;border:0;border-radius:11px;background:none;color:var(--mute);font:700 15px var(--head)}
+.sidetabs button.on{background:#2a2a30;color:#fff}
+.sidech,.sidenotes{display:flex;flex-direction:column;flex:1;min-height:0}
+.sidech[hidden],.sidenotes[hidden]{display:none}
+.sidenotes{position:relative}
+.sidenlist{flex:1;overflow-y:auto;min-height:0}
+.sidehint{color:var(--dim);font-size:13px;font-weight:600;margin:0 2px 10px}
+.sidedock{display:none}
+.sidedock:not(:empty){display:block;position:absolute;inset:0;z-index:5}
+.ned.docked{position:absolute;inset:0;z-index:5;border-radius:18px;overflow:hidden;background:#0f0f12;animation:none}
+.ned.docked .nedtop{padding:4px 2px 4px}
+.ned.docked .nedscroll{padding:0 6px 80px}
+.ned.docked .nedpm{font-size:16px;min-height:30vh}
+.ned.docked .nedpm h1{font-size:23px}
+.ned.docked .nedtools{position:absolute;bottom:0;padding:6px 4px;gap:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.ned.docked .nedtools button{min-width:38px}
+.ned.docked .nedsp{flex:1 1 0}
+.ned.docked .nedfmt{position:absolute;bottom:60px;width:calc(100% - 12px)}
+.ned.docked .nedmenu{top:48px;right:4px}
+.ned.docked .nedpick{position:absolute;padding:50px 6px 6px}
+.ned.docked .nedpm img.nedimg{max-height:40vh}
+/* phone: the note sits in the bottom half so the list stays in view above it */
+@media (max-width:820px){
+  .ned.docked{position:fixed;inset:auto 0 var(--kb) 0;height:min(50dvh,520px,calc(100dvh - var(--kb) - 40px));border-radius:22px 22px 0 0;z-index:1500;box-shadow:0 -14px 40px #000c;border-top:1px solid #2a2a30}
+  .ned.docked .nedtop{padding:6px 8px 4px}
+  .ned.docked .nedscroll{padding:0 16px 80px}
+  .ned.docked .nedtools{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .ned.docked.typing .nedtools{padding-bottom:6px}
+  .ned.docked .nedfmt{left:50%;width:min(440px,calc(100% - 20px))}
+}
+/* long note titles must not widen the phone layout */
+.chaps,.sidenotes,.sidenlist{min-width:0}
+@media (max-width:820px){.app{grid-template-columns:minmax(0,1fr)}}
+/* phone: with a note in the bottom half, the list above can still scroll to its end */
+@media (max-width:820px){html:has(.ned.docked) .padlist{padding-bottom:min(50dvh,520px)}}
+/* side window: the Pad (any tab) beside the main view, computer and tablet only */
+.sidepad{flex:1;min-height:0;border-radius:18px;overflow:hidden;background:#141417}
+.sidepad[hidden]{display:none}
+.sidepad iframe{display:block;width:100%;height:100%;border:0;background:#141417}
+@media (max-width:820px){.sidetabs .stpad{display:none}}
+/* MemoPad running inside that side window: only the Pad shows */
+html.embed,html.embed body{overflow:hidden;background:#141417}
+html.embed .padv{position:fixed!important;inset:0!important;top:0!important;margin:0!important;height:auto!important;z-index:40;border-radius:0;animation:none}
+html.embed .padsec{padding-top:6px}
+html.embed .side,html.embed .chaps,html.embed .scrim{display:none!important}

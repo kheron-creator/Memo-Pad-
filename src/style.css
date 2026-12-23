@@ -2118,6 +2118,13 @@ body.padmode .round svg,body.padmode .round svg.slid{width:20px;height:20px}
 body.padmode .pill{height:38px;min-width:0;flex:0 1 180px;font-size:12.5px;letter-spacing:1.1px;padding:0 18px}
 body.padmode .favgo{display:none}
 
+/* PT full screen: a thin player under the reply box (Kheron) */
+.ptplay{display:none}
+body.ptfull .ptplay{display:flex;align-items:center;gap:4px;margin:8px 2px 0;padding:0 2px}
+body.ptkb .ptplay{display:none}
+.ptplayt{flex:1;min-width:0;font-size:13px;font-weight:600;color:#8d8d94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ptplay button{width:38px;height:34px;border:0;border-radius:999px;background:none;color:#d8d8dc;display:grid;place-items:center;padding:0}
+.ptplay .pp{width:44px;background:#25DD5F;color:#0b0b0d}
 /* full-screen lists (Kheron): open a list on Today or the Eisenhower matrix and it fills the screen; the others sit as tabs on top */
 body.listfull .padv{position:fixed;left:0;right:0;top:0;bottom:0;z-index:40;border-radius:0;animation:none}
 body.listfull .hasbig{position:fixed;inset:0;z-index:50;margin:0;background:#0e0e11;padding:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;align-items:stretch;align-content:stretch;animation:lfin .22s cubic-bezier(.2,.8,.2,1)}

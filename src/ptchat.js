@@ -95,6 +95,7 @@ export function ptMount() {
   root.querySelector('[data-memcheck]')?.addEventListener('click', e => { e.stopPropagation(); localStorage.setItem(MEMCHECK, localDay()); memView = false; talk('Let’s do my Memory Box check.'); });
   if (memView) memFilter(root);
   const mf = root.querySelector('.ptmemadd'); if (mf) mf.onsubmit = async e => { e.preventDefault(); e.stopPropagation(); const t = mf.querySelector('input').value.trim(); if (t) { await memSave([t]); rerender(); } };
+  root.querySelectorAll('[data-pp]').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); document.getElementById(b.dataset.pp)?.click(); });
   root.querySelector('[data-ptback]')?.addEventListener('click', e => { e.stopPropagation(); stopPt(); goBack(); });
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
   bindGo(root);
@@ -482,7 +483,7 @@ function convPart() {
   const liveHtml = listening ? `<div class="ptu ptlive"><span class="ptsaid">${live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : 'Listening…'}</span></div>` : '';
   const cap = listening ? 'Listening… tap the mic to send' : convBusy ? 'PT is thinking…' : '';
   const touchCap = 'Tap the mic to talk · tap again to send';
-  const box = `<form class="ptconvin"><div class="ptbox"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Talk to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><div class="ptboxrow"><span class="ptboxcap">${esc(cap)}</span>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend${convDraft.trim() ? ' has' : ''}" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></div></div></form>`;
+  const box = `<form class="ptconvin"><div class="ptbox"><textarea rows="1" maxlength="3000" placeholder="${list.length ? 'Reply to PT…' : 'Talk to PT…'}" aria-label="Message PT" enterkeyhint="send">${esc(convDraft)}</textarea><div class="ptboxrow"><span class="ptboxcap">${esc(cap)}</span>${SR ? `<button type="button" class="ptring ptmini${listening ? ' on' : ''}" aria-label="Talk to PT"><span class="ptmic">${MIC}</span></button>` : ''}<button type="submit" class="ptsend${convDraft.trim() ? ' has' : ''}" aria-label="Send"${convBusy ? ' disabled' : ''}>${SEND}</button></div></div>${listening ? '' : playStrip()}</form>`;
   if (!list.length) {
     const hr = new Date().getHours(), hello = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
     const words = live ? `${esc(parts.join(' '))} <span class="glow">${esc(last)}</span>` : listening ? 'Listening…' : convBusy ? esc(conv?.[0]?.text || '') : '';
@@ -610,6 +611,14 @@ function sidePart(target, greet, compact) {
     ${h.res ? `<div class="ptsres">${resHtml()}</div>` : ''}
     ${mini ? miniPart() : `<button type="button" class="ptmopen">💬 Chat with PT here</button>`}
   </div>`;
+}
+// Kheron: a thin player under the reply box (previous, play/pause, next) that drives the main player
+const PREV = '<svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor"><rect x="6" y="7" width="3.4" height="18" rx="1.2"/><path d="M26 7.5v17a1 1 0 0 1-1.5.9L11 16.9a1 1 0 0 1 0-1.8l13.5-8.5a1 1 0 0 1 1.5.9z"/></svg>';
+const NEXT = '<svg viewBox="0 0 32 32" width="18" height="18" fill="currentColor"><rect x="22.6" y="7" width="3.4" height="18" rx="1.2"/><path d="M6 7.5v17a1 1 0 0 0 1.5.9L21 16.9a1 1 0 0 0 0-1.8L7.5 6.6A1 1 0 0 0 6 7.5z"/></svg>';
+export const PP_PLAY = '<svg viewBox="0 0 64 64" width="16" height="16" fill="currentColor"><path d="M18 10 L54 32 L18 54 Z"/></svg>', PP_PAUSE = '<svg viewBox="0 0 64 64" width="16" height="16" fill="currentColor"><path d="M16 10 h10 v44 h-10 Z M38 10 h10 v44 h-10 Z"/></svg>';
+function playStrip() {
+  const a = document.getElementById('audio'), on = a && !a.paused, t = (document.getElementById('ttl')?.textContent || '').trim();
+  return `<div class="ptplay"><span class="ptplayt">${esc(t || 'MemoPad')}</span><button type="button" data-pp="prevCh" aria-label="Previous affirmation">${PREV}</button><button type="button" class="pp${on ? ' on' : ''}" data-pp="play" aria-label="Play or pause">${on ? PP_PAUSE : PP_PLAY}</button><button type="button" data-pp="nextCh" aria-label="Next affirmation">${NEXT}</button></div>`;
 }
 // a little chat under the PT line on every strip tab (Kheron): talk or type, PT answers here and you stay on the tab
 let mini = false;

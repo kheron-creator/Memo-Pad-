@@ -2192,3 +2192,9 @@ html.embed,html.embed body{overflow:hidden;background:#141417}
 html.embed .padv{position:fixed!important;inset:0!important;top:0!important;margin:0!important;height:auto!important;z-index:40;border-radius:0;animation:none}
 html.embed .padsec{padding-top:6px}
 html.embed .side,html.embed .chaps,html.embed .scrim{display:none!important}
+/* Computer, PT full: the chat grew past the Pad and ran under play / Favourite (Kheron, 23 Dec).
+   The Pad now grows with the chat, the column scrolls, and the thin player under the reply box stands in for the big one. */
+@media (min-width:821px){
+  body.ptfull #waveWrap.pad .padv{height:auto;top:auto;min-height:calc(100vh - 114px);min-height:calc(100dvh - 114px)}
+  body.ptfull #card > .padnow,body.ptfull #card > .ctrls,body.ptfull #card > .bottom{display:none}
+}

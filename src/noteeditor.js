@@ -17,6 +17,8 @@ const I = {
   ol: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 7h10M10 12h10M10 17h10"/><text x="2.5" y="9" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">1</text><text x="2.5" y="14" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">2</text><text x="2.5" y="19" font-size="6.5" fill="currentColor" stroke="none" font-family="system-ui" font-weight="700">3</text></svg>',
   photo: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   link: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  side: '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M14 4.5v15"/></svg>',
+  full: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   done: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
 };
 
@@ -37,7 +39,7 @@ export async function openNote(note, ctx) {
   if (paths.length) html = photoSrc(html, await photoUrls(ctx.supabase, paths));
   const el = document.createElement('div');
   el.className = 'ned'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Note');
-  el.innerHTML = `<header class="nedtop"><button type="button" class="nedback" aria-label="Back to notes">${I.back}<span>Notes</span></button><span class="nedstat"></span>
+  el.innerHTML = `<header class="nedtop"><button type="button" class="nedback" aria-label="Back to notes">${I.back}<span>Notes</span></button><span class="nedstat"></span>${ctx.dock ? `<button type="button" class="nedic nedside" aria-label="Open beside your list" title="Open beside your list">${I.side}</button>` : ''}
       <button type="button" class="nedic nedpin${note?.pinned ? ' on' : ''}" aria-label="Pin">${I.pin}</button><button type="button" class="nedic nedmore" aria-label="More">${I.more}</button></header>
     <div class="nedmenu" hidden></div>
     <div class="nedscroll"><div class="nedwhen"></div><div class="nedbody"></div>${ctx.meta ? '<div class="nedtags"></div>' : ''}<div class="nedrel"></div></div>
@@ -47,8 +49,9 @@ export async function openNote(note, ctx) {
       <div class="nfrow nfmk"><button type="button" data-f="bold"><b>B</b></button><button type="button" data-f="italic"><i>I</i></button><button type="button" data-f="underline"><u>U</u></button><button type="button" data-f="strike"><s>S</s></button><button type="button" data-f="quote" aria-label="Quote">❝</button></div>
     </div>
     <div class="nedtools"><button type="button" data-t="aa" aria-label="Text style"><b>Aa</b></button><button type="button" data-t="task" aria-label="Checklist">${I.check}</button><button type="button" data-t="ul" aria-label="Bullets">${I.ul}</button><button type="button" data-t="ol" aria-label="Numbered list">${I.ol}</button><button type="button" data-t="link" aria-label="Link another note">${I.link}</button><button type="button" data-t="photo" aria-label="Add a photo">${I.photo}</button><input type="file" class="nedfile" accept="image/*" multiple hidden><span class="nedsp"></span><button type="button" data-t="kb" class="nedkb" aria-label="Hide keyboard">${I.done}</button></div>`;
-  document.body.appendChild(el);
-  document.documentElement.classList.add('nedon');
+  const docked = !!(ctx.dock && ctx.docked);
+  (docked ? ctx.dock.el() : document.body).appendChild(el);
+  if (docked) el.classList.add('docked'); else document.documentElement.classList.add('nedon');
   const $ = s => el.querySelector(s);
   const when = d => d ? new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   const whenTxt = note ? when(note.updated_at || note.created_at) : when(new Date());
@@ -69,7 +72,7 @@ export async function openNote(note, ctx) {
       handleDrop: (v, e) => { const fs = imgFiles(e.dataTransfer?.files); if (!fs.length) return false; e.preventDefault(); addPhotos(c, fs); return true; },
     },
   });
-  c = cur = { ed, el, note: note ? { ...note } : { pinned: false, folder: ctx.folder || null, tags: [] }, ctx, dirty: false, timer: 0, saving: null, delArm: 0, ups: new Set() };
+  c = cur = { docked, ed, el, note: note ? { ...note } : { pinned: false, folder: ctx.folder || null, tags: [] }, ctx, dirty: false, timer: 0, saving: null, delArm: 0, ups: new Set() };
   const escT = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   // date, and which folder it's in
   c.head = () => { $('.nedwhen').innerHTML = escT(whenTxt) + (ctx.meta && c.note.folder ? ` · <span class="nedfold">${escT(c.note.folder)}</span>` : ''); };
@@ -106,7 +109,7 @@ export async function openNote(note, ctx) {
     if (!n) return; const href = '#note-' + n.id, { from, to, empty } = ed.state.selection;
     if (!empty && from !== to) ed.chain().setLink({ href }).setTextSelection(to).unsetMark('link').run();
     else ed.chain().insertContent([{ type: 'text', text: n.title || 'Untitled', marks: [{ type: 'link', attrs: { href } }] }, { type: 'text', text: ' ' }]).unsetMark('link').run(); };
-  c.head(); c.tagsPaint(); c.menu(); c.relPaint();
+  c.head(); c.tagsPaint(); c.menu(); c.relPaint(); sideBtn(c);
 
   const stat = t => { $('.nedstat').textContent = t; };
   ed.on('update', ({ transaction: tr }) => { if (tr?.docChanged && ed.state.selection.empty) { const f = ed.state.selection.from; if (ed.state.doc.textBetween(Math.max(0, f - 2), f) === '[[' && $('.nedpick').hidden) c.pick(true); }
@@ -144,6 +147,7 @@ export async function openNote(note, ctx) {
     if (go && ctx.openOther) { e.preventDefault(); return void ctx.openOther(go); }
     if (e.target.closest('.nedpm a[href]')) { e.preventDefault(); const h = e.target.closest('a').href; if (/^https?:/.test(h)) window.open(h, '_blank', 'noopener'); return; }
     if (e.target.closest('.nedback')) return void closeNote();
+    if (e.target.closest('.nedside')) return void dockNote(!c.docked);
     if (e.target.closest('.nedmore')) { c.menu(); $('.nedmenu').hidden = !$('.nedmenu').hidden; c.delArm = 0; return; }
     if (e.target.closest('[data-tx]')) { const t = e.target.closest('[data-tx]').dataset.tx; return void meta(c, { tags: (c.note.tags || []).filter(x => x !== t) }); }
     if (e.target.closest('[data-tadd]')) { const t = ctx.tagClean(prompt('Add a tag') || ''); if (t && !(c.note.tags || []).includes(t)) meta(c, { tags: [...(c.note.tags || []), t] }); return; }
@@ -164,7 +168,8 @@ export async function openNote(note, ctx) {
   let wasSel = null;
   el.addEventListener('pointerdown', e => { const im = e.target.closest?.('img.nedimg'); wasSel = im && im.classList.contains('ProseMirror-selectednode') ? im : null; }, true);
   el.addEventListener('click', e => { const im = e.target.closest?.('img.nedimg'); if (im && im === wasSel && im.src) viewPhoto(im.src); wasSel = null; });
-  c.key = e => { if (e.key === 'Escape' && cur === c) { e.preventDefault(); if (!$('.nedpick').hidden) c.pickDone(null); else closeNote(); } };
+  // beside the list, Escape only closes the note while you're in it
+  c.key = e => { if (e.key === 'Escape' && cur === c && (!c.docked || el.contains(document.activeElement))) { e.preventDefault(); if (!$('.nedpick').hidden) c.pickDone(null); else closeNote(); } };
   document.addEventListener('keydown', c.key);
 
   // keep the toolbar sitting just above the phone keyboard
@@ -175,6 +180,26 @@ export async function openNote(note, ctx) {
   if (!note) requestAnimationFrame(() => { if (cur === c) ed.view.focus(); });
   return c;
 }
+
+// the side button: full screen ⇄ beside your list (the side panel on a computer, the bottom half on a phone)
+function sideBtn(c) {
+  const b = c.el.querySelector('.nedside'); if (!b) return;
+  b.innerHTML = c.docked ? I.full : I.side;
+  const t = c.docked ? 'Full screen' : 'Open beside your list'; b.setAttribute('aria-label', t); b.title = t;
+  c.el.querySelector('.nedback span').textContent = c.docked ? 'Close' : 'Notes';
+}
+export function dockNote(on) {
+  const c = cur; if (!c || !c.ctx.dock || c.docked === !!on) return;
+  const sel = c.ed.state.selection, had = c.ed.isFocused;
+  c.docked = !!on;
+  (on ? c.ctx.dock.el() : document.body).appendChild(c.el);
+  c.el.classList.toggle('docked', !!on);
+  document.documentElement.classList.toggle('nedon', !on);
+  c.el.querySelector('.nedmenu').hidden = true;
+  sideBtn(c); c.ctx.dock.on?.(!!on);
+  if (had) requestAnimationFrame(() => { try { c.ed.view.focus(); c.ed.commands.setTextSelection(sel); } catch {} });
+}
+export const noteDocked = () => !!cur?.docked;
 
 const TITLE_MAX = 120;
 function docTitle(ed) {

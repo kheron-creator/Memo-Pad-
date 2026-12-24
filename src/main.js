@@ -352,6 +352,8 @@ function libMenu(t, row) {
     ['Share', '↗', () => $('shareBtn').click()],
     ['Add to a playlist', '+', () => openAddPl({ m: t.id, label: t.title })],
     ['Open from a trigger', '⚡', () => openTrigPick(t)],
+    own && t.category === BEAT_CAT && ['It\'s a song: move to my library', '♫', () => toLibrary(t)],
+    own && t.category !== BEAT_CAT && ['Use as a beat', '♪', () => setCatOf(t, BEAT_CAT, 'Moved to Your beats. It plays under the voice now.')],
     own && ['Delete', '🗑', () => deleteTrack(t), 'del'],
   ].filter(Boolean);
   items.forEach(([label, ic, run, cls]) => { const x = document.createElement('button'); x.type = 'button'; if (cls) x.className = cls; x.innerHTML = `<span>${label}</span><i>${ic}</i>`; x.onclick = e => { e.stopPropagation(); m.remove(); run(); }; m.appendChild(x); });
@@ -643,6 +645,14 @@ $('catBtn').onclick = () => { if (!cur || !isOwn(cur)) return; renderCatPick(); 
 function renderCatPick() {
   const P = $('catPick'); P.innerHTML = '';
   [...allCats(), ''].forEach(c => { const b = document.createElement('button'); b.textContent = c || 'None'; b.className = (cur.category || '') === c ? 'on' : ''; b.onclick = () => setCat(c); P.appendChild(b); });
+}
+// Songs vs beats: a track labelled "Beats" only shows in the beat sheet (Your beats) and plays under the voice.
+// A song with singing belongs in the library as its own track, under "Songs".
+const BEAT_CAT = 'Beats', SONG_CAT = 'Songs';
+function setCatOf(t, c, msg) { t.category = c || null; save(t, true).catch(() => {}); if (t === cur) renderMeta(); renderCats(); renderLib(); if (msg) toast(msg, false, 4000); }
+function toLibrary(t) {
+  const was = t.category; setCatOf(t, SONG_CAT);
+  toast(`"${t.title}" is in your library under Songs.`, false, 6000, { label: 'UNDO', run: () => setCatOf(t, was) });
 }
 function setCat(c) { cur.category = c || null; save(cur, true).catch(() => {}); renderMeta(); renderCats(); renderLib(); $('catDlg').classList.remove('open'); }
 $('newCatGo').onclick = () => {
@@ -4317,7 +4327,7 @@ setReaderLight(!!localStorage.getItem('mp.readerLight'));
 })();
 
 /* ---------- beat under the voice (see beatlayer.js) ---------- */
-initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t),
+initBeatLayer({ audio, getTracks: () => tracks, getCur: () => cur, toast, esc, onSaved: () => refresh(), onDelete: t => deleteTrack(t), onToLibrary: async t => toLibrary(t),
   signedUrl: async t => { const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, SIGN_SECS); if (error) throw error; return data.signedUrl; } });
 
 // ---------- pop out the Progress Pad Mind Sweep as a small floating window ----------

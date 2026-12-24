@@ -338,6 +338,12 @@ async function doActions(acts) {
           const r = await supabase.from('mind_sweep_items').update({ on_date: day, updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error; a.name = x.title;
         }
         done.push({ kind: 'sweep', text: `${a.name} · ${dayWord(day, today)}`, ...(a.ref ? { ref: a.ref, raw: String(a.name) } : {}) });
+      } else if (a.type === 'sort_sweep') {
+        // Eisenhower box for an open to-do; "drop" only moves it to the Drop box, nothing is deleted
+        const q = QUADS.find(y => y[0] === norm(a.text)), k = norm(a.name); if (!q || !k) continue;
+        const open = (getPad()?.sweep || []).filter(y => y.status === 'todo'), x = open.find(y => norm(y.title) === k) || open.find(y => norm(y.title).includes(k) || k.includes(norm(y.title))); if (!x) continue;
+        const r = await supabase.from('mind_sweep_items').update({ priority: q[0], updated_at: new Date().toISOString() }).eq('id', x.id).eq('user_id', u); if (r.error) throw r.error;
+        done.push({ kind: 'sweep', text: `${x.title} · ${q[1]}` });
       } else if (a.type === 'add_note') {
         const title = String(a.name).slice(0, 200), body = String(a.text || '').trim();
         const r = await supabase.from('memopad_notes').insert({ user_id: u, title, body: body && norm(body) !== norm(title) ? body : null }).select('id').single(); if (r.error) throw r.error;
@@ -386,6 +392,47 @@ async function doActions(acts) {
   }
   if (done.length) reload();
   return done;
+}
+// What PT notices by itself (Kheron 2026-12-24), no setup needed: to-dos stuck for two weeks, pillar drops of 3+ points with
+// what was written around them, and your own anchors, so PT can hand your words back at the right moment.
+const STUCK_DAYS = 14, STUCK_KEY = 'pt_stuck_asked';
+const stuckAsked = () => { try { return JSON.parse(localStorage.getItem(STUCK_KEY) || '{}') || {}; } catch { return {}; } };
+function stuckTodos() {
+  const today = localDay(), before = addDays(today, -STUCK_DAYS), week = addDays(today, -7), asked = stuckAsked();
+  return (getPad()?.sweep || []).filter(x => x.status === 'todo' && x.on_date && String(x.on_date).slice(0, 10) <= before && x.priority !== 'drop' && !(asked[x.id] > week))
+    .sort((a, b) => (a.on_date < b.on_date ? -1 : 1)).slice(0, 5);
+}
+// once PT has asked about a stuck to-do, it leaves that one alone for a week
+function markStuck(list, reply) {
+  const r = norm(reply), hit = list.filter(x => { const k = norm(x.title).split(' ').slice(0, 4).join(' '); return k && r.includes(k); }); if (!hit.length) return;
+  const today = localDay(), week = addDays(today, -7), keep = Object.fromEntries(Object.entries(stuckAsked()).filter(([, d]) => d > week));
+  hit.forEach(x => { keep[x.id] = today; }); try { localStorage.setItem(STUCK_KEY, JSON.stringify(keep)); } catch {}
+}
+// falls of 3+ points between ratings at most three days apart, newest first
+export function pillarDrops(rows) {
+  const by = {}; rows.forEach(r => { (by[r.pillar_id] ||= []).push(r); });
+  return Object.entries(by).flatMap(([p, l]) => {
+    l.sort((a, b) => (a.on_date < b.on_date ? -1 : 1));
+    return l.slice(1).map((x, i) => ({ p, day: x.on_date, was: l[i].rating, now: x.rating, gap: (new Date(x.on_date) - new Date(l[i].on_date)) / 864e5 })).filter(x => x.was - x.now >= 3 && x.gap <= 3);
+  }).sort((a, b) => (a.day < b.day ? 1 : -1));
+}
+let seenC = null, seenAt = 0;
+async function noticed() {
+  if (seenC && Date.now() - seenAt < 3e5) return seenC;
+  const from = addDays(localDay(), -42);
+  const [pi, an] = await Promise.all([
+    supabase.from('pillar_entries').select('on_date,pillar_id,rating').gte('on_date', from).lte('on_date', localDay()).limit(400),
+    supabase.from('writing_entries').select('title,notes').eq('kind', 'reflections').or('title.ilike."%anchor:%",notes.ilike."%anchor:%"').order('on_date', { ascending: false }).limit(12),
+  ]);
+  const drops = pillarDrops((pi.data || []).filter(x => x.rating)).slice(0, 6);
+  const days = [...new Set(drops.flatMap(x => [x.day, addDays(x.day, -1)]))];
+  const w = days.length ? await supabase.from('writing_entries').select('on_date,kind,title,notes').in('on_date', days).in('kind', ['journal', 'reflections', 'done']).limit(200) : { data: [] };
+  const around = d => (w.data || []).filter(x => x.on_date === d && !/^(Trigger · )?MemoPad$/.test(x.notes || '')).sort((a, b) => (a.kind === 'done') - (b.kind === 'done')).slice(0, 4).map(x => String(x.title).slice(0, 90));
+  seenC = {
+    drops: drops.map(x => ({ pillar: x.p, day: x.day, from: x.was, to: x.now, day_before: around(addDays(x.day, -1)), that_day: around(x.day) })),
+    anchors: (an.data || []).map(x => `${x.title} ${x.notes && x.notes !== x.title ? x.notes : ''}`.replace(/\s+/g, ' ').trim().slice(0, 220)),
+  };
+  seenAt = Date.now(); return seenC;
 }
 // the last two weeks of entries, so PT can talk about them (not just today's)
 async function recentEntries() {
@@ -588,7 +635,7 @@ async function talk(text) {
   text = String(text || '').trim(); if (!text || convBusy) return;
   if (!conv) conv = [];
   conv.push({ role: 'user', text }); convDraft = ''; convBusy = true; convStick = true; rerender();
-  let r;
+  let r, stuck = [];
   try {
     const entries = await recentEntries().catch(() => []);
     const trigLib = (await triggerLib().catch(() => [])).map(t => t.name).slice(0, 200);
@@ -598,10 +645,13 @@ async function talk(text) {
     const pday = conv.some(m => m.role === 'user' && /weekly review/i.test(m.text)) && new Date().getDay() === 0 ? addDays(localDay(), 1) : undefined;
     const [memory, patterns] = await Promise.all([memLoad().then(memForPT).catch(() => []), weekdayPatterns(pday).then(p => pday ? p.map(x => x.replace('today’s list', 'Monday’s list').replace('(planned today)', '(planned for Monday)')) : p).catch(() => [])]);
     const extra = await padExtra().catch(() => ({}));
+    stuck = stuckTodos();
+    const seen = { stuck: stuck.map(x => ({ todo: x.title, since: String(x.on_date).slice(0, 10), ...(x.priority ? { box: x.priority } : {}) })), ...(await noticed().catch(() => ({}))) };
     const check = memCheckDue(); if (check) localStorage.setItem(MEMCHECK, localDay());
-    r = await ask({ mode: 'talk', tab: h.target && h.target !== 'pt' ? h.target : '', practices: practiceNames(), extra, entries, library: trigLib, memory, memCheck: check, patterns, week, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
+    r = await ask({ mode: 'talk', tab: h.target && h.target !== 'pt' ? h.target : '', practices: practiceNames(), extra, entries, library: trigLib, memory, memCheck: check, patterns, week, seen, gaps: padGaps().map(x => x.why), history: conv.filter(m => !m.err).slice(-16).map(m => ({ role: m.role, text: m.text || (m.items || []).map(x => x.text).join('; ') })) });
   } catch (e) { convBusy = false; conv.push({ role: 'assistant', text: e.message, err: true }); convStick = true; rerender(); return; }
   const m = { role: 'assistant', text: r.reply || 'Got it.', items: r.items || [], shown: '', typing: true };
+  markStuck(stuck, m.text);
   convBusy = false; conv.push(m); convStick = true; rerender();
   const words = m.text.split(/(\s+)/); let i = 0;
   await new Promise(res => { const t = setInterval(() => { i += 6; m.shown = words.slice(0, i).join(''); const el = document.querySelector(`#padList .ptpt[data-ci="${conv.indexOf(m)}"]`); if (el) el.textContent = m.shown; if (i >= words.length) { clearInterval(t); res(); } }, 26); });

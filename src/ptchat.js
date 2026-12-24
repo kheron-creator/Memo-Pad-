@@ -99,7 +99,7 @@ export function ptMount() {
   root.querySelector('[data-ptback]')?.addEventListener('click', e => { e.stopPropagation(); stopPt(); goBack(); });
   root.querySelector('[data-new]')?.addEventListener('click', e => { e.stopPropagation(); conv = []; convFresh = true; rerender(); });
   bindGo(root);
-  if (!hist) bindConv(root);
+  if (!hist) bindConv(root); else jumpCheck();
 }
 
 // ---------- PT memory: short notes PT keeps about you (preferences, routines, people), read every talk (memopad_pt_memory) ----------
@@ -519,21 +519,45 @@ function bindConv(root) {
   jumpCheck();
 }
 // ↓ jump to the latest message (Kheron 2026-12-21: a button like the Claude app's, pointing down, in MemoPad green)
+// Kheron 2026-12-24: the same ↓ on every chat, wherever it is: the full PT chat, chat history, the little chat on any tab, and Look 6.
 // The chat scrolls inside #padList on a phone and with the page on a big screen, so find whichever is scrolling.
-let jumpBtn = null;
-const scroller = () => { let e = document.getElementById('ptRoot'); while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 4) return e; e = e.parentElement; } return document.scrollingElement; };
+let jumpBtn = null, jumpTo = null;
+const scrollerOf = el => { let e = el; while (e && e !== document.body) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 4) return e; e = e.parentElement; } return document.scrollingElement; };
+const onScreen = el => !!(el && el.offsetParent && el.getClientRects().length);
+// the end of each kind of chat: what should be on screen after the ↓ is tapped, and where the ↓ sits (just above the chat's bottom edge, never on the reply box)
+const viewBox = s => s === document.scrollingElement ? { top: 0, bottom: innerHeight } : s.getBoundingClientRect();
+function chatEnd() {
+  const full = document.querySelector('#ptRoot .ptconvin');
+  if (onScreen(full)) {
+    const s = scrollerOf(full); if (s.scrollHeight - s.scrollTop - s.clientHeight < 240) return null;
+    const r = full.getBoundingClientRect(), v = viewBox(s), w = full.closest('.pt') || full;
+    return { go: () => s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }), y: Math.min(r.top, v.bottom) - 12, x: w.getBoundingClientRect().left + w.getBoundingClientRect().width / 2 };
+  }
+  const ends = [document.querySelector('#ptRoot .ptthread.pthist'), document.querySelector('#ptRoot .ptc .ptin'), ...document.querySelectorAll('.ptminic .ptconvin')];
+  for (const el of ends) {
+    if (!onScreen(el)) continue;
+    const s = scrollerOf(el), v = viewBox(s), r = el.getBoundingClientRect(), chat = el.closest('.ptminic, .ptc, .pthist') || el, c = chat.getBoundingClientRect();
+    // only while you're in the chat (its top is on screen or above) and its end is out of sight below
+    if (!(c.top < v.bottom - 60 && c.bottom > v.top && r.bottom - v.bottom > 80)) continue;
+    // and only if the chat is really what you can see there (not tucked behind another screen)
+    const t0 = Math.max(c.top, v.top, 0), t1 = Math.min(c.bottom, v.bottom, innerHeight);
+    if ([0.25, 0.5, 0.75].some(f => chat.contains(document.elementFromPoint(c.left + c.width / 2, t0 + (t1 - t0) * f)))) return { go: () => { const t = el.classList.contains('pthist') ? el.lastElementChild || el : el; t.scrollIntoView({ block: 'end', behavior: 'smooth' }); }, y: Math.min(v.bottom, innerHeight) - 16, x: c.left + c.width / 2 };
+  }
+  return null;
+}
 function jumpCheck() {
   if (!jumpBtn) {
     jumpBtn = document.createElement('button'); jumpBtn.type = 'button'; jumpBtn.className = 'ptjump'; jumpBtn.hidden = true;
     jumpBtn.setAttribute('aria-label', 'Go to the latest message'); jumpBtn.title = 'Go to the latest message';
     jumpBtn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
-    jumpBtn.addEventListener('click', e => { e.stopPropagation(); const s = scroller(); s.scrollTo({ top: s.scrollHeight, behavior: 'smooth' }); });
+    jumpBtn.addEventListener('click', e => { e.stopPropagation(); jumpTo?.go(); });
     document.body.appendChild(jumpBtn);
     document.addEventListener('scroll', () => requestAnimationFrame(jumpCheck), true);
     window.addEventListener('resize', jumpCheck);
   }
-  const conv = document.querySelector('#ptRoot .ptconvin'), s = conv && conv.offsetParent && scroller();
-  jumpBtn.hidden = !conv || !s || s.scrollHeight - s.scrollTop - s.clientHeight < 240;
+  jumpTo = chatEnd();
+  jumpBtn.hidden = !jumpTo;
+  if (jumpTo) { jumpBtn.style.top = Math.max(8, jumpTo.y - 44) + 'px'; jumpBtn.style.left = jumpTo.x + 'px'; }
 }
 // weekly review: the last seven days in numbers PT can talk through (pillar averages, trigger counts); wins and quotes come from recent entries
 async function weekSummary() {
@@ -646,6 +670,7 @@ function bindMini(root) {
     }
   }
   const mc = root.querySelector('.ptminic'); if (mc) bindGo(mc);
+  jumpCheck();
 }
 export function ringPart(target, greet, compact) {
   if (h.target !== target) { if (h.state === 'listening') stopRec(); h = fresh(target); }
@@ -792,6 +817,7 @@ function bindChat(root) {
   root.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const t = p.trig.find(x => x.id === b.dataset.tr); if (!t) return; t.done = !t.done; if (t.done) toast('Nice one ✓ ' + t.name + ' (practice)', false, 2000); rerender(); });
   root.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const id = b.dataset.q, cur = p.quad[id] || 'do', i = QUADS.findIndex(q => q[0] === cur); p.quad[id] = QUADS[(i + 1) % 4][0]; rerender(); });
   if (list && stick) { list.scrollTop = list.scrollHeight; stick = false; }
+  jumpCheck();
 }
 let stick = false;
 async function send(text) {

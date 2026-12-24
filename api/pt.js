@@ -208,17 +208,24 @@ Pick 0 to 3 cards that help with what they asked. For an evening or daily check-
 If their message contains something to log (a win, a gratitude, a to-do, a reflection), also return it in items so the app can file it.` : '';
   try {
     const client = new Anthropic({ apiKey: cleanKey(process.env.ANTHROPIC_API_KEY) });
-    const msg = await client.beta.messages.create({
+    // A long answer (a day summary, a pieced-together journal) could run past the token limit and arrive cut off
+    // mid-JSON, which crashed this route with a 500 (Kheron, 24 Dec 02:08). Allow more room (still inside the 60 s
+    // limit), and if it is cut off or unreadable anyway, say so clearly and log it.
+    const ask = max => client.beta.messages.create({
       model: 'claude-opus-5-5',
-      max_tokens: mode === 'plan' || mode === 'tags' ? 3000 : 1500,
+      max_tokens: max,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: mode === 'implied' ? IMPL : mode === 'tags' ? TAGGED : mode === 'insights' ? INS : mode === 'chat' ? CHAT : mode === 'talk' ? TALK : mode === 'steps' ? STEPS : mode === 'plan' ? PLAN : mode === 'pillars' ? PILL : SORT } },
       system: SYSTEM + extra,
       messages,
     });
+    const read = m => { if (m.stop_reason === 'max_tokens') return null; try { return JSON.parse(m.content.filter(x => x.type === 'text').map(x => x.text).join('')); } catch { return null; } };
+    const room = mode === 'plan' || mode === 'tags' || mode === 'talk' ? 4000 : 2000;
+    const msg = await ask(room);
     if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'refused' });
-    const out = JSON.parse(msg.content.filter(x => x.type === 'text').map(x => x.text).join(''));
+    const out = read(msg);
+    if (!out) { console.error('pt: answer cut off or unreadable', { mode, stop: msg.stop_reason, tokens: msg.usage?.output_tokens }); return res.status(502).json({ error: 'cut_off' }); }
     const stp = a => (a || []).map(x => x.milestone ? { text: s(x.text, 80), milestone: true } : { text: s(x.text, 160), mins: Math.min(90, Math.max(5, Math.round(+x.mins || 15))) }).filter(x => x.text).slice(0, 24);
     if (mode === 'tags') return res.status(200).json({ tags: (out.tags || []).filter(x => Number.isInteger(x.i) && x.i >= 0 && x.i < 80 && TAGS.includes(x.tag)).map(x => ({ i: x.i, tag: x.tag })) });
     if (mode === 'implied') { const n = Array.isArray(b?.open) ? b.open.length : 0; return res.status(200).json({ matches: (out.matches || []).filter(x => Number.isInteger(x.i) && x.i >= 0 && x.i < n).slice(0, 3).map(x => ({ i: x.i, why: s(x.why, 120) })) }); }
@@ -233,7 +240,9 @@ If their message contains something to log (a win, a gratitude, a to-do, a refle
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return res.status(429).json({ error: 'busy' });
     if (e instanceof Anthropic.AuthenticationError) return res.status(503).json({ error: 'bad_key' });
+    if (e instanceof Anthropic.APIError) console.error('pt: claude error', e.status, e.message);
     if (e instanceof Anthropic.APIError) return res.status(502).json({ error: 'claude', status: e.status, detail: s(e.message, 300) });
+    console.error('pt: failed', mode, e?.message);
     return res.status(500).json({ error: 'failed', detail: s(e?.message, 200) });
   }
 }

@@ -70,7 +70,7 @@ function req(store, mode, fn) {
 }
 export const cacheAll = () => req('memos', 'readonly', s => s.getAll()).then(a => a || []);
 export function cachePut(t) {
-  const { blob, _text, _save, ...rest } = t;
+  const { blob, _text, _save, _wp, _pk, ...rest } = t;
   return req('memos', 'readwrite', s => s.put({ ...rest, peaks: t.peaks ? Array.from(t.peaks) : null }));
 }
 export const cacheDel = id => Promise.all([req('memos', 'readwrite', s => s.delete(id)), req('audio', 'readwrite', s => s.delete(id))]);

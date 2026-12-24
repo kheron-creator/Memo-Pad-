@@ -8,6 +8,7 @@ import {
 import { transcriptChapters } from './chapters.js';
 import { parseScript, alignToAsr, spreadOverVoice, scriptChapters } from './script.js';
 import { displayStarts } from './sync.js';
+import { peaksFromMp3, wordPeaks } from './peaks.js';
 import { LOFI_DRAW } from './lofi.js';
 import { pushDays, otherDays } from './listentime.js';
 import { initBeatLayer } from './beatlayer.js';
@@ -507,6 +508,7 @@ async function select(t) {
     status(t._txMsg || ''); prog(null); renderLib(); renderChapters(); renderTranscript(); drawOverview(); updateMain();
   } catch (err) { reportErr(err); }
   try { await loadAudio(t); } catch (err) { console.error(err); if (cur === t) status('Could not load this audio (' + (err && err.message || err) + '). Close MemoPad and open it again.', true); }
+  if (!t.peaks) setTimeout(() => { if (cur === t) fillPeaks(t); }, 1500); // let the audio start first
   // transcripts only start when you choose ⋯ → Transcribe (running them by themselves slowed everything down)
 }
 // cached copy first (works offline), otherwise a signed URL from the private bucket
@@ -835,9 +837,27 @@ function padFull(into, wasPad) {
 }
 setViz(vizStyle);
 requestAnimationFrame(() => { if (vizStyle === 'pad') padFit(); });
-function level(t) { if (!cur || !cur.peaks) return 0; const p = cur.peaks, i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
+// Memos saved without a waveform (natural-voice tracks from the Reader): a stand-in made from the words shows
+// straight away, then the real levels are read from the audio once and kept (saved to MemoPad for your own memos).
+const pk = t => t ? (t.peaks || t._wp || (t.words?.length ? (t._wp = wordPeaks(t.words, t.duration, BPS)) : null)) : null;
+async function fillPeaks(t) {
+  if (!t || t.peaks || t._pk || !t.audio_path) return; t._pk = true;
+  try {
+    let blob = t.blob || await audioGet(t.id);
+    if (!blob) {
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(t.audio_path, 600); if (error) throw error;
+      const r = await fetch(data.signedUrl); if (!r.ok) throw new Error('download ' + r.status); blob = await r.blob();
+    }
+    const p = await peaksFromMp3(blob, b => decodeAt(b, 8000), BPS);
+    if (t.peaks) return;
+    t.peaks = p; t._wp = null; cachePut(t);
+    if (isOwn(t)) { const { error } = await supabase.from(TABLE).update({ peaks: Array.from(p, v => Math.round(v * 100) / 100) }).eq('id', t.id); if (error) console.warn('Could not save the waveform', error.message); }
+    if (cur === t) { dispSt = displayStarts(t.words, t.peaks, BPS); drawOverview(); }
+  } catch (err) { console.warn('Could not read the waveform', err); } // stays on the stand-in; tries again next time MemoPad opens
+}
+function level(t) { const p = pk(cur); if (!p) return 0; i = Math.floor(t * BPS); let m = 0, n = 0; for (let j = i - 1; j <= i + 1; j++) if (p[j] != null) { m += p[j]; n++; } return n ? m / n : 0; }
 function drawMiniWave(d, cv, wx, t, cols) {
-  if (!cur || !cur.peaks) return; const W = cv.width, H = cv.height, p = cur.peaks, pps = W / 9, bw = pps / BPS, mid = H / 2;
+  const p = pk(cur); if (!p) return; const W = cv.width, H = cv.height, pps = W / 9, bw = pps / BPS, mid = H / 2;
   const i0 = Math.max(0, Math.floor((t - W / 2 / pps) * BPS)), i1 = Math.min(p.length, Math.ceil((t + W / 2 / pps) * BPS) + 1);
   for (let i = i0; i < i1; i++) { const x = W / 2 + (i / BPS - t) * pps, v = p[i], h = Math.max(2 * d, v * H * 0.5), w = Math.max(1.5 * d, bw * 0.42); wx.fillStyle = lerpCol(cols, v * 0.75 + (i / p.length) * 0.25); wx.globalAlpha = i / BPS <= t ? 1 : 0.4; rrect(wx, x - w / 2, mid - h / 2, w, h, w / 2); }
   wx.globalAlpha = 1; wx.fillStyle = '#5AA9FF'; wx.fillRect(W / 2 - d, mid - H * 0.3, 2 * d, H * 0.6);
@@ -1078,8 +1098,8 @@ function drawWave() {
   if (vizStyle !== 'wave') { drawViz(sizeCanvas(wv)); return; }
   const d = sizeCanvas(wv); sizeCanvas(ru); const W = wv.width, H = wv.height, t = audio.currentTime || 0, pps = PX_PER_SEC(), cols = THEMES[theme];
   wx.clearRect(0, 0, W, H); wx.fillStyle = '#36363b'; wx.fillRect(0, 0, W, H);
-  if (!cur || !cur.peaks) return;
-  const p = cur.peaks, bw = pps / BPS, i0 = Math.max(0, Math.floor((t - W / 2 / pps) * BPS)), i1 = Math.min(p.length, Math.ceil((t + W / 2 / pps) * BPS) + 1), mid = H / 2;
+  const p = pk(cur); if (!p) return;
+  const bw = pps / BPS, i0 = Math.max(0, Math.floor((t - W / 2 / pps) * BPS)), i1 = Math.min(p.length, Math.ceil((t + W / 2 / pps) * BPS) + 1), mid = H / 2;
   cur.chapters.forEach((c, k) => {
     const x = W / 2 + (c.t - t) * pps; if (x < -2 || x > W + 2) return; wx.fillStyle = CHAP_COLS[k % CHAP_COLS.length]; wx.globalAlpha = .85; wx.fillRect(x - 1 * d, 0, 2 * d, H); wx.globalAlpha = 1;
     wx.font = `600 ${12 * d}px Poppins`; wx.fillStyle = CHAP_COLS[k % CHAP_COLS.length]; wx.fillText(c.title.slice(0, 26), x + 6 * d, 18 * d);
@@ -1109,7 +1129,7 @@ wv.addEventListener('wheel', e => { if (!cur) return; e.preventDefault(); audio.
 const ov = $('ov'), ox = ov.getContext('2d');
 function drawOverview() {
   const d = sizeCanvas(ov), W = ov.width, H = ov.height; ox.clearRect(0, 0, W, H);
-  if (!cur || !cur.peaks) return; const p = cur.peaks, n = Math.floor(W / (3 * d)), cols = THEMES[theme], t = audio.currentTime || 0, du = cur.duration || 1;
+  const p = pk(cur); if (!p) return; const n = Math.floor(W / (3 * d)), cols = THEMES[theme], t = audio.currentTime || 0, du = cur.duration || 1;
   cur.chapters.forEach((c, k) => { const x0 = c.t / du * W, x1 = (cur.chapters[k + 1]?.t ?? du) / du * W; ox.fillStyle = CHAP_COLS[k % CHAP_COLS.length]; ox.globalAlpha = .13; ox.fillRect(x0, 0, x1 - x0, H); ox.globalAlpha = 1; ox.fillRect(x0, 0, 2 * d, H); });
   for (let i = 0; i < n; i++) {
     const a = Math.floor(i / n * p.length), b = Math.max(a + 1, Math.floor((i + 1) / n * p.length)); let m = 0; for (let j = a; j < b; j++) m = Math.max(m, p[j] || 0);

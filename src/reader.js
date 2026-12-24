@@ -11,6 +11,7 @@ import { readDoc, DOC_ACCEPT, splitLines, structure } from './doctext.js';
 import { audioGet, audioPut, supabase } from './cloud.js';
 import { dayOf, pushDays, otherDays } from './listentime.js';
 import { saveTrack, signedIn } from './mybeats.js';
+import { rawPeaksFromMp3, shape } from './peaks.js';
 import { mountVB } from './vbswitch.js';
 const $ = id => document.getElementById(id);
 const MAX = 1000, AHEAD = 3, LS = 'memopad-reader';
@@ -639,6 +640,13 @@ async function elPiece(text, voiceId, prev, next) {
   }
   throw new Error('the natural voice service is not answering right now');
 }
+// the waveform for a natural-voice piece, read from its MP3 at a low sample rate (small and quick).
+// If this browser cannot do it, the track is saved without one and MemoPad reads it the first time it is played.
+async function elPeaks(blob) {
+  const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!O) return null;
+  const dec = b => b.arrayBuffer().then(x => new O(1, 1, 8000).decodeAudioData(x));
+  try { return await Promise.race([rawPeaksFromMp3(blob, dec, PBPS), new Promise(r => setTimeout(() => r(null), 15000))]); } catch { return null; }
+}
 const OUT_OF_CREDITS = 'the natural voice (ElevenLabs) has run out of credits for this month. Pick a free voice in Voice settings, or top up ElevenLabs';
 // how many natural-voice credits are left (null if we cannot tell)
 async function elCreditsLeft() {
@@ -648,7 +656,7 @@ async function sendEl(title) {
   sending = true; sendStop = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
   const voiceId = voice.slice(3), chunks = elChunks(), t0 = Date.now(), saved = [];
-  let part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
+  let part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [], pk: [] };
   // check the credits first, so a long document does not use them up halfway and save nothing
   sendMsg('Checking the natural voice credits…');
   const need = chunks.reduce((s, c) => s + c.text.replace(/<break[^>]*>/g, '').length, 0), cr = await elCreditsLeft();
@@ -664,8 +672,9 @@ async function sendEl(title) {
     const many = !last || saved.length > 0;
     sendMsg(`Saving to your MemoPad…${many ? ` part ${saved.length + 1}` : ''}`);
     const mp3 = new Blob(part.blobs, { type: 'audio/mpeg' });
-    saved.push(await saveTrack(mp3, { title: (many ? `${title} (part ${saved.length + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: part.t, words: part.words, chapters: part.chapters.length ? part.chapters : [{ t: 0, title: 'Start' }] }));
-    part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [] };
+    const peaks = part.pk ? shape(Array.from({ length: Math.ceil(part.t * PBPS) }, (_, i) => part.pk[i] || 0)) : null;
+    saved.push(await saveTrack(mp3, { title: (many ? `${title} (part ${saved.length + 1})` : title).slice(0, 200), category: 'A cappella', description: 'Read aloud in the MemoPad Reader', duration: part.t, words: part.words, chapters: part.chapters.length ? part.chapters : [{ t: 0, title: 'Start' }], ...(peaks ? { peaks } : {}) }));
+    part = { blobs: [], bytes: 0, t: 0, words: [], chapters: [], pk: [] };
   };
   try {
     // fetch two pieces at a time so long documents go faster
@@ -685,6 +694,7 @@ async function sendEl(title) {
       const toks = c.lines.flatMap(l => Array.from({ length: l.reps }, () => l.text.split(/\s+/).filter(Boolean).map((w, i, arr) => ({ w, end: i === arr.length - 1 })))).flat();
       const tot = toks.reduce((s, x) => s + x.w.length + 1, 0) * 1.15; let acc = 0;
       toks.forEach(x => { const st = a + acc / tot * dur; acc += x.w.length + 1; part.words.push({ text: x.w, start: st, end: a + acc / tot * dur, ...(x.end ? { p: 1 } : {}) }); });
+      if (part.pk) { const raw = await elPeaks(blob), i0 = Math.floor(a * PBPS); if (raw) raw.forEach((v, j) => { part.pk[i0 + j] = v; }); else part.pk = null; } // one gap and the whole part waits for MemoPad to read it
       part.blobs.push(blob); part.bytes += blob.size; part.t += dur;
     }
     await flush(chunks.length, true);

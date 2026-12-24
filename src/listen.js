@@ -2,6 +2,7 @@
 import './listen.css';
 import { supabase, BUCKET, TABLE } from './cloud.js';
 import { displayStarts } from './sync.js';
+import { wordPeaks } from './peaks.js';
 import { LOFI_DRAW } from './lofi.js';
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2, '0');
@@ -31,6 +32,7 @@ async function load() {
   memo = data; words = Array.isArray(data.words) ? data.words : []; chapters = Array.isArray(data.chapters) && data.chapters.length ? data.chapters : [{ t: 0, title: 'Start' }];
   peaks = Array.isArray(data.peaks) && data.peaks.length ? data.peaks : null;
   st = displayStarts(words, peaks, 20);
+  if (!peaks) peaks = wordPeaks(words, +data.duration_s || 0, 20); // no saved waveform yet: a stand-in from the words
   document.title = `${data.title} · MemoPad`; $('lTitle').textContent = data.title; $('lDur').textContent = short(data.duration_s);
   const s = await supabase.storage.from(BUCKET).createSignedUrl(data.audio_path, 6 * 3600);
   if (s.error) return fail('The audio could not be loaded. Please try again later.');

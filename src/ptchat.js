@@ -119,6 +119,8 @@ async function memSave(notes) {
   mem = [...r.data, ...mem]; autoTag(); return r.data;
 }
 async function memForget(id) { const r = await supabase.from('memopad_pt_memory').delete().eq('id', id); if (r.error) toast('Could not forget that: ' + r.error.message, true); else mem = (mem || []).filter(x => x.id !== id); }
+// sounds like something to do (not a fact about them): need to, have to, must, ASAP, remind me…
+const looksTodo = t => /\b(need|must|ought)\s+to\b|\b(i|we)\s*(really\s+|still\s+|also\s+)?(have|got|should)\s+to\b|\b(asap|urgent(ly)?|by (today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|end of (the )?(day|week)))\b|\b(remind me|don'?t (let me )?forget|to-?do)\b|^\s*(call|email|send|share|book|pay|buy|ring|text|message|follow up|chase|finish|sort|fix|reply)\b/i.test(t);
 const isHeld = x => String(x?.note || x || '').startsWith('⏳ ');
 // Memory Box tags: each note starts with "#tag " (PT adds it; older or typed notes get tagged automatically in the background)
 const TAGS = { goals: 'Goals', routine: 'Routine', helps: 'What helps', blocks: 'What gets in the way', people: 'People', projects: 'Projects', promises: 'Promises', style: 'Coaching style', permissions: 'Permissions', faith: 'Faith', wins: 'Wins', other: 'Other' };
@@ -213,7 +215,7 @@ function histPart() {
   if (hist.day) {
     const rows = hist.rows;
     return `<div class="ptthread pthist">${rows == null ? '<div class="pempty">Loading…</div>' : rows.length ? rows.map(r => `<div class="ptu">${esc(r.said)}<small>${new Date(r.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small></div>
-        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt ptfmt">${fmtReply(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${r.items.map(chipRow).join('')}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
+        <div class="ptp"><span class="ptav">PT</span><div class="ptpb">${r.reply ? `<div class="ptpt ptfmt">${fmtReply(r.reply)}</div>` : ''}${(r.items || []).length ? `<div class="ptfiled">${filedRows(r.items)}</div>` : ''}</div></div>`).join('') : `<div class="pempty">${esc(hist.err || 'Nothing on this day.')}</div>`}</div>`;
   }
   const days = hist.days;
   return `<div class="pthist">${hist.loading ? '<div class="pempty">Loading…</div>' : hist.err ? `<div class="pempty">${esc(hist.err)}</div>` : days.length ? `<div class="ptdays">${days.map(d => `<button type="button" class="ptday" data-hist="${d.day}"><b>${esc(dayName(d.day))}</b><span>${esc(d.first.slice(0, 90))}</span><em>${d.n} ${d.n === 1 ? 'talk' : 'talks'}</em></button>`).join('')}</div>` : '<div class="pempty">No threads yet. Talk to PT and each day becomes a thread here.</div>'}`;
@@ -360,6 +362,11 @@ async function doActions(acts) {
         done.push({ kind: 'sprint', text: `${d.name}: ${t}` });
       } else if (a.type === 'hold') {
         const t = String(a.text || a.name).trim(); if (!t) continue;
+        // a to-do is never held (Kheron 2026-12-24): "I need to … ASAP" goes straight on today's To-do list
+        if (looksTodo(t)) {
+          const r = await supabase.from('mind_sweep_items').insert({ user_id: u, on_date: today, title: t.slice(0, 500), status: 'todo' }).select('id').single(); if (r.error) throw r.error;
+          done.push({ kind: 'sweep', text: `${t} · today`, ref: { t: 'mind_sweep_items', id: r.data.id }, raw: t }); continue;
+        }
         const saved = await memSave(['⏳ ' + t.slice(0, 196)]); if (saved.length) done.push({ kind: 'memory', text: 'Kept to check: ' + t.slice(0, 80), ref: { t: 'memopad_pt_memory', id: saved[0].id } });
       } else if (a.type === 'forget') {
         const M = await memLoad(), k = norm(bodyOf(a.name)), x = M.find(y => norm(bodyOf(y.note)) === k) || M.find(y => norm(bodyOf(y.note)).includes(k) || k.includes(norm(bodyOf(y.note)))); if (!x || !k) continue;
@@ -408,6 +415,12 @@ function fmtReply(t) {
   const say = sents.slice(0, q), ask = sents.slice(q);
   const lines = []; for (let i = 0; i < say.length; i += 2) lines.push(say.slice(i, i + 2).join(' '));
   return lines.map(l => `<p>${esc(l)}</p>`).join('') + (ask.length ? `<p class="ptq">${esc(ask.join(' '))}</p>` : '');
+}
+// What PT remembers stays out of the way (Kheron 2026-12-24: "it should be hidden behind a button"):
+// a reply shows what was filed on the pad, and anything that went into the Memory Box folds into one small button.
+function filedRows(items) {
+  const mem = items.filter(x => x.kind === 'memory' && !x.gone), rest = items.filter(x => !(x.kind === 'memory' && !x.gone));
+  return rest.map(chipRow).join('') + (mem.length ? `<button type="button" class="ptmemnote" data-mem="open" aria-label="Open your Memory Box">${BOX}<span>Memory Box · ${mem.length}</span></button>` : '');
 }
 function chipRow(x) {
   const k = KIND[x.kind] || [x.kind, 'b'], P = getPad();
@@ -473,7 +486,7 @@ function bindGo(root) {
 function bubble(m, i) {
   if (m.role === 'user') return `<div class="ptu">${esc(m.text)}</div>`;
   const items = m.items || [];
-  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : m.err ? ' err' : ' ptfmt'}" data-ci="${i}">${m.typing || m.err ? esc(m.shown ?? m.text) : fmtReply(m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${items.map(chipRow).join('')}</div>` : ''}</div></div>`;
+  return `<div class="ptp"><span class="ptav">PT</span><div class="ptpb">${m.text ? `<div class="ptpt${m.typing ? ' typing' : m.err ? ' err' : ' ptfmt'}" data-ci="${i}">${m.typing || m.err ? esc(m.shown ?? m.text) : fmtReply(m.text)}</div>` : ''}${!m.typing && items.length ? `<div class="ptfiled">${filedRows(items)}</div>` : ''}</div></div>`;
 }
 function convPart() {
   if (h.target !== 'pt') { if (h.state === 'listening') stopRec(); h = fresh('pt'); }
@@ -597,7 +610,7 @@ async function talk(text) {
   for (const x of m.items) { try { const ref = await saveEntry(x.kind, x.text, true); saved.push(ref?.id ? { ...x, ref } : x); } catch (err) { toast('Could not save “' + x.text.slice(0, 40) + '”: ' + (err.message || err), true); } }
   const acted = await doActions(r.actions || []);
   const learnt = await memSave(r.remember || []).catch(() => []);
-  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: bodyOf(x.note), ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
+  m.items = [...saved, ...acted, ...learnt.map(x => ({ kind: 'memory', text: bodyOf(x.note), ref: { t: 'memopad_pt_memory', id: x.id } }))]; const n = m.items.filter(x => x.kind !== 'memory').length; if (n) { navigator.vibrate?.(15); toast(`Done on your Progress Pad ✓`, false, 2200); }
   logTurn(text, { reply: m.text, items: m.items });
   recent = null; convStick = true; rerender();
 }

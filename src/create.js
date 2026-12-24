@@ -1,3 +1,4 @@
+import './rescue.js'; // first: crash-safe copy of anything said into Notes › Recordings
 // MemoPad Create (pilot): write affirmations, turn them into speech, lay them over music, download the mix.
 // Everything runs on this device. The AI voice is Piper (open source, MIT voices) running in the browser,
 // downloaded once from Hugging Face and kept in the browser's private storage. Music is generated here too.

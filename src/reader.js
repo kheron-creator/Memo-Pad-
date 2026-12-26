@@ -644,6 +644,30 @@ const OUT_OF_CREDITS = 'the natural voice (ElevenLabs) has run out of credits fo
 async function elCreditsLeft() {
   try { const r = await fetch('/api/tts', { cache: 'no-store' }); if (!r.ok) return null; const j = await r.json(); return j; } catch { return null; }
 }
+
+// Kheron 26 Dec (captions drifting): each piece from the voice service is a whole MP3 with its own ID3 tag and LAME "Info"
+// header frame. Joined end to end, those headers sit mid-file; Chrome plays through them but other players skip them,
+// about 0.03 s per join, so the voice ran up to 0.6 s ahead of the captions by the end of a track. Strip them so the
+// joined file is plain audio frames and every player keeps the same time.
+async function cleanMp3(blob) {
+  if (!blob) return blob;
+  try {
+    const b = new Uint8Array(await blob.arrayBuffer()); let i = 0, end = b.length;
+    if (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) i = 10 + ((b[6] & 127) << 21 | (b[7] & 127) << 14 | (b[8] & 127) << 7 | (b[9] & 127)) + (b[5] & 16 ? 10 : 0);
+    if (end - i > 128 && b[end - 128] === 0x54 && b[end - 127] === 0x41 && b[end - 126] === 0x47) end -= 128; // ID3v1 "TAG"
+    while (i < end - 4 && !(b[i] === 0xff && (b[i + 1] & 0xe0) === 0xe0)) i++; // first frame sync
+    if (i < end - 4) { // first frame is a Xing/Info header? skip it
+      const ver = (b[i + 1] >> 3) & 3, br = (b[i + 2] >> 4) & 15, sr = (b[i + 2] >> 2) & 3, pad = (b[i + 2] >> 1) & 1;
+      const BR1 = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], BR2 = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+      const SR = ver === 3 ? [44100, 48000, 32000] : ver === 2 ? [22050, 24000, 16000] : [11025, 12000, 8000];
+      const kbps = (ver === 3 ? BR1 : BR2)[br], rate = SR[sr];
+      if (kbps && rate) { const len = Math.floor((ver === 3 ? 144 : 72) * kbps * 1000 / rate) + pad, head = String.fromCharCode(...b.subarray(i + 4, Math.min(i + len, end)));
+        if (/Xing|Info/.test(head)) i += len; }
+    }
+    return i || end !== b.length ? new Blob([b.subarray(i, end)], { type: 'audio/mpeg' }) : blob;
+  } catch { return blob; }
+}
+
 async function sendEl(title) {
   sending = true; sendStop = false; $('sendFull').disabled = $('another').disabled = $('sendGo').disabled = $('sendName').disabled = true; $('sendCancel').textContent = 'Stop';
   let lock = null; try { lock = await navigator.wakeLock?.request('screen'); } catch {}
@@ -675,7 +699,7 @@ async function sendEl(title) {
       get(n); get(n + 1); get(n + 2);
       const left = n > 1 ? Math.max(1, Math.round((Date.now() - t0) / n * (chunks.length - n) / 60000)) : null;
       sendMsg(`Making your MP3… ${Math.round(n / chunks.length * 100)}%${left ? ` · about ${left} min left` : ''}. Keep this page open.`);
-      const blob = await get(n); jobs.delete(n);
+      const blob = await cleanMp3(await get(n)); jobs.delete(n);
       if (!blob) throw new Error('the natural voice service is not answering right now');
       if (part.bytes + blob.size > PART_BYTES) await flush(n, false);
       const c = chunks[n], dur = blob.size * 8 / (EL_KBPS * 1000), a = part.t;

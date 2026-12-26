@@ -11,6 +11,9 @@ const KEY = 'mp.beat';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {} };
 
+// Kheron (24 Dec 2026): the beat sheet holds only MemoPad's own Suno beats. Your beats (Make a beat, ElevenLabs),
+// ambient Sounds, YouTube beats and "use another track as the beat" are hidden. Set to false to bring them back.
+const SUNO_ONLY = true;
 export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc, onSaved = async () => {}, onDelete = () => {}, onToLibrary = null }) {
   const $ = id => document.getElementById(id);
   let st = { vol: 0.35, last: null, per: {}, mode: 'genre', list: null, pls: [], hidden: [], ...load() };
@@ -92,7 +95,8 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const isBeat = t => !!t && t.category === 'Beats';
   const beats = () => getTracks().filter(t => isBeat(t) && t !== getCur());
   const voices = () => getTracks().filter(t => !isBeat(t) && t !== getCur());
-  const pickFor = t => (t && st.per[t.id] !== undefined ? st.per[t.id] : isBeat(t) ? null : st.last) || null;
+  const sunoOk = id => !SUNO_ONLY || !id || String(id).startsWith('mp:/beats/');
+  const pickFor = t => { const id = (t && st.per[t.id] !== undefined ? st.per[t.id] : isBeat(t) ? null : st.last) || null; return sunoOk(id) ? id : null; };
   const ytFromId = id => { const url = id.slice(3), p = YT_BEATS.find(b => b.url === url); return { id, yt: url, title: p ? p.name : (st.ytNames?.[url] || 'YouTube beat') }; };
   const byId = id => (id && id.startsWith('yt:') ? ytFromId(id) : ALL_BUILT.find(b => b.id === id) || SOUNDS.find(b => b.id === id) || getTracks().find(t => t.id === id) || null);
 
@@ -148,11 +152,12 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
     $('beatTitle').textContent = overBeat ? 'Voice over the beat' : 'Beat';
     $('beatLead').textContent = overBeat ? 'Pick a voice track to play over this beat. They start and stop together.' : 'Pick a beat or a playlist. It starts and stops with the voice, and keeps playing when you leave the app.';
     const none = `<button type="button" class="${!curBeat ? 'on' : ''}" data-beat="" data-art="none"><i class="bart"></i><b>${overBeat ? 'No voice' : 'No beat'}</b><small>${overBeat ? 'beat only' : 'voice only'}</small></button>`;
-    const beatList = playBar() + grid('', [none]) + (B.length ? grid(`Your beats${onToLibrary ? ` <button type="button" class="lnkbtn" data-move="1">Is one a song? Move it to my library</button>` : ''}`, B.map(row)) : '') + GENRES.map(g => BUILT.filter(b => b.genre === g)).map((L, i) => L.length ? grid(GENRES[i], L.map(row)) : '').join('') + grid('Sounds · no beat', SOUNDS.filter(b => !st.hidden.includes(b.id)).map(row)) + makeBox();
+    const sunoBeats = GENRES.map(g => BUILT.filter(b => b.genre === g)).map((L, i) => L.length ? grid(GENRES[i], L.map(row)) : '').join('');
+    const beatList = playBar() + grid('', [none]) + (SUNO_ONLY ? sunoBeats : (B.length ? grid(`Your beats${onToLibrary ? ` <button type="button" class="lnkbtn" data-move="1">Is one a song? Move it to my library</button>` : ''}`, B.map(row)) : '') + sunoBeats + grid('Sounds · no beat', SOUNDS.filter(b => !st.hidden.includes(b.id)).map(row)) + makeBox());
     const voiceList = V.length ? grid('', [none, ...V.map(row)]) : '<p class="lead">No voice tracks yet. Make one in the Reader.</p>';
-    $('beatList').innerHTML = overBeat ? voiceList + `<details><summary>Or layer another beat</summary>${beatList}</details>` : beatList + (V.length ? `<details><summary>Use another track as the beat</summary>${grid('', V.map(row))}</details>` : '');
+    $('beatList').innerHTML = overBeat ? voiceList + `<details><summary>Or layer another beat</summary>${beatList}</details>` : beatList + (!SUNO_ONLY && V.length ? `<details><summary>Use another track as the beat</summary>${grid('', V.map(row))}</details>` : '');
     $('ybTiles').innerHTML = YT_BEATS.map(b => `<button type="button" class="${curBeat?.yt === b.url ? 'on' : ''}" data-beat="yt:${esc(b.url)}" data-art="${b.art}"><i class="bart"></i><b>${esc(b.name)}</b><small>${esc(b.sub)}</small></button>`).join('');
-    document.querySelectorAll('#beatDlg .yth, #ybTiles, #beatDlg .ybrow, #ybRes').forEach(x => { x.hidden = overBeat; });
+    document.querySelectorAll('#beatDlg .yth, #ybTiles, #beatDlg .ybrow, #ybRes').forEach(x => { x.hidden = overBeat || SUNO_ONLY; });
     $('beatVolLbl').textContent = overBeat ? 'Voice' : 'Beat';
     $('beatVol').value = Math.round(st.vol * 100); $('beatVolTxt').textContent = Math.round(st.vol * 100) + '%';
   }
@@ -164,7 +169,7 @@ export function initBeatLayer({ audio, getTracks, getCur, signedUrl, toast, esc,
   const listIds = id => { const m = MP_MIXES.find(x => x.id === id); return m ? m.urls.map(u => 'mp:' + u) : myPl(id)?.ids || null; };
   const plName = id => MP_MIXES.find(x => x.id === id)?.name || myPl(id)?.name || 'Playlist';
   const loopOne = () => st.mode === 'one';
-  const allBeats = () => [...getTracks().filter(isBeat).map(t => ({ ...t, genre: 'Your beats' })), ...BUILT];
+  const allBeats = () => [...(SUNO_ONLY ? [] : getTracks().filter(isBeat).map(t => ({ ...t, genre: 'Your beats' }))), ...BUILT];
   function pool() {
     if (st.list) return (listIds(st.list) || []).filter(id => !st.hidden.includes(id)).map(byId).filter(t => t && !isYt(t));
     const A = allBeats();
